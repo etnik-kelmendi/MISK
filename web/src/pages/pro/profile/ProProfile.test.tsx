@@ -75,14 +75,14 @@ describe('the pro Profile', () => {
       ['Availability08:00–18:00', '/pro/availability'],
       ['Documents1 expiring', '/pro/profile/documents'],
       ['Bank account•••• 1183', '/pro/profile/bank'],
-      // Last in Work, right above Notifications in App (D110).
-      ['LanguageEnglish', '/pro/profile/language'],
     ]);
     expect(rows('Performance')).toEqual([
       ['Ratings & reviews4.9 ★', '/pro/profile/ratings'],
       ['PerformanceTop 10%', '/pro/profile/performance'],
     ]);
+    // Language is directly above Notifications (D112).
     expect(rows('App')).toEqual([
+      ['LanguageEnglish', '/pro/profile/language'],
       ['Notifications', '/pro/profile/notifications'],
       ['Help & support', '/pro/profile/help'],
       ['Terms', '/pro/profile/terms'],

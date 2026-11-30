@@ -12,7 +12,7 @@ import { useAccountSettings } from '../../customer/profile/PersonalPage';
 import { PRO_PROFILE_PATHS } from './types';
 
 /**
- * Language (D110), a row of its own in the pro Profile's Work group: English, German or Albanian, each named in
+ * Language (D110), the first row of the pro Profile's App group (D112): English, German or Albanian, each named in
  * itself so it can be found whatever language the app is in now. "Save changes" saves it to the account and the
  * app switches at once.
  */

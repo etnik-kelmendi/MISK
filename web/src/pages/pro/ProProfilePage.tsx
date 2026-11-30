@@ -136,13 +136,6 @@ export function ProProfilePage() {
                 label={t('proProfile.bank')}
                 value={overview?.bankLast4 ? <span>{t('proProfile.last4', { last4: overview.bankLast4 })}</span> : null}
               />
-              {/* Last in Work, right above Notifications (D110); each language is named in itself. */}
-              <ProfileRow
-                to={PRO_PROFILE_PATHS.language}
-                icon="chat"
-                label={t('proProfile.language')}
-                value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
-              />
             </ul>
 
             <h2 className="h-sm">{t('proProfile.performanceGroup')}</h2>
@@ -167,6 +160,13 @@ export function ProProfilePage() {
 
             <h2 className="h-sm">{t('proProfile.app')}</h2>
             <ul className="lgroup plist" aria-label={t('proProfile.app')}>
+              {/* First in App, directly above Notifications (D112); each language is named in itself. */}
+              <ProfileRow
+                to={PRO_PROFILE_PATHS.language}
+                icon="chat"
+                label={t('proProfile.language')}
+                value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
+              />
               <ProfileRow to={PRO_PROFILE_PATHS.notifications} icon="bell" label={t('proProfile.notifications')} />
               <ProfileRow to={PRO_PROFILE_PATHS.help} icon="help" label={t('proProfile.help')} />
               <ProfileRow to={PRO_PROFILE_PATHS.terms} icon="shield" label={t('proProfile.terms')} />
