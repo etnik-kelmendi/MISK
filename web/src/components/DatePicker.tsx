@@ -22,6 +22,9 @@ export type DayRange = Pick<BookingRange, 'today' | 'lastDay'>;
 /** Loads which days of a month ("YYYY-MM") have a pro working, for greying out the others. */
 export type MonthLoader = (month: string) => Promise<ServiceDay[]>;
 
+/** Week rows the calendar always draws: the most any month needs. */
+const CALENDAR_ROWS = 6;
+
 type MonthState =
   | { month: string; status: 'loading' }
   | { month: string; status: 'ready'; open: Map<string, boolean> }
@@ -77,7 +80,9 @@ export function CalendarSheet({
   useEffect(() => {
     if (moved.current) {
       moved.current = false;
-      focusedButton.current?.focus();
+      // Without scrolling the page; inside a short sheet the day is still brought into view.
+      focusedButton.current?.focus({ preventScroll: true });
+      focusedButton.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
   }, [focused]);
 
@@ -112,16 +117,38 @@ export function CalendarSheet({
   const previous = addMonths(month, -1);
   const next = addMonths(month, 1);
   const headingId = `calendar-month-${month}`;
+  // At the first or last month the button stays where it is, and keeps the focus: it is marked, not disabled.
+  const hasPrevious = previous >= monthOf(range.today);
+  const hasNext = next <= monthOf(range.lastDay);
+  // Always six week rows, so the sheet is as tall in a four-row month as in a six-row one (D119).
+  const weeks = monthWeeks(month);
+  while (weeks.length < CALENDAR_ROWS) weeks.push(Array.from({ length: 7 }, () => null));
+  // Every note is drawn in the same place and only the current one shows, so the note always takes the room of the longest.
+  const note = status === 'loading' ? 'loading' : status === 'error' ? 'error' : 'hint';
+  const notes = {
+    loading: t('datePicker.checking'),
+    error: t('datePicker.checkFailed'),
+    hint: t('datePicker.hint', { day: longDayName(range.lastDay) }),
+  };
 
   return (
-    <Sheet title={t('datePicker.title')} closeLabel={t('datePicker.close')} onClose={onClose} initialFocus={focusedButton}>
+    <Sheet
+      title={t('datePicker.title')}
+      closeLabel={t('datePicker.close')}
+      onClose={onClose}
+      initialFocus={focusedButton}
+      bodyClassName="cal-body"
+      stillPage
+    >
       <div className="cal-head">
         <button
           type="button"
           className="iconbtn"
           aria-label={t('datePicker.previousMonth')}
-          disabled={previous < monthOf(range.today)}
-          onClick={() => setFocused(clamp(`${previous}-01`))}
+          aria-disabled={!hasPrevious}
+          onClick={() => {
+            if (hasPrevious) setFocused(clamp(`${previous}-01`));
+          }}
         >
           <Icon name="chevL" />
         </button>
@@ -132,13 +159,15 @@ export function CalendarSheet({
           type="button"
           className="iconbtn"
           aria-label={t('datePicker.nextMonth')}
-          disabled={next > monthOf(range.lastDay)}
-          onClick={() => setFocused(clamp(`${next}-01`))}
+          aria-disabled={!hasNext}
+          onClick={() => {
+            if (hasNext) setFocused(clamp(`${next}-01`));
+          }}
         >
           <Icon name="chevR" />
         </button>
       </div>
-      <table className="cal" role="grid" aria-labelledby={headingId}>
+      <table className="cal" role="grid" aria-labelledby={headingId} aria-busy={status === 'loading'}>
         <thead>
           <tr>
             {WEEKDAYS.map((weekday) => (
@@ -149,10 +178,11 @@ export function CalendarSheet({
           </tr>
         </thead>
         <tbody>
-          {monthWeeks(month).map((week) => (
-            <tr key={week.find(Boolean) ?? month}>
+          {weeks.map((week, row) => (
+            // A row of padding is hidden from assistive technology: it has no days.
+            <tr key={week.find(Boolean) ?? `${month}-${row}`} aria-hidden={week.some(Boolean) ? undefined : true}>
               {week.map((day, index) => {
-                if (!day) return <td key={`empty-${index}`} />;
+                if (!day) return <td key={`empty-${index}`} className="cal-empty" />;
                 const canChoose = choosable(day);
                 const reason = !inRange(day) ? t('datePicker.outOfRange') : !canChoose ? t('datePicker.noPros') : '';
                 const name = `${formatDay(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${reason ? `, ${reason}` : ''}`;
@@ -183,13 +213,13 @@ export function CalendarSheet({
           ))}
         </tbody>
       </table>
-      <p className="tiny muted cal-note" role="status">
-        {status === 'loading'
-          ? t('datePicker.checking')
-          : status === 'error'
-            ? t('datePicker.checkFailed')
-            : t('datePicker.hint', { day: longDayName(range.lastDay) })}
-      </p>
+      <div className="cal-note" role="status">
+        {(Object.keys(notes) as (keyof typeof notes)[]).map((kind) => (
+          <p key={kind} className={`tiny muted ${kind === note ? '' : 'cal-note-off'}`} aria-hidden={kind === note ? undefined : true}>
+            {notes[kind]}
+          </p>
+        ))}
+      </div>
     </Sheet>
   );
 }

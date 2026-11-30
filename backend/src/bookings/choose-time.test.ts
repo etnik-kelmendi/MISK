@@ -176,6 +176,87 @@ describe('waiting list for full times (D70)', () => {
   });
 });
 
+describe('the waiting list only for full times (D119)', () => {
+  const join = (body: Record<string, unknown>, cookie = customer) =>
+    post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', ...body }, cookie);
+  const entries = async () => (await t.pool.query('SELECT 1 FROM time_waitlist')).rowCount;
+  async function daySlots(day: string) {
+    const response = await get(`/availability?serviceIds=${market.mowing}&postcode=10115&from=${day}&days=1`);
+    return response.json().slots as { startsAt: string; available: boolean }[];
+  }
+  /** One pro, and another customer's booking at the first time of the day: that time is full, the rest are free. */
+  async function oneFullTime(day: string) {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const first = (await daySlots(day))[0];
+    if (!first) throw new Error('No slot that day');
+    const other = await signIn(t, '+4915100000002', 'customer');
+    const booked = await post(
+      '/bookings',
+      { serviceIds: [market.mowing], size: 'M', address: '1 Other Road', postcode: '10115', startsAt: first.startsAt },
+      other,
+    );
+    expect(booked.statusCode).toBe(201);
+    return first;
+  }
+
+  it('refuses the whole day and a single time while every time is free, and adds nothing', async () => {
+    const day = dayAhead(2);
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const slots = await daySlots(day);
+    expect(slots.length).toBeGreaterThan(1);
+    expect(slots.every((s) => s.available)).toBe(true);
+    expect((await join({ day })).json()).toEqual({ error: 'waitlist_not_needed' });
+    expect((await join({ day })).statusCode).toBe(409);
+    expect((await join({ day, startsAt: slots[0]?.startsAt })).json()).toEqual({ error: 'waitlist_not_needed' });
+    expect(await entries()).toBe(0);
+  });
+
+  it('accepts the whole day and the full time when one time is full, but not a free time of that day', async () => {
+    const day = dayAhead(2);
+    const full = await oneFullTime(day);
+    const free = (await daySlots(day)).find((s) => s.available);
+    if (!free) throw new Error('No free time left');
+    expect((await join({ day, startsAt: free.startsAt })).json()).toEqual({ error: 'waitlist_not_needed' });
+    expect(await entries()).toBe(0);
+    expect((await join({ day, startsAt: full.startsAt })).statusCode).toBe(201);
+    expect((await join({ day })).statusCode).toBe(201);
+    expect(await entries()).toBe(2);
+  });
+
+  it('answers already_waiting before anything else when the entry exists, even if the day has freed up', async () => {
+    const day = dayAhead(2);
+    expect((await join({ day })).statusCode).toBe(201);
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    expect((await daySlots(day)).every((s) => s.available)).toBe(true);
+    expect((await join({ day })).json()).toEqual({ error: 'already_waiting' });
+    expect(await entries()).toBe(1);
+  });
+
+  it('keeps a duplicate of a full time to one entry when two requests come at once', async () => {
+    const day = dayAhead(2);
+    const full = await oneFullTime(day);
+    const results = await Promise.all([join({ day, startsAt: full.startsAt }), join({ day, startsAt: full.startsAt })]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(await entries()).toBe(1);
+  });
+
+  it('does not offer a day with no times, or a time that cannot be booked', async () => {
+    const day = dayAhead(2);
+    const first = (await daySlots(day))[0];
+    if (!first) throw new Error('No slot that day');
+    // Not one of the visit times (they start on the even hours).
+    const odd = new Date(new Date(first.startsAt).getTime() + 3600_000).toISOString();
+    expect((await join({ day, startsAt: odd })).json()).toEqual({ error: 'time_not_on_day' });
+    // Sooner than the lead time customers need to book (two hours): not a time at all.
+    const soon = new Date(Date.now() + 20 * 60_000);
+    expect((await join({ day: localDayHour(soon, tz()).day, startsAt: soon.toISOString() })).json()).toEqual({ error: 'time_not_on_day' });
+    // Every service switched off: nothing to wait for.
+    await t.pool.query('UPDATE services SET active = false WHERE id = $1', [market.mowing]);
+    expect((await join({ day })).json()).toEqual({ error: 'invalid_services' });
+    expect(await entries()).toBe(0);
+  });
+});
+
 describe('Choose time, second version (D74)', () => {
   async function slotsFor(cookie = customer) {
     return (await call(t, 'GET', `/availability?serviceIds=${market.mowing}&postcode=10115`, { cookie })).json() as {

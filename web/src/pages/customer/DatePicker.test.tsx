@@ -133,17 +133,25 @@ describe('Choose time: the date picker (D101)', () => {
     if (monthOf(ahead(-1)) === monthOf(today)) {
       expect(within(dialog).getByRole('button', { name: `${calendarName(ahead(-1))}, can't be booked` })).toHaveAttribute('aria-disabled', 'true');
     }
-    expect(within(dialog).getByRole('button', { name: 'Previous month' })).toBeDisabled();
+    // At the first month the button is marked unavailable but stays a button (D119), so the focus is never lost.
+    expect(within(dialog).getByRole('button', { name: 'Previous month' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Previous month' })).toBeEnabled();
     expect(await within(dialog).findByText(/You can book up to/)).toBeInTheDocument();
 
     // The next month button stops at the month of the last bookable day.
     let months = 0;
-    while (within(dialog).getByRole('button', { name: 'Next month' }).hasAttribute('disabled') === false) {
-      await user().click(within(dialog).getByRole('button', { name: 'Next month' }));
+    const nextButton = () => within(dialog).getByRole('button', { name: 'Next month' });
+    while (nextButton().getAttribute('aria-disabled') !== 'true') {
+      await user().click(nextButton());
       months += 1;
     }
     expect(within(dialog).getByRole('heading', { name: monthName(monthOf(LAST_DAY)) })).toBeInTheDocument();
     expect(months).toBeGreaterThanOrEqual(1);
+    // The focus stays on the button at the edge, also when it is pressed again, and the month does not change.
+    expect(nextButton()).toHaveFocus();
+    await user().click(nextButton());
+    expect(nextButton()).toHaveFocus();
+    expect(within(dialog).getByRole('heading', { name: monthName(monthOf(LAST_DAY)) })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: calendarName(LAST_DAY) })).toHaveAttribute('aria-disabled', 'false');
     if (monthOf(ahead(60)) === monthOf(LAST_DAY)) {
       expect(within(dialog).getByRole('button', { name: `${calendarName(ahead(60))}, can't be booked` })).toHaveAttribute('aria-disabled', 'true');
@@ -256,9 +264,11 @@ describe('Choose time: the date picker (D101)', () => {
     const slow = new Promise<void>((resolve) => {
       release = resolve;
     });
-    setUp({ slow });
+    // A time is full today, so the whole-day card is there before the next week loads.
+    setUp({ slow, fullDay: today });
     await toTimeStep();
     await screen.findByRole('button', { name: /^10:00/ });
+    expect(screen.getByRole('button', { name: /Join the waiting list for this day/ })).toBeEnabled();
     const next = addDays(weekStart(today), 7);
     await user().click(screen.getByRole('button', { name: 'Later days' }));
 
@@ -276,6 +286,48 @@ describe('Choose time: the date picker (D101)', () => {
     expect(await screen.findByRole('button', { name: /^10:00/ })).toBeInTheDocument();
     expect(document.querySelectorAll('.slot.skel')).toHaveLength(0);
     expect(screen.getByText(longDayName(next))).toBeInTheDocument();
+    // Nothing is full that week: the card goes once its times are known.
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps a hidden whole-day card hidden while the next week loads', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setUp({ slow });
+    await toTimeStep();
+    await screen.findByRole('button', { name: /^10:00/ });
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Later days' }));
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    release();
+    await screen.findByRole('button', { name: /^10:00/ });
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+  });
+
+  it('draws six week rows for every month, with one note and no focusable empty cell', async () => {
+    setUp();
+    await toTimeStep();
+    await user().click(screen.getByRole('button', { name: 'Pick a date' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+    for (let step = 0; step < 4; step += 1) {
+      expect(dialog.querySelectorAll('tbody tr')).toHaveLength(6);
+      expect(dialog.querySelectorAll('tbody td')).toHaveLength(42);
+      // Rows without a day are hidden from assistive technology, and nothing in an empty cell can be focused.
+      dialog.querySelectorAll('tbody tr').forEach((row) => {
+        const hasDay = row.querySelector('button') !== null;
+        expect(row.getAttribute('aria-hidden') === 'true').toBe(!hasDay);
+      });
+      dialog.querySelectorAll('td.cal-empty').forEach((cell) => expect(cell.querySelector('button, [tabindex]')).toBeNull());
+      // The three notes share one place; only one is shown to anyone.
+      expect(dialog.querySelectorAll('.cal-note p')).toHaveLength(3);
+      expect(dialog.querySelectorAll('.cal-note p:not([aria-hidden])')).toHaveLength(1);
+      const next = within(dialog).getByRole('button', { name: 'Next month' });
+      if (next.getAttribute('aria-disabled') === 'true') break;
+      await user().click(next);
+    }
   });
 
   it('no longer shows how many times have a verified pro free', async () => {
@@ -367,6 +419,62 @@ describe('Choose time: the waiting list on any date (D101)', () => {
     await user().click(within(summary).getByRole('button', { name: `Show ${when}` }));
     expect(await screen.findByRole('button', { name: /^10:00\s*Held for you until \d\d:\d\d/ })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'My waiting list' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Choose time: the whole-day waiting list only for a day with a full time (D119)', () => {
+  const card = () => screen.queryByRole('button', { name: /Join the waiting list for this day|On the waiting list for this day/ });
+
+  it('shows the card only on a day with a full time, and follows the date chosen', async () => {
+    const full = ahead(25);
+    const free = ahead(27);
+    setUp({ fullDay: full });
+    await toTimeStep();
+    // Today: every time is free.
+    expect(await screen.findByRole('button', { name: /^10:00/ })).toBeInTheDocument();
+    expect(card()).not.toBeInTheDocument();
+
+    let dialog = await openCalendarAt(full);
+    await user().click(within(dialog).getByRole('button', { name: calendarName(full) }));
+    expect(await screen.findByText(longDayName(full))).toBeInTheDocument();
+    await waitFor(() => expect(card()).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /08:00\s*Full · waiting list/ })).toBeInTheDocument();
+
+    dialog = await openCalendarAt(free);
+    await user().click(within(dialog).getByRole('button', { name: calendarName(free) }));
+    expect(await screen.findByText(longDayName(free))).toBeInTheDocument();
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+
+    dialog = await openCalendarAt(full);
+    await user().click(within(dialog).getByRole('button', { name: calendarName(full) }));
+    await waitFor(() => expect(card()).toBeInTheDocument());
+  });
+
+  it('keeps the card for a customer already waiting for the day, whatever the times are', async () => {
+    const { api } = setUp({ waitlist: [{ id: 'w-day', day: today, startsAt: null, notifiedAt: null }] });
+    api.on('DELETE /time-waitlist/w-day', { status: 204 });
+    await toTimeStep();
+    const joined = await screen.findByRole('button', { name: /On the waiting list for this day/ });
+    expect(joined).toBeEnabled();
+    await user().click(joined);
+    await waitFor(() => expect(api.calls).toContain('DELETE /time-waitlist/w-day'));
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+  });
+
+  it('clears the message of a refused join when another date is chosen', async () => {
+    const full = ahead(25);
+    const free = ahead(27);
+    const { api } = setUp({ fullDay: full });
+    api.on('POST /time-waitlist', { status: 409, body: { error: 'waitlist_not_needed' } });
+    await toTimeStep();
+    let dialog = await openCalendarAt(full);
+    await user().click(within(dialog).getByRole('button', { name: calendarName(full) }));
+    await user().click(await screen.findByRole('button', { name: /Join the waiting list for this day/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/free times on this day/);
+    dialog = await openCalendarAt(free);
+    await user().click(within(dialog).getByRole('button', { name: calendarName(free) }));
+    expect(await screen.findByText(longDayName(free))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

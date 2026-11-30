@@ -301,10 +301,6 @@ export function JobDetailsStep({
             onChange={(event) => onChange({ ...details, notes: event.target.value })}
           />
         </div>
-        <p className="info">
-          <Icon name="tag" />
-          <span>{t(sized ? 'details.fixedPrice' : 'details.fixedPriceHourly', { price: euro(price.jobCents) })}</span>
-        </p>
         <MakeItAPlan category={category} />
       </div>
       <div className="cta-bar">

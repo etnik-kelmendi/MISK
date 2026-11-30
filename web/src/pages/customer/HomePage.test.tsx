@@ -260,11 +260,64 @@ describe('Home (D89)', () => {
     expect(await screen.findByText('Showing the times Daniel is free.')).toBeInTheDocument();
     const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
     expect(screen.queryByRole('button', { name: new RegExp(`^${time(at(9))}`) })).not.toBeInTheDocument();
+    // The picked pro's times are all free, so there is nothing to wait for (D119).
+    expect(screen.queryByRole('button', { name: /waiting list for this day/ })).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: new RegExp(`^${time(at(11))}`) }));
     await user().click(screen.getByRole('button', { name: /Continue · .*, / }));
     expect(await screen.findByText('Daniel gets this job first')).toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: /Book & pay/ }));
     await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ preferredProId: 'u-daniel', address: '12 Linden Street', startsAt: at(11) }));
+  });
+
+  it('offers the whole-day waiting list for a picked pro only on a day with a full time (D119)', async () => {
+    const api = setUp();
+    api.on('GET /home/pros/u-daniel', { body: { pro: pro() } });
+    api.on('GET /bookings', { body: { bookings: [] } });
+    const dayAt = (offset: number, hour: number) => {
+      const start = new Date();
+      start.setUTCDate(start.getUTCDate() + offset);
+      start.setUTCHours(hour, 0, 0, 0);
+      return start;
+    };
+    const slot = (offset: number, hour: number, available: boolean, preferredFree: boolean) => ({
+      startsAt: dayAt(offset, hour).toISOString(),
+      endsAt: dayAt(offset, hour + 1).toISOString(),
+      freePros: available ? 2 : 0,
+      available,
+      preferredFree,
+    });
+    api.on('GET /availability', () => ({
+      body: {
+        slots: [
+          // Day 2: Daniel is free at 11, another time is full for everyone; shown: only Daniel's free time.
+          slot(2, 9, false, false),
+          slot(2, 11, true, true),
+          // Day 3: Daniel has no time, and the day has a full time.
+          slot(3, 9, false, false),
+          slot(3, 11, true, false),
+        ],
+        waitlist: [],
+        held: [],
+        preferredPro: { id: 'u-daniel', firstName: 'Daniel' },
+      },
+    }));
+    renderAt('/category/gardening?pro=u-daniel');
+    await user().click(await screen.findByRole('checkbox', { name: /Lawn mowing/ }));
+    await user().click(screen.getByRole('button', { name: 'Continue · from €35' }));
+    await waitFor(() => expect(screen.getByLabelText('Street and house number')).toHaveValue('12 Linden Street'));
+    await user().click(screen.getByRole('button', { name: /Continue · / }));
+    expect(await screen.findByText('Showing the times Daniel is free.')).toBeInTheDocument();
+    // Day 2 shows Daniel's free time only: nothing to wait for.
+    expect(screen.queryByRole('button', { name: /waiting list for this day/ })).not.toBeInTheDocument();
+
+    // Day 3: Daniel has no time that day, so the day's times as they are decide: one is full.
+    const dayButton = () =>
+      within(screen.getByRole('group', { name: 'Day' }))
+        .getAllByRole('button')
+        .find((b) => Number(b.textContent?.replace(/\D/g, '')) === dayAt(3, 9).getUTCDate());
+    if (!dayButton()) await user().click(screen.getByRole('button', { name: 'Later days' }));
+    await user().click(await waitFor(() => dayButton() as HTMLElement));
+    expect(await screen.findByRole('button', { name: /Join the waiting list for this day/ })).toBeInTheDocument();
   });
 
   it('lets the customer remove the picked pro and book normally', async () => {

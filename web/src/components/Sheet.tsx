@@ -12,6 +12,7 @@ export function Sheet({
   footer,
   bodyClassName,
   initialFocus,
+  stillPage = false,
   children,
 }: {
   title: string;
@@ -23,26 +24,50 @@ export function Sheet({
   bodyClassName?: string;
   /** What gets the focus on opening, e.g. the chosen day of a calendar; the × button when left out. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /**
+   * Keeps the page behind from moving while the sheet is open (D119): it cannot be scrolled, and the focus moves
+   * into the sheet and back to what opened it without scrolling anything.
+   */
+  stillPage?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   const firstFocus = useRef(initialFocus);
+  const still = useRef(stillPage);
   useLayoutEffect(() => {
     close.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
+    if (!still.current) return;
+    // A visible scrollbar's room stays, so the page does not shift sideways when it can no longer scroll. Without one,
+    // keeping room for it would be what shifts the page.
+    const root = document.documentElement;
+    const before = { overflow: root.style.overflow, gutter: root.style.scrollbarGutter };
+    if (window.innerWidth > root.clientWidth) root.style.scrollbarGutter = 'stable';
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = before.overflow;
+      root.style.scrollbarGutter = before.gutter;
+    };
+  }, []);
+
+  useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (firstFocus.current?.current ?? closeButton.current)?.focus();
+    const options = { preventScroll: still.current };
+    const first = firstFocus.current?.current ?? closeButton.current;
+    first?.focus(options);
+    // Inside a short sheet, the first thing to focus may sit below the fold of its own scrolling body.
+    if (still.current) first?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') close.current();
     }
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      opener?.focus();
+      opener?.focus(options);
     };
   }, []);
 

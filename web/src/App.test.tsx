@@ -818,7 +818,9 @@ describe('booking a job', () => {
     expect(screen.getByText('Not sure?')).toBeInTheDocument();
     expect(screen.getByText("Pick your best guess. The pro checks on arrival. If it's bigger, you approve the extra price first. If it's smaller, you pay less.")).toBeInTheDocument();
     expect(screen.getByLabelText('Take a photo')).toHaveAttribute('capture', 'environment');
-    expect(screen.getByText('Fixed price €45.50 for this size.')).toBeInTheDocument();
+    // No "Fixed price" line under the comment box (D119); the price is on the button.
+    expect(screen.queryByText(/Fixed price/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue · €45.50' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /Need this regularly\? Make it a plan/ })).toHaveAttribute('href', '/plans/plan-lawn');
 
     await user().upload(screen.getByLabelText('Choose from gallery'), [
@@ -913,6 +915,7 @@ describe('booking a job', () => {
     expect(screen.queryByRole('radio', { name: /Large/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Paid by the hour: €38\/h for about 2 h/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue · €76' })).toBeEnabled();
+    expect(screen.queryByText(/Fixed price/)).not.toBeInTheDocument();
   });
 
   it('offers the waiting list for a postcode MISK does not serve and keeps Continue from going on', async () => {
@@ -1527,6 +1530,61 @@ describe('Choose time (D70)', () => {
     expect(await screen.findByText('On the waiting list for this day')).toBeInTheDocument();
     expect(screen.getByText('Joined')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select a time' })).toBeDisabled();
+  });
+
+  it('does not say it will remind the customer, and shows no card for the whole day while every time is free (D119)', async () => {
+    const api = setUp([slot(at(3, 8), true), slot(at(3, 10), true)]);
+    await toTimeStep();
+    expect(await screen.findByRole('button', { name: /08:00/ })).toBeInTheDocument();
+    expect(screen.queryByText(/remind you the evening before/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/on the way/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    expect(api.calls).not.toContain('POST /time-waitlist');
+  });
+
+  it('shows the whole-day card once a time of the day is full', async () => {
+    setUp([slot(at(3, 8), false), slot(at(3, 10), true)]);
+    await toTimeStep();
+    expect(await screen.findByRole('button', { name: /Join the waiting list for this day/ })).toBeEnabled();
+  });
+
+  it('shows no card for a day without times', async () => {
+    setUp([]);
+    await toTimeStep();
+    expect(await screen.findByText(/No pro is free for this service at your postcode/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the card for a customer already waiting for the day, so they can leave, even when every time is free', async () => {
+    const day = at(3, 8);
+    const api = setUp([slot(day, true), slot(at(3, 10), true)], [{ id: 'w9', day: berlinDay(day), startsAt: null, notifiedAt: null }]);
+    api.on('DELETE /time-waitlist/w9', { status: 204 });
+    await toTimeStep();
+    const card = await screen.findByRole('button', { name: /On the waiting list for this day/ });
+    await user().click(card);
+    expect(api.calls).toContain('DELETE /time-waitlist/w9');
+    // Off the list, and every time is free: the card goes.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /waiting list for this day/ })).not.toBeInTheDocument());
+  });
+
+  it('shows the true state and keeps the message when the server says the day has free times', async () => {
+    const day = at(3, 8);
+    const api = fakeApi(users.customer);
+    api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
+    api.on('GET /bookings', { body: { bookings: [] } });
+    let loads = 0;
+    api.on('GET /availability', () => {
+      loads += 1;
+      // The first answer says a time is full; by the second a pro has freed up.
+      return { body: { slots: [slot(day, loads > 1), slot(at(3, 10), true)], waitlist: [], held: [] } };
+    });
+    api.on('POST /time-waitlist', { status: 409, body: { error: 'waitlist_not_needed' } });
+    await toTimeStep();
+    await user().click(await screen.findByRole('button', { name: /Join the waiting list for this day/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("There are free times on this day, so you don't need the waiting list. Please choose a time.");
+    await waitFor(() => expect(loads).toBe(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent(/free times on this day/);
   });
 
   it('books a flexible window: the pro picks the time by the evening before', async () => {

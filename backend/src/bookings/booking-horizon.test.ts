@@ -227,6 +227,19 @@ describe('the waiting list on a far date (D101)', () => {
     expect((await post('/bookings', fixedBooking(full.startsAt))).statusCode).toBe(201);
   });
 
+  it('does not take the waiting list for a far day whose times are all free (D119)', async () => {
+    const day = ahead(40);
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const slots = await slotsOn(day);
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((s) => s.available)).toBe(true);
+    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day })).json()).toEqual({ error: 'waitlist_not_needed' });
+    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, startsAt: slots[0]?.startsAt })).json()).toEqual({
+      error: 'waitlist_not_needed',
+    });
+    expect((await t.pool.query('SELECT 1 FROM time_waitlist')).rowCount).toBe(0);
+  });
+
   it('does not hold a time past a shortened horizon', async () => {
     const day = ahead(40);
     expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day })).statusCode).toBe(201);

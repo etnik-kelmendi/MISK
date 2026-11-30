@@ -49,7 +49,8 @@ export async function waitlistFor(db: AppContext['pool'], customerId: string, ca
 /**
  * The waiting list for full times (D70, D74): a customer waits for one time, or any time on a day, in one
  * trade. When a pro becomes free there, the time is held for them for 15 minutes and they are told by push
- * and in the app; customers waiting longest come first.
+ * and in the app; customers waiting longest come first. Only a full time, or a day with at least one full
+ * time, can be waited for (D119): otherwise the customer is told to choose a free time (409 waitlist_not_needed).
  */
 export async function timeWaitlistRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards, config } = ctx;
@@ -76,13 +77,14 @@ export async function timeWaitlistRoutes(app: FastifyInstance, ctx: AppContext) 
       const customerId = currentUser(request).id;
       const { serviceIds, day } = request.body;
       const postcode = normalizePostcode(request.body.postcode);
-      const services = await pool.query<{ category_id: string }>(
-        `SELECT DISTINCT s.category_id FROM services s JOIN categories c ON c.id = s.category_id
+      const services = await pool.query<{ category_id: string; duration_minutes: number }>(
+        `SELECT s.category_id, s.duration_minutes FROM services s JOIN categories c ON c.id = s.category_id
          WHERE s.id = ANY($1::uuid[]) AND s.active AND c.active`,
         [serviceIds],
       );
       const categoryId = services.rows[0]?.category_id;
-      if (!categoryId || services.rowCount !== 1) {
+      // One trade, and every service still offered: the same rule the waiting list pass applies (D74).
+      if (!categoryId || services.rows.some((row) => row.category_id !== categoryId) || services.rows.length !== serviceIds.length) {
         throw badRequest('invalid_services');
       }
       const served = await pool.query('SELECT 1 FROM postcodes WHERE code = $1 AND active', [postcode]);
@@ -94,6 +96,28 @@ export async function timeWaitlistRoutes(app: FastifyInstance, ctx: AppContext) 
       const startsAt = request.body.startsAt ? new Date(request.body.startsAt) : null;
       if (startsAt && (localDayHour(startsAt, config.timezone).day !== day || startsAt.getTime() <= Date.now())) {
         throw badRequest('time_not_on_day');
+      }
+      // Waiting is for times that are full (D119): a customer already waiting is told so first, whatever the day looks like now.
+      const already = await pool.query(
+        `SELECT 1 FROM time_waitlist
+         WHERE customer_id = $1 AND category_id = $2 AND day = $3 AND COALESCE(starts_at, '-infinity'::timestamptz) = COALESCE($4::timestamptz, '-infinity'::timestamptz)`,
+        [customerId, categoryId, day, startsAt],
+      );
+      if (already.rowCount) throw conflict('already_waiting');
+      const durationMinutes = services.rows.reduce((total, row) => total + row.duration_minutes, 0);
+      const slots = await findSlots(
+        pool,
+        { categoryId, postcode, durationMinutes, timezone: config.timezone, customerId, from: day, days: 1 },
+        startsAt ?? undefined,
+      );
+      if (startsAt) {
+        // A time that is not a bookable time (wrong hour, too soon, outside the horizon) is not one to wait for.
+        const slot = slots.find((candidate) => candidate.startsAt.getTime() === startsAt.getTime());
+        if (!slot) throw badRequest('time_not_on_day');
+        if (slot.available) throw conflict('waitlist_not_needed');
+      } else if (!slots.some((candidate) => !candidate.available && localDayHour(candidate.startsAt, config.timezone).day === day)) {
+        // The whole day: only when some time on it is full.
+        throw conflict('waitlist_not_needed');
       }
       try {
         const inserted = await pool.query<WaitlistEntry>(

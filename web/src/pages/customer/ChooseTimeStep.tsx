@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../api/ApiContext';
+import { ApiError } from '../../api/client';
 import { useMarket } from '../../api/MarketContext';
 import type { AvailabilityWindow, BookingRange, HomePro, Service, ServiceDay, Slot } from '../../api/types';
 import { useResource } from '../../api/useResource';
@@ -108,6 +109,47 @@ export function SlotPlaceholders({ count, label }: { count: number; label: strin
   );
 }
 
+/**
+ * The "tell me when any time opens" card (D119), only for a day that has a full time. `full` is whether the day
+ * has one, or null while its times load: the card then keeps its place as it was, but cannot be used, so the page
+ * keeps its shape. A customer already waiting for the whole day keeps the card, to leave the list.
+ */
+function WaitDayCard({
+  full,
+  waiting,
+  busy,
+  dayName,
+  onToggle,
+}: {
+  full: boolean | null;
+  waiting: boolean;
+  busy: boolean;
+  dayName: string;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(full ?? false);
+  if (full !== null && full !== shown) setShown(full);
+  if (!shown && !waiting) return null;
+  return (
+    <button type="button" className="card row wait-day" aria-pressed={waiting} disabled={busy || full === null} onClick={onToggle}>
+      <span className="wait-icon" aria-hidden="true">
+        <Icon name="bell" />
+      </span>
+      <span className="grow">
+        <span className="b small block">{waiting ? t('time.dayWaiting') : t('time.joinDay')}</span>
+        <span className="tiny muted">{waiting ? t('time.dayWaitingText', { day: dayName }) : t('time.joinDayText')}</span>
+      </span>
+      {waiting ? (
+        <span className="badge g">
+          <Icon name="check" /> {t('time.joined')}
+        </span>
+      ) : (
+        <Icon name="chevR" />
+      )}
+    </button>
+  );
+}
 
 /** The hour of a moment in the market's time zone. */
 function localHour(iso: string, timeZone: string): number {
@@ -191,12 +233,18 @@ export function ChooseTimeStep({
       return;
     }
     const result = await wait.run(() =>
-      api.post<{ entry: WaitEntry }>('/time-waitlist', {
-        serviceIds: services.map((service) => service.id),
-        postcode,
-        day: shownDay,
-        ...(startsAt ? { startsAt } : {}),
-      }),
+      api
+        .post<{ entry: WaitEntry }>('/time-waitlist', {
+          serviceIds: services.map((service) => service.id),
+          postcode,
+          day: shownDay,
+          ...(startsAt ? { startsAt } : {}),
+        })
+        .catch((error: unknown) => {
+          // The times were not full after all (D119): show the true state, and keep the message.
+          if (error instanceof ApiError && error.code === 'waitlist_not_needed') reload();
+          throw error;
+        }),
     );
     if (result) update((current) => ({ ...current, waitlist: [...(current.waitlist ?? []), result.entry] }));
   }
@@ -233,6 +281,7 @@ export function ChooseTimeStep({
                   : (days.find((d) => slots.some((s) => s.available && dayKey(s.startsAt, timezone) === d)) ?? days[0] ?? firstBookable);
 
             function chooseDay(next: string) {
+              wait.clearError();
               setDay(next);
               setSlot(null);
               setWeek(weekFor(next));
@@ -245,6 +294,7 @@ export function ChooseTimeStep({
                 loadMonth={loadMonth}
                 onSelect={chooseDay}
                 onWeek={(monday) => {
+                  wait.clearError();
                   setDay(null);
                   setSlot(null);
                   setWeek(monday);
@@ -322,6 +372,11 @@ export function ChooseTimeStep({
             const firstOfDay = daySlots[0]?.startsAt ?? slots[0]?.startsAt ?? new Date().toISOString();
             const onWait = (startsAt: string | null) => waitlist.some((e) => e.day === shownDay && e.startsAt === startsAt);
             const dayWaiting = onWait(null);
+            // The whole day can be waited for only when a time on it is full (D119), judged on the times the customer
+            // sees; with a picked pro who has no time that day, on the day's times as they are. Unknown while a week loads.
+            const waitTimes =
+              daySlots.length > 0 || !proOnly ? daySlots : allSlots.filter((s) => dayKey(s.startsAt, timezone) === shownDay);
+            const dayHasFullTime: boolean | null = pending ? null : waitTimes.some((s) => !s.available);
             const dayName = formatDay(shownDay, { weekday: 'short', day: 'numeric', month: 'short' });
             const canFlex = flexibleOpen(shownDay, timezone);
             const hours = WINDOWS[window];
@@ -452,38 +507,17 @@ export function ChooseTimeStep({
                         })}
                       </div>
                     )}
-                    <button
-                      type="button"
-                      className="card row wait-day"
-                      aria-pressed={dayWaiting}
-                      disabled={wait.busy || pending}
-                      onClick={() => void toggleWait(waitlist, shownDay, null)}
-                    >
-                      <span className="wait-icon" aria-hidden="true">
-                        <Icon name="bell" />
-                      </span>
-                      <span className="grow">
-                        <span className="b small block">{dayWaiting ? t('time.dayWaiting') : t('time.joinDay')}</span>
-                        <span className="tiny muted">
-                          {dayWaiting ? t('time.dayWaitingText', { day: dayName }) : t('time.joinDayText')}
-                        </span>
-                      </span>
-                      {dayWaiting ? (
-                        <span className="badge g">
-                          <Icon name="check" /> {t('time.joined')}
-                        </span>
-                      ) : (
-                        <Icon name="chevR" />
-                      )}
-                    </button>
+                    <WaitDayCard
+                      full={dayHasFullTime}
+                      waiting={dayWaiting}
+                      busy={wait.busy}
+                      dayName={dayName}
+                      onToggle={() => void toggleWait(waitlist, shownDay, null)}
+                    />
                     <ErrorText error={wait.error} />
                   </>
                 )}
                 {summary}
-                <p className="info amber">
-                  <Icon name="bell" />
-                  <span>{t('time.reminder')}</span>
-                </p>
                 <div className="cta-bar">
                   <button className="cta" type="button" disabled={!current} onClick={() => current && onDone(current)}>
                     {current ? t('book.continueAt', { when: label(current) }) : t('time.select')}
