@@ -187,7 +187,7 @@ describe('messages from the MISK team', () => {
     expect(loads()).toBe(before + 1);
 
     await user().click(within(banner).getByRole('link', { name: 'Open messages' }));
-    const list = await screen.findByRole('list', { name: 'Messages' });
+    const list = await screen.findByRole('list', { name: 'Notifications' });
     const [team, older] = within(list).getAllByRole('listitem');
     expect(team).toHaveClass('team');
     expect(team).toHaveTextContent('From the MISK team');

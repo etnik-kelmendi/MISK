@@ -1311,7 +1311,7 @@ describe('messages', () => {
     renderAt('/profile/help');
     const title = (await screen.findByRole('heading', { level: 1 })).textContent ?? '';
     await user().click(await screen.findByRole('link', { name: 'Open messages' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Messages' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Notifications' })).toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });

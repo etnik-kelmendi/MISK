@@ -24,25 +24,27 @@ const ICON_OF: Partial<Record<string, IconKey>> = {
 };
 
 /**
- * The customer's Messages, opened from the bell on Home or the new-message banner (D113): the back button returns
+ * The customer's Notifications (D114), opened from the bell on Home or the new-message banner (D113): the back button returns
  * to the page they were on, or to Home when they came from outside the app.
  */
 export function CustomerMessagesPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const back = () => {
     if (wasOpenedInApp(location.state)) void navigate(-1);
     else void navigate('/', { replace: true });
   };
-  return <MessagesPage onBack={back} />;
+  return <MessagesPage title={t('profile.notifications')} onBack={back} />;
 }
 
 /**
  * Every message MISK sent the person, also when no text message or push reached them. In the pro app it is a tab
  * of the menu, so it has no back button there.
  */
-export function MessagesPage({ onBack }: { onBack?: () => void }) {
+export function MessagesPage({ title, onBack }: { title?: string; onBack?: () => void }) {
   const { t } = useTranslation();
+  const heading = title ?? t('inbox.title');
   const { timezone } = useMarket();
   const { inbox, failed, reload, markRead } = useInbox();
   // Messages that were new when the page opened stay marked as new while it is open.
@@ -67,7 +69,7 @@ export function MessagesPage({ onBack }: { onBack?: () => void }) {
 
   return (
     <>
-      <AppHeader title={t('inbox.title')} onBack={onBack} />
+      <AppHeader title={heading} onBack={onBack} />
       <div className="body">
         {!inbox ? (
           failed ? (
@@ -85,7 +87,7 @@ export function MessagesPage({ onBack }: { onBack?: () => void }) {
         ) : inbox.messages.length === 0 ? (
           <p className="card center muted">{t('inbox.empty')}</p>
         ) : (
-          <ul className="stack" aria-label={t('inbox.title')}>
+          <ul className="stack" aria-label={heading}>
             {inbox.messages.map((message) => {
               const isNew = fresh?.has(message.id) ?? !message.read;
               const team = isTeamMessage(message);
