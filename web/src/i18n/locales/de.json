@@ -248,7 +248,9 @@
     "invalid_email_change_link": "Dieser Link ist abgelaufen, wurde schon verwendet oder durch einen neueren ersetzt. Starte die Änderung unter „Persönliche Angaben“ neu.",
     "pro_account": "Pro-Konten werden vom MISK-Support geschlossen, weil sie Auszahlungen und Dokumente haben. Bitte kontaktiere den Support.",
     "delete_not_confirmed": "Gib zur Bestätigung DELETE in Großbuchstaben ein.",
-    "account_has_open_items": "In deinem Konto ist noch etwas offen. Bitte schließe das zuerst ab."
+    "account_has_open_items": "In deinem Konto ist noch etwas offen. Bitte schließe das zuerst ab.",
+    "support_closed": "Dieses Konto wurde geschlossen, deshalb kann nicht mehr geantwortet werden.",
+    "support_limited": "Du hast in kurzer Zeit viele Nachrichten gesendet. Bitte warte 15 Minuten und versuche es dann erneut."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -1803,7 +1805,8 @@
         "fees": "Gebühren und Zahlungen",
         "area": "Servicegebiet",
         "notifications": "Benachrichtigungen",
-        "team": "Team und Zugriff"
+        "team": "Team und Zugriff",
+        "support": "Support"
       },
       "saved": "Alle Änderungen gespeichert",
       "saving": "Wird gespeichert…",
@@ -2043,7 +2046,8 @@
           "zones": "Servicegebiet",
           "notifications": "Benachrichtigungen",
           "team": "Team",
-          "users": "Nutzer"
+          "users": "Nutzer",
+          "support": "Support"
         },
         "everything": "Alles",
         "invite": "Teammitglied einladen",
@@ -2509,6 +2513,37 @@
           "email": "E-Mail ist auf dem Server noch nicht eingerichtet, deshalb wurde keine E-Mail gesendet."
         }
       }
+    },
+    "support": {
+      "title": "Support",
+      "intro": "Nachrichten, die Kunden über „Chatte mit uns“ gesendet haben.",
+      "search": "Nach Kundenname suchen",
+      "list": "Support-Unterhaltungen",
+      "more": "Mehr anzeigen",
+      "none": "Keine Unterhaltung passt zu diesem Namen.",
+      "emptyTitle": "Noch keine Support-Unterhaltungen",
+      "emptyText": "Wenn ein Kunde in der App über „Chatte mit uns“ schreibt, erscheint die Unterhaltung hier.",
+      "unread_one": "{{count}} ungelesene Nachricht",
+      "unread_other": "{{count}} ungelesene Nachrichten",
+      "menuBadge_one": "{{count}} ungelesene Support-Nachricht",
+      "menuBadge_other": "{{count}} ungelesene Support-Nachrichten",
+      "fromTeam": "MISK: {{text}}",
+      "chooseTitle": "Wähle eine Unterhaltung",
+      "chooseText": "Öffne links eine Unterhaltung, um sie zu lesen und zu antworten.",
+      "back": "Zurück zu allen Unterhaltungen",
+      "message": "Antwort an {{name}}",
+      "placeholder": "Antwort schreiben…",
+      "hint": "Enter sendet, Umschalt + Enter beginnt eine neue Zeile.",
+      "earlier": "Frühere Nachrichten anzeigen",
+      "team": "MISK",
+      "authorTime": "{{name}} · {{time}}",
+      "closed": "Geschlossenes Konto",
+      "closedNote": "Dieses Konto ist geschlossen. Du kannst die Unterhaltung lesen, aber nicht mehr antworten.",
+      "suspended": "Gesperrt",
+      "suspendedNote": "Dieses Konto ist gesperrt: Der Kunde kann die App nicht öffnen. Deine Antwort erreicht ihn per SMS oder E-Mail, und er kann hier nicht antworten.",
+      "notFound": "Diese Unterhaltung wurde nicht gefunden.",
+      "notice": "Neue Nachricht von {{name}}",
+      "noticeClose": "Nachricht von {{name}} schließen"
     }
   },
   "signUp": {
@@ -3641,6 +3676,7 @@
     "call": "Anrufen",
     "mailSubject": "Hilfe zu MISK",
     "chatNote": "„Chatte mit uns“ öffnet eine E-Mail an das MISK-Team. Wir antworten so schnell wir können.",
+    "inAppNote": "„Chatte mit uns“ öffnet einen Chat mit dem MISK-Team hier in der App.",
     "noContact": "Antworte auf eine beliebige Nachricht von MISK und das Team meldet sich bei dir.",
     "bookingProblem": "Problem mit einer Buchung? Öffne Buchungen"
   },
@@ -3989,5 +4025,12 @@
       "de": "Deutsch",
       "sq": "Shqip"
     }
+  },
+  "supportChat": {
+    "title": "Chatte mit uns",
+    "name": "MISK-Support",
+    "intro": "Schreib dem MISK-Team. Wir antworten so schnell wir können, und du bekommst dann eine Nachricht.",
+    "empty": "Noch keine Nachrichten. Wie können wir helfen?",
+    "earlier": "Frühere Nachrichten anzeigen"
   }
 }

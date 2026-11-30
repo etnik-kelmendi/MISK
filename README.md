@@ -80,6 +80,7 @@ The demo data (`backend/src/seed/demo-data.ts`) is the same every time, with dat
   refunds; one of each live state today (working, on the way with extra work waiting, accepted, searching with a
   15-minute offer, unassigned, awaiting payment); a job done this morning that is charged tomorrow; a job with a reported
   problem; and a late cancellation charged in full
+- Four support conversations (two unread, two read and answered), one of them with a pro's own account
 - A team with one member per role (Admin, Operations, Support, Finance, plus an invited one), and weeks of activity in the
   log: fee, payout, zone, notification and team changes, price changes, booking and provider actions
 
@@ -151,10 +152,27 @@ stateDiagram-v2
   services on the right, with duration, base price (edited in the table), Small / Medium / Large prices
   or a per-hour price, what the pro earns, and a visible switch. New trades start as drafts; "See in the
   app" shows the trade as customers see it. Every change is logged and reaches the app within 30 seconds.
-- **Settings** (admin) has four tabs that save by themselves ("All changes saved"): Fees & payments
+- **Settings** (admin) has four tabs that save by themselves ("All changes saved") and Support (below): Fees & payments
   (service fee, commission 10–30%, payout frequency, and the charging, cancellation and tip rules), Service
   area (zones on a map, go live / pause, waitlist), Notifications (push, SMS and email per message, test
   messages to yourself) and Team & access (roles, invites, the activity log).
+- **Support** (admin, under Settings) lists the conversations customers started with **Chat with us** in the app's
+  Help & support, newest message first, with search by name, unread counts and the full history, and lets the team
+  reply. Every open page of the control panel announces a new message and shows the unread count (checked every 15
+  seconds). Open to the Admin, Operations and Support roles; the team cannot start a conversation.
+
+  ```mermaid
+  sequenceDiagram
+      participant C as Customer app
+      participant API as MISK API
+      participant A as Control panel (Settings, Support)
+      C->>API: first message (makes the conversation)
+      A->>API: check every 15 s: unread count, what is new
+      API-->>A: badge and notification
+      A->>API: open: full history, read up to the newest message shown
+      A->>API: reply (refused for a closed account)
+      API-->>C: in the app and by push; text or email for the first of several replies
+  ```
 - **Admin Bookings** lists one-off bookings and plan visits with tabs (All, Needs action, Live now,
   Upcoming, Done), search (booking number, customer, address, pro), trade and type filters, CSV export of
   the rows shown, and a side panel to assign a pro, move the time, cancel, refund or charge. Every action

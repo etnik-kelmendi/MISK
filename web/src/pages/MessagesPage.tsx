@@ -19,6 +19,7 @@ const ICON_OF: Partial<Record<string, IconKey>> = {
   pro_on_the_way: 'pin',
   rating_request: 'star',
   chat_message: 'chat',
+  support_reply: 'chat',
   team_message: 'users',
   account: 'shield',
 };

@@ -15,6 +15,7 @@ export const SETTINGS_TABS: { path: string; area: AdminArea }[] = [
   { path: '/admin/settings/area', area: 'zones' },
   { path: '/admin/settings/notifications', area: 'notifications' },
   { path: '/admin/settings/team', area: 'team' },
+  { path: '/admin/settings/support', area: 'support' },
 ];
 
 /** The first Settings tab this admin may open, or null. */

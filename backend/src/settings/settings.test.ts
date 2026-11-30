@@ -420,6 +420,7 @@ describe('team and access', () => {
       lastActive: expect.any(String),
     });
     expect(members.access.finance).toEqual(['overview', 'bookings', 'fees']);
+    expect(members.access.support).toEqual(['overview', 'bookings', 'providers', 'users', 'support']);
 
     expect((await get('/admin/bookings', support)).statusCode).toBe(200);
     expect((await get('/admin/catalogue', support)).json()).toEqual({ error: 'no_access' });

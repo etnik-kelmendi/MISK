@@ -138,6 +138,24 @@ describe('demo data', () => {
     expect((await call(t, 'GET', '/admin/catalogue', { cookie: finance })).statusCode).toBe(403);
   });
 
+  it('has support conversations to answer: unread ones on top, answered and read ones below (D115)', async () => {
+    const admin = await adminCookie();
+    const { conversations, hasMore } = (await call(t, 'GET', '/admin/support/conversations', { cookie: admin })).json();
+    expect(hasMore).toBe(false);
+    expect(
+      conversations.map((c: { firstName: string; unread: number; lastFrom: string }) => [c.firstName, c.unread, c.lastFrom]),
+    ).toEqual([
+      ['Anna', 1, 'customer'],
+      ['Clara', 2, 'customer'],
+      ['Daniel', 0, 'team'],
+      ['Ben', 0, 'customer'],
+    ]);
+    const clara = (await call(t, 'GET', `/admin/support/conversations/${conversations[1].id}`, { cookie: admin })).json();
+    expect(clara.messages.map((m: { from: string }) => m.from)).toEqual(['customer', 'team', 'customer', 'customer']);
+    expect(clara.messages[1].authorName).toBe('Sam Okafor');
+    expect((await call(t, 'GET', '/admin/support/unread', { cookie: admin })).json().unread).toBe(3);
+  });
+
   it('lists plan visits next to one-off bookings for admins, with their details', async () => {
     const admin = await adminCookie();
     const visits = (await call(t, 'GET', '/admin/bookings?type=visit', { cookie: admin })).json();

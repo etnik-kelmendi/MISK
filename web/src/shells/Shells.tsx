@@ -8,6 +8,7 @@ import { usePolling } from '../lib/usePolling';
 import { canOpen, firstSettingsTab } from '../auth/AreaGuard';
 import { InboxProvider, useInbox } from '../inbox/InboxContext';
 import { NewMessageBanner } from '../inbox/NewMessageBanner';
+import { SupportInboxProvider, useSupportInbox } from '../support/SupportInboxContext';
 
 interface Tab {
   to: string;
@@ -147,13 +148,24 @@ function useApplicationsWaiting() {
   return count;
 }
 
-/** The desktop control panel for the MISK team. */
+/** The desktop control panel for the MISK team. Every page announces new support messages (D115). */
 export function AdminShell() {
+  const user = useUser();
+  return (
+    <SupportInboxProvider active={canOpen(user, 'support')}>
+      <AdminFrame />
+    </SupportInboxProvider>
+  );
+}
+
+function AdminFrame() {
   const { t } = useTranslation();
   const { logout } = useAuth();
   const user = useUser();
   const navigate = useNavigate();
   const waiting = useApplicationsWaiting();
+  const { unread } = useSupportInbox();
+  const inSettings = useLocation().pathname.startsWith('/admin/settings');
   // Each team role sees only the parts it may open (D35); the API checks the same on every request.
   const settingsTab = firstSettingsTab(user);
   const links: (Tab & { show: boolean })[] = [
@@ -213,7 +225,13 @@ export function AdminShell() {
         {links
           .filter((link) => link.show)
           .map((link) => (
-            <NavLink key={link.label} to={link.to} end={link.end} className={({ isActive }) => (isActive ? 'on' : '')}>
+            // Settings leads to the first tab the role may open, and stays marked on its other tabs.
+            <NavLink
+              key={link.label}
+              to={link.to}
+              end={link.end}
+              className={({ isActive }) => (isActive || (link.icon === 'sliders' && inSettings) ? 'on' : '')}
+            >
               <Icon name={link.icon} />
               <span>{link.label}</span>
               {link.to === '/admin/providers' && waiting > 0 && (
@@ -222,6 +240,14 @@ export function AdminShell() {
                     {waiting}
                   </span>
                   <span className="visually-hidden">{t('admin.pros.menuBadge', { count: waiting })}</span>
+                </>
+              )}
+              {link.icon === 'sliders' && unread > 0 && (
+                <>
+                  <span className="nav-badge" aria-hidden="true">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                  <span className="visually-hidden">{t('admin.support.menuBadge', { count: unread })}</span>
                 </>
               )}
             </NavLink>

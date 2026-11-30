@@ -56,7 +56,7 @@ export const users: Record<'customer' | 'pro' | 'admin' | 'new', User> = {
     firstName: null,
     lastName: null,
     adminRole: 'admin',
-    areas: ['overview', 'bookings', 'providers', 'users', 'plans', 'catalogue', 'fees', 'zones', 'notifications', 'team'],
+    areas: ['overview', 'bookings', 'providers', 'users', 'plans', 'catalogue', 'fees', 'zones', 'notifications', 'team', 'support'],
   },
   new: { id: 'u-new', role: null, phone: '+4915100000003', username: null, email: null, firstName: null, lastName: null },
 };
@@ -103,6 +103,9 @@ export function fakeApi(user: User | null): FakeApi {
   routes.set('GET /account/email', { body: { email: user?.email ?? null, hasPassword: Boolean(user?.email), pending: null } });
   // A pro has no requests to move a plan visit unless a test says so (D77).
   routes.set('GET /pro/visit-moves', { body: { moves: [] } });
+  // No support messages (D115): the control panel checks on every page, the customer's chat is empty.
+  routes.set('GET /admin/support/unread', { body: { unread: 0, newestId: '0', arrived: [] } });
+  routes.set('GET /support/messages', { body: { messages: [], hasMore: false, readUpTo: '0' } });
   // No "You cancelled this job" notices on the Jobs page unless a test says so (D94).
   routes.set('GET /pro/cancellations', { body: { cancellations: [] } });
   routes.set('GET /auth/me', user ? { body: { user } } : { status: 401, body: { error: 'unauthenticated' } });

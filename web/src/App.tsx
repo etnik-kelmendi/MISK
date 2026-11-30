@@ -25,6 +25,7 @@ import { ResetPasswordPage } from './pages/admin/ResetPasswordPage';
 import { PlanEditorPage, PlansPage } from './pages/admin/PlansPage';
 import { SettingsLayout } from './pages/admin/SettingsLayout';
 import { SettingsPage } from './pages/admin/SettingsPage';
+import { SupportPage } from './pages/admin/SupportPage';
 import { NotificationsPage } from './pages/admin/NotificationsPage';
 import { AreaGuard } from './auth/AreaGuard';
 import { TeamPage } from './pages/admin/TeamPage';
@@ -45,6 +46,7 @@ import { PaymentMethodsPage } from './pages/customer/profile/PaymentMethodsPage'
 import { PersonalPage } from './pages/customer/profile/PersonalPage';
 import { ProfilePage } from './pages/customer/profile/ProfilePage';
 import { SavedAddressesPage } from './pages/customer/profile/SavedAddressesPage';
+import { SupportChatPage } from './pages/customer/profile/SupportChatPage';
 import { TermsPrivacyPage } from './pages/customer/profile/TermsPrivacyPage';
 import { MyPlanPage } from './pages/customer/MyPlanPage';
 import { SubscribePage } from './pages/customer/SubscribePage';
@@ -127,6 +129,7 @@ function CustomerAndProRoutes() {
         <Route path="profile/notifications" element={<NotificationSettingsPage />} />
         <Route path="profile/become-a-pro" element={<BecomeProPage />} />
         <Route path="profile/help" element={<HelpPage />} />
+        <Route path="profile/help/chat" element={<SupportChatPage />} />
         <Route path="profile/terms" element={<TermsPrivacyPage />} />
         <Route path="account" element={<Navigate to="/profile/personal" replace />} />
       </Route>
@@ -276,6 +279,15 @@ function AdminRoutes() {
             element={
               <AreaGuard area="team">
                 <TeamPage />
+              </AreaGuard>
+            }
+          />
+          {/* One page with or without an open conversation, so the list stays as it is (D115). */}
+          <Route
+            path="support/:id?"
+            element={
+              <AreaGuard area="support">
+                <SupportPage />
               </AreaGuard>
             }
           />

@@ -38,6 +38,15 @@ export function formatEuro(cents: number): string {
   return `€${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 }
 
+/** A reply in the support chat is shown this far in the text message; the rest is in the app (D115). */
+const SUPPORT_REPLY_EXCERPT = 240;
+
+/** The beginning of a text; never cuts a character such as an emoji in half. */
+function excerpt(text: string, length: number): string {
+  const characters = [...text];
+  return characters.length <= length ? text : `${characters.slice(0, length - 1).join('')}…`;
+}
+
 export const messages = {
   // Choose time (D70).
   flexibleJobOffer: (service: string, day: string, window: string, earnCents: number) =>
@@ -93,6 +102,8 @@ export const messages = {
   backgroundConsentReminder: () => 'MISK: please agree to the background check in the app, so we can finish your application.',
   // The Users page (D65): one account, whether customer, pro or both.
   fromTeam: (text: string) => `MISK team: ${text}`,
+  // A reply in the support chat (D115): its beginning, or as much as a text holds (`full`) to someone who cannot open the app.
+  supportReply: (text: string, full: boolean) => `MISK: our support team replied: ${full ? text : excerpt(text, SUPPORT_REPLY_EXCERPT)}`,
   // Notices about the account itself (suspended, active again, closed) are in account-notices.ts (D87).
   planEndedByTeam: (plan: string) => `MISK: the ${plan} plan has ended. Its visits are taken off your week.`,
   accountSuspended: () => 'MISK: your pro account is suspended, so you get no new jobs. Please contact the MISK team.',

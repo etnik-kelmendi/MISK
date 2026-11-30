@@ -1911,7 +1911,7 @@ describe('admin navigation', () => {
     }
   });
 
-  it('has four Settings tabs, the saved label, and sign out at the top', async () => {
+  it('has five Settings tabs, the saved label, and sign out at the top', async () => {
     const api = fakeApi(users.admin);
     stubAdminPages(api);
     api.on('GET /admin/zones', { body: { zones: [], elsewhere: [] } });
@@ -1923,6 +1923,7 @@ describe('admin navigation', () => {
       'Service area',
       'Notifications',
       'Team & access',
+      'Support',
     ]);
     expect(screen.getByText('All changes saved', { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();

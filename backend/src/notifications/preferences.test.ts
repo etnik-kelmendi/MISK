@@ -74,7 +74,7 @@ describe('sending with the switches', () => {
 
   it('always sends messages about payments, safety and the account', async () => {
     await change({ booking_updates: false, pro_on_the_way: false, reminders: false, plan_changes: false, offers: false });
-    const always: NotificationKind[] = ['booking_cancelled', 'payment_action_needed', 'extra_requested', 'chat_message', 'account', 'team_message'];
+    const always: NotificationKind[] = ['booking_cancelled', 'payment_action_needed', 'extra_requested', 'chat_message', 'account', 'team_message', 'support_reply'];
     for (const kind of always) {
       expect(KIND_TOPIC[kind]).toBeUndefined();
       expect((await sent(customerId, kind)).channels).toEqual(['sms']);

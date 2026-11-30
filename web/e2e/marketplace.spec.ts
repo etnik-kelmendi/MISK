@@ -254,6 +254,10 @@ test.describe.serial('MISK marketplace', () => {
     await expect(page.getByRole('button', { name: 'Invite teammate' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Activity log' })).toBeVisible();
     await expectAccessible(page);
+    // No customer has written to support yet (D115).
+    await settingsTabs.getByRole('link', { name: 'Support' }).click();
+    await expect(page.getByText('No support conversations yet')).toBeVisible();
+    await expectAccessible(page);
     await context.close();
   });
   test('a customer subscribes to the plan the team published, and the pro sees it', async ({ browser }) => {

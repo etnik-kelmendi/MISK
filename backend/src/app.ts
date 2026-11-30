@@ -50,6 +50,8 @@ import { dataExportRoutes } from './users/data-export.js';
 import { workingHoursRoutes } from './pros/working-hours.js';
 import { subscriptionRoutes } from './subscriptions/routes.js';
 import { createDiskStorage, MAX_UPLOAD_BYTES, type FileStorage } from './uploads/storage.js';
+import { supportAdminRoutes } from './support/admin-routes.js';
+import { supportCustomerRoutes } from './support/customer-routes.js';
 import { uploadRoutes } from './uploads/uploads.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -213,6 +215,8 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     adminListRoutes,
     overviewRoutes,
     inboxRoutes,
+    supportCustomerRoutes,
+    supportAdminRoutes,
     uploadRoutes,
     paymentRoutes,
   ]) {

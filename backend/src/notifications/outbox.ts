@@ -37,6 +37,7 @@ export type NotificationKind =
   | 'plan_pause_called_off'
   | 'payout_sent'
   | 'support_alert'
+  | 'support_reply'
   | 'waitlist_open'
   | 'admin_test';
 
@@ -86,6 +87,7 @@ const SUBJECTS: Partial<Record<NotificationKind, string>> = {
   plan_paused: 'A MISK plan is paused',
   plan_pause_called_off: 'A MISK plan pause is called off',
   support_alert: 'MISK support: a pro needs help on site',
+  support_reply: 'MISK support replied',
 };
 
 /** How one message overrides the usual channels and email (see enqueue). */

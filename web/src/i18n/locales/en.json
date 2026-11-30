@@ -248,7 +248,9 @@
     "invalid_email_change_link": "This link has expired, was already used or was replaced by a newer one. Start the change again from Personal information.",
     "pro_account": "Pro accounts are closed by MISK support, because they have payouts and documents. Please contact support.",
     "delete_not_confirmed": "Type DELETE in capital letters to confirm.",
-    "account_has_open_items": "Something is still open on your account. Please finish it first."
+    "account_has_open_items": "Something is still open on your account. Please finish it first.",
+    "support_closed": "This account was closed, so it can no longer be answered.",
+    "support_limited": "You sent many messages in a short time. Please wait 15 minutes and try again."
   },
   "nav": {
     "customer": "Main menu",
@@ -1803,7 +1805,8 @@
         "fees": "Fees & payments",
         "area": "Service area",
         "notifications": "Notifications",
-        "team": "Team & access"
+        "team": "Team & access",
+        "support": "Support"
       },
       "saved": "All changes saved",
       "saving": "Saving…",
@@ -2043,7 +2046,8 @@
           "zones": "Service area",
           "notifications": "Notifications",
           "team": "Team",
-          "users": "Users"
+          "users": "Users",
+          "support": "Support"
         },
         "everything": "Everything",
         "invite": "Invite teammate",
@@ -2509,6 +2513,37 @@
           "email": "Email is not set up on the server yet, so no email went out."
         }
       }
+    },
+    "support": {
+      "title": "Support",
+      "intro": "Messages customers sent with Chat with us.",
+      "search": "Search by customer name",
+      "list": "Support conversations",
+      "more": "Show more",
+      "none": "No conversation matches this name.",
+      "emptyTitle": "No support conversations yet",
+      "emptyText": "When a customer writes with Chat with us in the app, the conversation appears here.",
+      "unread_one": "{{count}} unread message",
+      "unread_other": "{{count}} unread messages",
+      "menuBadge_one": "{{count}} unread support message",
+      "menuBadge_other": "{{count}} unread support messages",
+      "fromTeam": "MISK: {{text}}",
+      "chooseTitle": "Choose a conversation",
+      "chooseText": "Open a conversation on the left to read it and reply.",
+      "back": "Back to all conversations",
+      "message": "Reply to {{name}}",
+      "placeholder": "Write a reply…",
+      "hint": "Enter sends, Shift + Enter starts a new line.",
+      "earlier": "Show earlier messages",
+      "team": "MISK",
+      "authorTime": "{{name}} · {{time}}",
+      "closed": "Closed account",
+      "closedNote": "This account is closed, so you can read the conversation but no longer reply.",
+      "suspended": "Suspended",
+      "suspendedNote": "This account is suspended: the customer cannot open the app. Your reply reaches them by text or email, and they cannot answer here.",
+      "notFound": "This conversation could not be found.",
+      "notice": "New message from {{name}}",
+      "noticeClose": "Close the message from {{name}}"
     }
   },
   "signUp": {
@@ -3641,6 +3676,7 @@
     "call": "Call",
     "mailSubject": "Help with MISK",
     "chatNote": "Chat with us opens an email to the MISK team. We answer as soon as we can.",
+    "inAppNote": "Chat with us opens a chat with the MISK team here in the app.",
     "noContact": "Reply to any message from MISK and the team gets back to you.",
     "bookingProblem": "Problem with a booking? Open Bookings"
   },
@@ -3989,5 +4025,12 @@
       "de": "Deutsch",
       "sq": "Shqip"
     }
+  },
+  "supportChat": {
+    "title": "Chat with us",
+    "name": "MISK support",
+    "intro": "Write to the MISK team. We answer as soon as we can, and you get a message when we do.",
+    "empty": "No messages yet. How can we help?",
+    "earlier": "Show earlier messages"
   }
 }

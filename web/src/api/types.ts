@@ -20,7 +20,7 @@ export interface User {
 
 export const ADMIN_ROLES = ['admin', 'operations', 'support', 'finance'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
-export type AdminArea = 'overview' | 'bookings' | 'providers' | 'users' | 'plans' | 'catalogue' | 'fees' | 'zones' | 'notifications' | 'team';
+export type AdminArea = 'overview' | 'bookings' | 'providers' | 'users' | 'plans' | 'catalogue' | 'fees' | 'zones' | 'notifications' | 'team' | 'support';
 
 export type IconName = 'leaf' | 'hammer' | 'drop' | 'bolt' | 'sparkle' | 'brush' | 'wrench' | 'sun';
 export type JobSize = 'S' | 'M' | 'L';
@@ -618,6 +618,61 @@ export interface ChatMessage {
   photoId?: string | null;
   createdAt: string;
   readAt: string | null;
+}
+
+/** One message of a support conversation (D115). Customers do not get the author's name. */
+export interface SupportMessage {
+  id: string;
+  from: 'customer' | 'team';
+  body: string;
+  createdAt: string;
+  authorName?: string | null;
+}
+
+/** A part of a support conversation, oldest first, and how far this side has read it. */
+export interface SupportThread {
+  messages: SupportMessage[];
+  /** Whether there are earlier messages. */
+  hasMore: boolean;
+  readUpTo: string;
+}
+
+/** Whose conversation it is; a closed account has no name left. */
+export interface SupportConversation {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  photoId: string | null;
+  account: 'active' | 'suspended' | 'closed';
+}
+
+export interface AdminSupportThread extends SupportThread {
+  conversation: SupportConversation;
+}
+
+/** A row of Settings, Support. */
+export interface SupportConversationRow extends SupportConversation {
+  lastMessageId: string;
+  lastMessageAt: string;
+  lastFrom: 'customer' | 'team';
+  preview: string;
+  unread: number;
+}
+
+/** A customer's message that arrived since the last check, for the control panel's notification. */
+export interface SupportArrival {
+  id: string;
+  conversationId: string;
+  firstName: string | null;
+  lastName: string | null;
+  photoId: string | null;
+  preview: string;
+}
+
+export interface SupportUnread {
+  unread: number;
+  newestId: string;
+  arrived: SupportArrival[];
 }
 
 export type ReceiptState = 'paid' | 'charging' | 'on_hold' | 'refunded' | 'released' | 'unpaid';

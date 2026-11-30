@@ -172,6 +172,45 @@ const TAGS = [['on_time', 'tidy'], ['friendly'], ['great_value', 'on_time'], ['e
 const SIZES: JobSize[] = ['M', 'S', 'L', 'M'];
 const HOURS = [8, 10, 12, 14, 16];
 
+/**
+ * Conversations with MISK support (D115), the oldest first: who wrote, whether the team has read everything, and
+ * [sender, minutes ago, text] for each message.
+ */
+const SUPPORT_CONVERSATIONS: { who: string; read: boolean; messages: ['customer' | 'team', number, string][] }[] = [
+  {
+    who: 'ben',
+    read: true,
+    messages: [
+      ['customer', 4 * 1440, 'Hello, how do I get a receipt with my company name on it?'],
+      ['team', 4 * 1440 - 35, 'Hi Ben, open the booking and tap Receipt. Reply with the company name and we add it for you.'],
+      ['customer', 4 * 1440 - 50, 'Perfect, thank you!'],
+    ],
+  },
+  {
+    who: 'daniel',
+    read: true,
+    messages: [
+      ['customer', 2 * 1440, 'I booked a cleaning for my own flat. Can I use the same account I work with?'],
+      ['team', 2 * 1440 - 20, 'Yes, Daniel. Your jobs and your own bookings stay separate in the same account.'],
+    ],
+  },
+  {
+    who: 'clara',
+    read: false,
+    messages: [
+      ['customer', 190, 'Hello, the hedge at the back of the garden was not trimmed at all.'],
+      ['team', 170, 'Sorry about that, Clara. We have your photos and are asking Jonas. The charge waits until this is settled.'],
+      ['customer', 40, 'Thank you. He just called me and offered to come back on Thursday.'],
+      ['customer', 38, 'Does that cost me anything?'],
+    ],
+  },
+  {
+    who: 'anna',
+    read: false,
+    messages: [['customer', 12, 'Hi, can I move my cleaning visits from Wednesday to Thursday from next month on?']],
+  },
+];
+
 interface ServiceRow {
   id: string;
   categoryId: string;
@@ -790,6 +829,36 @@ async function fill(
         [id, hoursAgo],
       );
     }
+  }
+
+  // ---------- Support conversations (D115): one unread, one answered, one read and waiting, one long and unread ----------
+  for (const [index, conversation] of SUPPORT_CONVERSATIONS.entries()) {
+    const created = await db.query<{ id: string }>(
+      `INSERT INTO support_conversations (user_id, created_at) VALUES ($1, now() - make_interval(mins => $2)) RETURNING id`,
+      [proIds.get(conversation.who) ?? customerIds.get(conversation.who), conversation.messages[0]?.[1] ?? 0],
+    );
+    const conversationId = created.rows[0]?.id;
+    for (const [sender, minutesAgo, body] of conversation.messages) {
+      await db.query(
+        `WITH added AS (
+           INSERT INTO support_messages (conversation_id, sender, author_id, body, created_at)
+           VALUES ($1, $2, $3, $4, now() - make_interval(mins => $5)) RETURNING id, sender, created_at
+         )
+         UPDATE support_conversations c SET last_message_id = a.id, last_message_at = a.created_at,
+           last_customer_message_id = CASE WHEN a.sender = 'customer' THEN a.id ELSE c.last_customer_message_id END
+         FROM added a WHERE c.id = $1`,
+        [conversationId, sender, sender === 'team' ? (teamIds.get(index % 2 ? 'operations' : 'support') ?? adminId) : null, body, minutesAgo],
+      );
+    }
+    // Read by the team up to its own last reply (or everything), and by the customer up to what they answered.
+    await db.query(
+      `UPDATE support_conversations c SET
+         team_read_id = CASE WHEN $2 THEN c.last_message_id
+           ELSE COALESCE((SELECT max(id) FROM support_messages m WHERE m.conversation_id = c.id AND m.sender = 'team'), 0) END,
+         customer_read_id = CASE WHEN $2 THEN c.last_message_id ELSE c.last_customer_message_id END
+       WHERE c.id = $1`,
+      [conversationId, conversation.read],
+    );
   }
 
   // ---------- Service area: two zones on the waitlist and people waiting ----------

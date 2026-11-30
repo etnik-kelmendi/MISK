@@ -368,7 +368,7 @@ describe('Become a pro', () => {
 });
 
 describe('Help & support', () => {
-  it('opens the answer of a question and offers chat and call when support is set up', async () => {
+  it('opens the answer of a question and offers the chat in the app (D115) and the call', async () => {
     const api = fakeApi(sara);
     api.on('GET /account/settings', { body: { language: 'en', languages: ['en', 'de', 'sq'], support: { email: 'help@example.com', phone: '+493012345678' } } });
     renderAt('/profile/help');
@@ -382,23 +382,20 @@ describe('Help & support', () => {
     expect(question).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText(/24 hours after the job is marked done/)).not.toBeVisible();
 
-    expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', 'mailto:help@example.com?subject=Help%20with%20MISK');
+    expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/profile/help/chat');
+    expect(screen.getByText('Chat with us opens a chat with the MISK team here in the app.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+493012345678');
   });
 
-  it('keeps Chat with us and Call when no support contact is set up, and says how to reach the team', async () => {
+  it('keeps the chat and Call when no support contact is set up, and says how to reach the team', async () => {
     fakeApi(sara);
     renderAt('/profile/help');
-    const chat = await screen.findByRole('button', { name: 'Chat with us' });
+    expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/profile/help/chat');
     const call = screen.getByRole('button', { name: 'Call' });
-    expect(screen.queryByRole('link', { name: 'Chat with us' })).not.toBeInTheDocument();
     expect(screen.queryByText('Reply to any message from MISK and the team gets back to you.')).not.toBeInTheDocument();
-    await user().click(chat);
-    expect(chat).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByText('Reply to any message from MISK and the team gets back to you.')).toBeInTheDocument();
     await user().click(call);
     expect(call).toHaveAttribute('aria-expanded', 'true');
-    expect(chat).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByText('Reply to any message from MISK and the team gets back to you.')).toBeInTheDocument();
   });
 });
 
