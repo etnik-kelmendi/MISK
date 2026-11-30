@@ -1252,11 +1252,11 @@ describe('messages', () => {
     const box = banner.closest('[role="status"]') as HTMLElement;
     expect(box).toHaveTextContent('The team gave you a job, Lawn mowing on Wed 11 Nov, 10:00.');
     expect(within(box).getByRole('link', { name: 'Open messages' })).toHaveAttribute('href', '/pro/messages');
-    // An overlay placed below the page header, not in the page flow, so the page does not move down.
+    // An overlay on the top edge of the screen (D111), pinned by the stylesheet alone: nothing moves it with the header.
     const layer = box.parentElement as HTMLElement;
     expect(layer).toHaveClass('new-message-layer');
-    // Flush with the header's bottom edge, no gap (D108); jsdom has no layout, so that edge is at 0 here.
-    expect(layer.style.transform).toBe('translate(-50%, 0px)');
+    expect(layer).not.toHaveAttribute('style');
+    // jsdom has no matchMedia, which counts as motion turned off: it goes at once.
     await user().click(within(box).getByRole('button', { name: 'Close the new message' }));
     expect(screen.queryByText('New message')).not.toBeInTheDocument();
 
@@ -1268,6 +1268,26 @@ describe('messages', () => {
     await user().click(screen.getByRole('link', { name: 'Open messages' }));
     await waitFor(() => expect(api.calls).toContain('POST /inbox/read'));
     expect(screen.queryByText('New message')).not.toBeInTheDocument();
+  });
+
+  it('slides the new message banner back up before it goes, unless motion is turned off', async () => {
+    for (const reduced of [false, true]) {
+      sessionStorage.clear();
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query.includes('reduce'), media: query }));
+      const api = fakeApi(users.customer);
+      api.on('GET /inbox', { body: { messages: [message('m1', 'MISK: your pro is on the way.', false)], unread: 1 } });
+      const { unmount } = renderAt('/profile');
+      const box = (await screen.findByText('New message')).closest('[role="status"]') as HTMLElement;
+      fireEvent.click(within(box).getByRole('button', { name: 'Close the new message' }));
+      if (reduced) {
+        expect(box).not.toBeInTheDocument();
+      } else {
+        expect(box).toHaveClass('leaving');
+        // jsdom runs no animations, so the timer that backs up the animation's end removes it.
+        await waitFor(() => expect(box).not.toBeInTheDocument());
+      }
+      unmount();
+    }
   });
 
   it('gives customers Messages too, from the bell on Home, with an explanation when there are none', async () => {
