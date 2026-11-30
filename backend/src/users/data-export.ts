@@ -10,7 +10,8 @@ import type { EmailSender } from '../notifications/email.js';
  * "Download my data" (D100): a signed-in customer or pro asks for a copy of their own data, which is emailed to their
  * own address as one JSON file within 48 hours (in practice within minutes, by a background job). One request a day.
  * The copy holds what MISK keeps about the person themselves: other people appear by first name only, uploaded files
- * are listed (name, dates, check) but not attached, and nothing from the team's notes about them is included.
+ * are listed (name, dates, check) but not attached, and nothing from the team's notes about them is included. Their
+ * support chat is part of it (D116), with the replies from "MISK support": never who on the team wrote them.
  */
 
 /** One request per this many hours. */
@@ -81,7 +82,7 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
     many(`SELECT to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(ends_on, 'YYYY-MM-DD') AS "endsOn" FROM pro_holidays WHERE pro_id = $1 ORDER BY starts_on`),
     many(`SELECT to_char(day, 'YYYY-MM-DD') AS day FROM pro_days_off WHERE pro_id = $1 ORDER BY day`),
   ]);
-  const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips] = await Promise.all([
+  const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips, supportMessages] = await Promise.all([
     many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.address, b.postcode,
             b.price_cents AS "priceCents", b.fee_cents AS "feeCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
           FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id WHERE b.customer_id = $1 ORDER BY b.starts_at DESC`),
@@ -109,12 +110,17 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
           ) x ORDER BY x.created_at DESC`),
     many(`SELECT b.number AS "bookingNumber", t.amount_cents AS "amountCents", t.status, t.created_at AS "createdAt"
           FROM tips t JOIN bookings b ON b.id = t.booking_id WHERE b.customer_id = $1 ORDER BY t.created_at DESC`),
+    many(`SELECT CASE m.sender WHEN 'customer' THEN 'you' ELSE 'MISK support' END AS "from", m.body AS text, m.created_at AS "sentAt"
+          FROM support_messages m JOIN support_conversations c ON c.id = m.conversation_id
+          WHERE c.user_id = $1 ORDER BY m.id DESC`),
   ]);
   return {
     about: 'Your data at MISK. Other people are named by first name only; uploaded files are listed, not attached.',
     createdAt: new Date().toISOString(),
     account,
     notificationSwitches,
+    // The newest messages when there are more than fit, in the order they were written.
+    supportMessages: supportMessages.reverse(),
     asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips },
     asPro: pro ? { profile: pro, trades, documents, holidays, daysOff, jobs: jobsAsPro, plans: plansAsPro, ratingsReceived, payouts } : null,
   };
@@ -148,8 +154,9 @@ export async function dataExportTick(pool: Pool, email: EmailSender | null, log:
             'Hello,',
             '',
             'as you asked in the MISK app, your data is attached as one JSON file (misk-my-data.json).',
-            'It holds your account, your settings, your bookings and plans, and, if you work as a pro, your work information,',
-            'documents (listed, not attached), jobs, ratings and payouts. Other people are named by first name only.',
+            'It holds your account, your settings, your bookings and plans, your messages with MISK support, and, if you work as a',
+            'pro, your work information, documents (listed, not attached), jobs, ratings and payouts. Other people are named by',
+            'first name only.',
             '',
             'If you did not ask for this, please contact MISK support.',
             '',

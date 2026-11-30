@@ -453,7 +453,7 @@ describe('a reply', () => {
 });
 
 describe('the account\x27s own data', () => {
-  it('treats support messages like the booking chat: kept without the author when a teammate leaves, not in the data copy', async () => {
+  it('keeps a reply without its author when a teammate leaves', async () => {
     await write(sara, 'A private question');
     const { id } = await onlyConversation();
     const support = await teamMember('sam.support', 'support');
@@ -464,6 +464,25 @@ describe('the account\x27s own data', () => {
       ['A private question', null],
       ['An answer', null],
     ]);
-    expect(JSON.stringify(await buildUserData(t.pool, await userId('+4915100000001')))).not.toContain('A private question');
+  });
+
+  it('is part of "Download my data": only their own messages, oldest first, without who on the team replied (D116)', async () => {
+    const tom = await signIn(t, '+4915100000002', 'customer', 'Tom');
+    expect((await buildUserData(t.pool, await userId('+4915100000001'))).supportMessages).toEqual([]);
+    await write(sara, 'A private question');
+    const { id } = await onlyConversation();
+    await write(tom, 'Something else entirely');
+    const support = await teamMember('sam.support', 'support');
+    await t.pool.query("UPDATE users SET first_name = 'Samuel', last_name = 'Okafor' WHERE username = 'sam.support'");
+    await reply(id, 'An answer', support);
+    await write(sara, 'Thank you');
+    const data = await buildUserData(t.pool, await userId('+4915100000001'));
+    expect(data.supportMessages).toEqual([
+      { from: 'you', text: 'A private question', sentAt: expect.any(Date) },
+      { from: 'MISK support', text: 'An answer', sentAt: expect.any(Date) },
+      { from: 'you', text: 'Thank you', sentAt: expect.any(Date) },
+    ]);
+    const file = JSON.stringify(data);
+    for (const secret of ['Something else entirely', 'Samuel', 'Okafor', 'sam.support']) expect(file).not.toContain(secret);
   });
 });
