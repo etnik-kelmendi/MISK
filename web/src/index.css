@@ -157,6 +157,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; backgr
 .logo-mark.big { width: 76px; height: 76px; border-radius: 24px; font-size: 36px; box-shadow: 0 12px 30px rgba(11, 122, 85, 0.3); }
 .code-input { font-size: 28px !important; letter-spacing: 0.4em; text-align: center; font-weight: 800; }
 .choices { display: grid; gap: 8px; }
+/* The Welcome page: the question and the two cards are spaced like the rest of the page. */
+.signin .choices { gap: 14px; }
+.signin .choices legend { margin-bottom: 14px; }
 .wide-seg { display: flex; width: 100%; }
 .wide-seg button { flex: 1; min-height: 40px; }
 .signin-title { font-size: 22px; letter-spacing: -0.01em; }

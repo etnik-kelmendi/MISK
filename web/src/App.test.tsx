@@ -159,6 +159,33 @@ describe('log in', () => {
     expect(api.bodies['POST /account/role']).toEqual({ role: 'customer', firstName: 'Sara' });
   });
 
+  it('asks a phone sign-up for a first name, because the account has none', async () => {
+    const api = fakeApi(null);
+    api.on('POST /auth/phone/start', { status: 202, body: { phone: '+4915112345678' } });
+    api.on('POST /auth/phone/verify', { body: { user: users.new } });
+    api.on('POST /account/role', { body: { user: { ...users.new, role: 'customer', firstName: 'Sara' } } });
+    api.on('GET /bookings', { body: { bookings: [] } });
+    renderAt('/signin?method=phone');
+
+    await user().type(await screen.findByLabelText('Mobile number'), '+49 151 12345678');
+    await user().click(screen.getByRole('button', { name: /Send me a sign-in code/ }));
+    await user().type(await screen.findByLabelText('6-digit code'), '123456');
+    await user().click(screen.getByRole('button', { name: 'Sign in' }));
+    const field = await screen.findByLabelText('Your first name');
+    expect(screen.queryByText(/cannot change this later/i)).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: /Open the customer app/ }));
+    expect(screen.getByText('Enter your first name.')).toBeInTheDocument();
+    expect(api.calls).not.toContain('POST /account/role');
+    // Typing and clearing keeps the field in place.
+    await user().type(field, 'Sa');
+    await user().clear(field);
+    expect(screen.getByLabelText('Your first name')).toBeInTheDocument();
+    await user().type(field, ' Sara ');
+    await user().click(screen.getByRole('button', { name: /Open the customer app/ }));
+    expect(await screen.findByRole('heading', { name: 'Sara' })).toBeInTheDocument();
+    expect(api.bodies['POST /account/role']).toEqual({ role: 'customer', firstName: 'Sara' });
+  });
+
   it('explains a wrong code', async () => {
     const api = fakeApi(null);
     api.on('POST /auth/phone/start', { status: 202, body: { phone: '+4915112345678' } });
@@ -461,6 +488,24 @@ describe('confirming an email', () => {
     expect(api.bodies['POST /auth/verify-email']).toEqual({ token: TOKEN });
     expect(api.calls.filter((c) => c === 'POST /auth/verify-email')).toHaveLength(1);
     expect(window.location.hash).toBe('');
+    // The name was given at registration: no name field and no "cannot change" note (D117).
+    expect(screen.queryByLabelText('Your first name')).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot change this later/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open the customer app/ })).toBeInTheDocument();
+  });
+
+  it('uses the registered name when the person picks a role, and sends only the role', async () => {
+    const api = fakeApi(null);
+    const created = { ...users.new, phone: null, email: 'sara@example.com', firstName: 'Sara', lastName: 'Meier' };
+    api.on('POST /auth/verify-email', { body: { user: created } });
+    api.on('POST /account/role', { body: { user: { ...created, role: 'customer' } } });
+    api.on('GET /bookings', { body: { bookings: [] } });
+    window.history.replaceState(null, '', `/verify-email#token=${TOKEN}`);
+    renderAt('/verify-email');
+    await screen.findByRole('heading', { name: 'Welcome!' });
+    await user().click(screen.getByRole('button', { name: /Open the customer app/ }));
+    expect(await screen.findByRole('heading', { name: 'Sara' })).toBeInTheDocument();
+    expect(api.bodies['POST /account/role']).toEqual({ role: 'customer' });
   });
 
   it('offers a new link when the link expired or was used', async () => {

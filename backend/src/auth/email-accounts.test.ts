@@ -78,11 +78,33 @@ describe('registration', () => {
     });
     const cookie = sessionCookie(verified);
     expect((await call(t, 'GET', '/auth/me', { cookie })).json().user.email).toBe('sara@example.com');
-    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'customer', firstName: 'Sara' } });
-    expect(chosen.json().user).toMatchObject({ role: 'customer', email: 'sara@example.com' });
+    // The name from registration is used; the person is not asked for it again (D117).
+    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'customer' } });
+    expect(chosen.json().user).toMatchObject({ role: 'customer', email: 'sara@example.com', firstName: 'Sara' });
 
     expect((await verify(token)).json()).toEqual({ error: 'invalid_verification_link' });
     expect((await verify('x'.repeat(43))).json()).toEqual({ error: 'invalid_verification_link' });
+  });
+
+  it('keeps the registered name when a role is chosen, even if another name is sent, and works for a pro', async () => {
+    const cookie = sessionCookie(await registerAndVerify());
+    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'pro', firstName: 'Mallory' } });
+    expect(chosen.statusCode).toBe(200);
+    expect(chosen.json().user).toMatchObject({ role: 'pro', firstName: 'Sara' });
+    const stored = await t.pool.query('SELECT first_name FROM users');
+    expect(stored.rows).toEqual([{ first_name: 'Sara' }]);
+    expect((await t.pool.query('SELECT 1 FROM pro_profiles')).rowCount).toBe(1);
+
+    const again = await call(t, 'POST', '/account/role', { cookie, body: { role: 'customer' } });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'role_already_chosen' });
+  });
+
+  it('chooses a pro role from the registered name alone', async () => {
+    const cookie = sessionCookie(await registerAndVerify());
+    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'pro' } });
+    expect(chosen.json().user).toMatchObject({ role: 'pro', firstName: 'Sara' });
+    expect((await t.pool.query('SELECT 1 FROM pro_profiles')).rowCount).toBe(1);
   });
 
   it('refuses an expired link', async () => {

@@ -43,6 +43,7 @@ test.describe.serial('MISK marketplace', () => {
     const page = await signInByPhone(browser, CUSTOMER_PHONE);
     await expect(page.getByRole('heading', { name: 'Welcome!' })).toBeVisible();
     await expectAccessible(page);
+    // A phone sign-up has no name yet, so the page still asks for it.
     await page.getByLabel('Your first name').fill('Sara');
     await page.getByRole('button', { name: /Open the customer app/ }).click();
 
@@ -151,7 +152,10 @@ test.describe.serial('MISK marketplace', () => {
     expect(link, 'confirmation link in the email').toBeTruthy();
     await page.goto(link ?? '');
     await expect(page.getByRole('heading', { name: 'Welcome!' })).toBeVisible();
-    await expect(page.getByLabel('Your first name')).toHaveValue('Lena');
+    // The name from sign-up is used as it is: no name field, no "cannot change this later" note (D117).
+    await expect(page.getByLabel('Your first name')).toHaveCount(0);
+    await expect(page.getByText(/cannot change this later/i)).toHaveCount(0);
+    await expectAccessible(page);
     await page.getByRole('button', { name: /Open the customer app/ }).click();
     await expect(page.getByRole('heading', { name: 'Lena' })).toBeVisible();
     await context.close();

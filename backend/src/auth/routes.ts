@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
-import { conflict, forbidden } from '../errors.js';
+import { badRequest, conflict, forbidden } from '../errors.js';
 import { isUniqueViolation } from '../http.js';
 import { phoneChangedNotice, type PhoneChange } from '../notifications/account-notices.js';
 import { enqueue } from '../notifications/outbox.js';
@@ -174,14 +174,16 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   }));
 
   // First sign-in: the person says whether they need help or offer it. The choice is final (QUESTIONS Q10).
-  app.post<{ Body: { role: 'customer' | 'pro'; firstName: string } }>(
+  // A name already on the account (given at email sign-up) is kept as it is; only an account without one (phone
+  // sign-up) takes the name sent here (D117).
+  app.post<{ Body: { role: 'customer' | 'pro'; firstName?: string } }>(
     '/account/role',
     {
       preHandler: guards.signedIn,
       schema: {
         body: {
           type: 'object',
-          required: ['role', 'firstName'],
+          required: ['role'],
           additionalProperties: false,
           properties: { role: { type: 'string', enum: ['customer', 'pro'] }, firstName: firstNameProperty },
         },
@@ -190,14 +192,20 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     async (request) => {
       const user = currentUser(request);
       const { role } = request.body;
-      const firstName = request.body.firstName.trim();
+      const sentName = request.body.firstName?.trim() || null;
       await withTransaction(pool, async (client) => {
-        const updated = await client.query(
-          'UPDATE users SET role = $2, first_name = $3 WHERE id = $1 AND role IS NULL',
-          [user.id, role, firstName],
+        // The stored name is checked inside the statement itself, so a name saved a moment ago is never overwritten.
+        const updated = await client.query<{ first_name: string | null }>(
+          `UPDATE users SET role = $2, first_name = COALESCE(NULLIF(btrim(first_name), ''), $3)
+           WHERE id = $1 AND role IS NULL RETURNING first_name`,
+          [user.id, role, sentName],
         );
         if (!updated.rowCount) {
           throw conflict('role_already_chosen');
+        }
+        if (!updated.rows[0]?.first_name) {
+          // No name on the account and none sent: the rollback leaves the role unset.
+          throw badRequest('validation_failed');
         }
         if (role === 'pro') {
           await client.query('INSERT INTO pro_profiles (user_id) VALUES ($1)', [user.id]);

@@ -282,17 +282,23 @@ function RoleStep() {
   const api = useApi();
   const { state, setUser } = useAuth();
   const [role, setRole] = useState<'customer' | 'pro'>(() => (invitedAsPro() ? 'pro' : 'customer'));
-  // People who signed up with email already gave their name.
-  const [firstName, setFirstName] = useState(state.status === 'signedIn' ? (state.user.firstName ?? '') : '');
+  // People who signed up with email already gave their name and are not asked again (D117). Only an account
+  // without one (phone sign-up) is asked, so this is decided once from the account, not from what is typed.
+  const [knowsName] = useState(() => state.status === 'signedIn' && !!state.user.firstName?.trim());
+  const [firstName, setFirstName] = useState('');
   const { run, busy, error } = useAction();
-  const form = useValidation({ firstName: !firstName.trim() && t('validation.firstNameMissing') }, { firstName: 'firstName' });
+  const form = useValidation(
+    { firstName: !knowsName && !firstName.trim() && t('validation.firstNameMissing') },
+    { firstName: 'firstName' },
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!form.check()) {
       return;
     }
-    const result = await run(() => api.post<{ user: User }>('/account/role', { role, firstName: firstName.trim() }));
+    const body = knowsName ? { role } : { role, firstName: firstName.trim() };
+    const result = await run(() => api.post<{ user: User }>('/account/role', body));
     if (result) {
       setUser(result.user);
     }
@@ -329,20 +335,21 @@ function RoleStep() {
           </label>
         ))}
       </fieldset>
-      <p className="tiny muted">{t('signIn.roleFinal')}</p>
-      <div className="field">
-        <label htmlFor="firstName">{t('signIn.firstName')}</label>
-        <input
-          id="firstName"
-          autoComplete="given-name"
-          required
-          maxLength={60}
-          value={firstName}
-          {...form.describe('firstName')}
-          onChange={(event) => setFirstName(event.target.value)}
-        />
-        <FieldError id="firstName" message={form.message('firstName')} />
-      </div>
+      {!knowsName && (
+        <div className="field">
+          <label htmlFor="firstName">{t('signIn.firstName')}</label>
+          <input
+            id="firstName"
+            autoComplete="given-name"
+            required
+            maxLength={60}
+            value={firstName}
+            {...form.describe('firstName')}
+            onChange={(event) => setFirstName(event.target.value)}
+          />
+          <FieldError id="firstName" message={form.message('firstName')} />
+        </div>
+      )}
       <ErrorText error={error} />
       <button className={`cta ${role === 'pro' ? 'dark' : ''}`} type="submit" disabled={busy}>
         {role === 'pro' ? t('signIn.openPro') : t('signIn.openCustomer')} <Icon name="arrowR" />

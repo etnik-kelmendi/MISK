@@ -98,6 +98,32 @@ describe('roles', () => {
     expect(again.json()).toEqual({ error: 'role_already_chosen' });
   });
 
+  it('needs a name from an account that has none, and changes nothing without one', async () => {
+    const cookie = await signIn(t, PHONE);
+    for (const body of [{ role: 'pro' }, { role: 'pro', firstName: '   ' }]) {
+      const refused = await call(t, 'POST', '/account/role', { cookie, body });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({ error: 'validation_failed' });
+    }
+    const stored = await t.pool.query('SELECT role, first_name FROM users WHERE phone = $1', [PHONE]);
+    expect(stored.rows).toEqual([{ role: null, first_name: null }]);
+    expect((await t.pool.query('SELECT 1 FROM pro_profiles')).rowCount).toBe(0);
+
+    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'pro', firstName: 'Daniel' } });
+    expect(chosen.json().user).toMatchObject({ role: 'pro', firstName: 'Daniel' });
+  });
+
+  it('treats a blank stored name as none, and answers role_already_chosen before anything else', async () => {
+    const cookie = await signIn(t, PHONE);
+    await t.pool.query("UPDATE users SET first_name = '  ' WHERE phone = $1", [PHONE]);
+    expect((await call(t, 'POST', '/account/role', { cookie, body: { role: 'customer' } })).statusCode).toBe(400);
+    const chosen = await call(t, 'POST', '/account/role', { cookie, body: { role: 'customer', firstName: ' Eva ' } });
+    expect(chosen.json().user).toMatchObject({ role: 'customer', firstName: 'Eva' });
+    const again = await call(t, 'POST', '/account/role', { cookie, body: { role: 'pro' } });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'role_already_chosen' });
+  });
+
   it('never lets anyone choose the admin role', async () => {
     const cookie = await signIn(t, PHONE);
     const response = await call(t, 'POST', '/account/role', { cookie, body: { role: 'admin', firstName: 'Eve' } });
