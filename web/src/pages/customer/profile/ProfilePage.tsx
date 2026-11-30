@@ -8,6 +8,7 @@ import { useAuth, useUser } from '../../../auth/AuthContext';
 import { Icon, type IconKey } from '../../../components/Icon';
 import { Avatar } from '../../../components/Photos';
 import { AppSwitch } from '../../../components/AppSwitch';
+import { isAppLanguage, LANGUAGE } from '../../../i18n';
 import { AppHeader } from '../../../shells/Shells';
 import { useAddresses } from '../Addresses';
 import { DeleteAccountSheet } from './DeleteAccountSheet';
@@ -20,6 +21,7 @@ export const PROFILE_PATHS = {
   receipts: '/bookings?tab=past',
   notifications: '/profile/notifications',
   favourites: '/favourites',
+  language: '/profile/language',
   becomePro: '/profile/become-a-pro',
   help: '/profile/help',
   legal: '/profile/terms',
@@ -49,9 +51,9 @@ function ProfileRow({ to, icon, label, value, state }: { to: string; icon: IconK
 }
 
 /**
- * The customer's Profile (D92): photo, name and phone number with Edit, the Account and MISK lists, Log out and
- * Delete account (D97).
- * A pro booking for themselves (D64) finds "Pro app" where customers find "Become a pro".
+ * The customer's Profile (D92, D118): photo, name and phone number, the Account list (Favourite pros first, then
+ * Personal information and the rest), the MISK list with Language, Log out and Delete account (D97).
+ * A pro booking for themselves (D64) has "Switch to Pro app" at the top instead of "Become a pro" (D103).
  */
 export function ProfilePage() {
   const { t } = useTranslation();
@@ -82,13 +84,17 @@ export function ProfilePage() {
             <span className="b block profile-name">{name}</span>
             <span className="small muted block">{user.phone ?? user.email ?? t('profile.noPhone')}</span>
           </span>
-          <Link to={PROFILE_PATHS.personal} className="mini-btn" aria-label={t('profile.editLabel')}>
-            {t('profile.edit')}
-          </Link>
         </section>
 
         <h2 className="h-sm">{t('profile.account')}</h2>
         <ul className="lgroup plist" aria-label={t('profile.account')}>
+          <ProfileRow
+            to={PROFILE_PATHS.favourites}
+            state={fromProfile}
+            icon="heart"
+            label={t('profile.favourites')}
+            value={favouriteCount ? <span>{favouriteCount}</span> : null}
+          />
           <ProfileRow to={PROFILE_PATHS.personal} icon="user" label={t('profile.personal')} />
           <ProfileRow
             to={PROFILE_PATHS.addresses}
@@ -103,13 +109,6 @@ export function ProfilePage() {
 
         <h2 className="h-sm">{t('profile.misk')}</h2>
         <ul className="lgroup plist" aria-label={t('profile.misk')}>
-          <ProfileRow
-            to={PROFILE_PATHS.favourites}
-            state={fromProfile}
-            icon="heart"
-            label={t('profile.favourites')}
-            value={favouriteCount ? <span>{favouriteCount}</span> : null}
-          />
           {!isPro && (
             <ProfileRow
               to={PROFILE_PATHS.becomePro}
@@ -118,11 +117,18 @@ export function ProfilePage() {
               value={<span className="badge g">{t('profile.sameAccount')}</span>}
             />
           )}
+          {/* Directly above Help & support (D118); each language is named in itself. */}
+          <ProfileRow
+            to={PROFILE_PATHS.language}
+            icon="chat"
+            label={t('proProfile.language')}
+            value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
+          />
           <ProfileRow to={PROFILE_PATHS.help} icon="help" label={t('profile.help')} />
           <ProfileRow to={PROFILE_PATHS.legal} icon="shield" label={t('profile.legal')} />
         </ul>
 
-        <div className="lgroup">
+        <div className="lgroup profile-exit">
           <button type="button" className="lrow" onClick={() => void logout().then(() => navigate('/signin'))}>
             <span className="li" aria-hidden="true">
               <Icon name="logout" />

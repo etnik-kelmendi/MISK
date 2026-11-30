@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FavouritePro, SavedAddress, User } from '../../../api/types';
+import { setAppLanguage } from '../../../i18n';
 import { fakeApi, renderAt, users } from '../../../test/harness';
 import { COOKIE_CHOICE_KEY } from './TermsPrivacyPage';
 
@@ -43,7 +44,7 @@ const VISA = { id: 'pm_visa', brand: 'visa', last4: '4242', expMonth: 8, expYear
 const MC = { id: 'pm_mc', brand: 'mastercard', last4: '4444', expMonth: 1, expYear: 2031 };
 
 describe('Profile', () => {
-  it('shows photo, name and phone, an Edit button and the sections in order', async () => {
+  it('shows photo, name and phone, and the sections in order, with one way to Personal information', async () => {
     const api = fakeApi(sara);
     api.on('GET /addresses', { body: { addresses: [address(), address({ id: 'a-mum', label: "Mum's house", selected: false })], max: 10 } });
     api.on('GET /favourites/pros', { body: { pros: [favourite()] } });
@@ -52,36 +53,89 @@ describe('Profile', () => {
     const head = screen.getByRole('region', { name: 'Your profile' });
     expect(head).toHaveTextContent('Sara Meier');
     expect(head).toHaveTextContent('+4915100000001');
-    expect(within(head).getByRole('link', { name: 'Edit personal information' })).toHaveAttribute('href', '/profile/personal');
+    // Personal information is opened from Account only (D118).
+    expect(within(head).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/profile/personal')).toHaveLength(1);
 
     const account = screen.getByRole('list', { name: 'Account' });
+    await waitFor(() => expect(within(account).getByRole('link', { name: /Favourite pros/ })).toHaveTextContent('Favourite pros1'));
+    await waitFor(() => expect(within(account).getByRole('link', { name: /Saved addresses/ })).toHaveTextContent('Saved addresses2'));
     expect(within(account).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Favourite pros1', '/favourites'],
       ['Personal information', '/profile/personal'],
-      ['Saved addresses', '/profile/addresses'],
+      ['Saved addresses2', '/profile/addresses'],
       ['Payment methods', '/profile/payments'],
       ['Receipts', '/bookings?tab=past'],
       ['Notifications', '/profile/notifications'],
     ]);
-    await waitFor(() => expect(within(account).getByRole('link', { name: /Saved addresses/ })).toHaveTextContent('Saved addresses2'));
     const misk = screen.getByRole('list', { name: 'MISK' });
     expect(within(misk).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/favourites',
       '/profile/become-a-pro',
+      '/profile/language',
       '/profile/help',
       '/profile/terms',
     ]);
     expect(within(misk).getByRole('link', { name: /Become a pro/ })).toHaveTextContent('Same account');
-    await waitFor(() => expect(within(misk).getByRole('link', { name: /Favourite pros/ })).toHaveTextContent('Favourite pros1'));
+    expect(within(misk).getByRole('link', { name: /Language/ })).toHaveTextContent('LanguageEnglish');
   });
 
-  it('opens Personal information from Edit and each section from its row', async () => {
+  it('opens each section from its row', async () => {
     fakeApi(sara);
     renderAt('/profile');
-    await user().click(await screen.findByRole('link', { name: 'Edit personal information' }));
+    await user().click(await screen.findByRole('link', { name: 'Personal information' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Personal information' })).toBeInTheDocument();
     await user().click(screen.getByRole('link', { name: 'Back' }));
     await user().click(await screen.findByRole('link', { name: 'Help & support' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Help & support' })).toBeInTheDocument();
+  });
+
+  it('opens Favourite pros from Account and comes back to Profile', async () => {
+    const api = fakeApi(sara);
+    api.on('GET /favourites/pros', { body: { pros: [favourite()] } });
+    renderAt('/profile');
+    const account = await screen.findByRole('list', { name: 'Account' });
+    await user().click(within(account).getByRole('link', { name: /Favourite pros/ }));
+    expect(await screen.findByText('Daniel')).toBeInTheDocument();
+    await user().click(screen.getByRole('link', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('changes the language of the whole app from Language, saves it to the account and keeps it on this device (D118)', async () => {
+    const api = fakeApi(sara);
+    api.on('PATCH /account/language', ({ body }) => {
+      const { language } = body as { language: string };
+      return { body: { user: { ...sara, language }, language } };
+    });
+    try {
+      renderAt('/profile');
+      await user().click(await screen.findByRole('link', { name: /Language/ }));
+      const group = await screen.findByRole('group', { name: 'Language' });
+      expect(
+        within(group)
+          .getAllByRole('radio')
+          .map((radio) => radio.closest('label')?.textContent),
+      ).toEqual(['English', 'Deutsch', 'Shqip']);
+      for (const [name, code, title, profile, menu] of [
+        ['Deutsch', 'de', 'Sprache', 'Profil', 'Buchungen'],
+        ['Shqip', 'sq', 'Gjuha', 'Profili', 'Rezervimet'],
+      ] as const) {
+        await user().click(screen.getByRole('radio', { name }));
+        await user().click(screen.getByRole('button', { name: code === 'de' ? 'Save changes' : 'Änderungen speichern' }));
+        expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+        expect(api.bodies['PATCH /account/language']).toEqual({ language: code });
+        expect(window.localStorage.getItem('misk-language')).toBe(code);
+        expect(document.documentElement.lang).toBe(code);
+        // The menu outside the page changes too.
+        expect(within(screen.getByRole('navigation')).getByRole('link', { name: profile })).toBeInTheDocument();
+        expect(within(screen.getByRole('navigation')).getByRole('link', { name: menu })).toBeInTheDocument();
+      }
+      // Back leads to the customer Profile, also in the new language.
+      await user().click(screen.getByRole('link', { name: 'Kthehu' }));
+      expect(await screen.findByRole('link', { name: /Gjuha.*Shqip/ })).toHaveAttribute('href', '/profile/language');
+    } finally {
+      // Kept for the next tests in this file otherwise.
+      await setAppLanguage('en');
+    }
   });
 
   it('opens Receipts as the "Past & receipts" tab of Bookings', async () => {
@@ -112,6 +166,8 @@ describe('Profile', () => {
     expect(switchApp.compareDocumentPosition(screen.getByRole('region', { name: 'Your profile' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
     expect(within(misk).queryByRole('link', { name: /Become a pro/ })).not.toBeInTheDocument();
+    expect(within(misk).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/profile/language', '/profile/help', '/profile/terms']);
+    expect(within(screen.getByRole('list', { name: 'Account' })).getAllByRole('link')[0]).toHaveAttribute('href', '/favourites');
     expect(screen.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument();
   });
 });

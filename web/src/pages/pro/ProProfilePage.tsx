@@ -172,7 +172,7 @@ export function ProProfilePage() {
               <ProfileRow to={PRO_PROFILE_PATHS.terms} icon="shield" label={t('proProfile.terms')} />
             </ul>
 
-            <div className="lgroup">
+            <div className="lgroup profile-exit">
               <button type="button" className="lrow" onClick={() => void logout().then(() => navigate('/signin'))}>
                 <span className="li" aria-hidden="true">
                   <Icon name="logout" />

@@ -128,6 +128,7 @@ function CustomerAndProRoutes() {
         <Route path="profile/payments" element={<PaymentMethodsPage />} />
         <Route path="profile/notifications" element={<NotificationSettingsPage />} />
         <Route path="profile/become-a-pro" element={<BecomeProPage />} />
+        <Route path="profile/language" element={<LanguagePage back="/profile" />} />
         <Route path="profile/help" element={<HelpPage />} />
         <Route path="profile/help/chat" element={<SupportChatPage />} />
         <Route path="profile/terms" element={<TermsPrivacyPage />} />

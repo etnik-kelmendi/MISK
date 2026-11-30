@@ -14,9 +14,9 @@ import { PRO_PROFILE_PATHS } from './types';
 /**
  * Language (D110), the first row of the pro Profile's App group (D112): English, German or Albanian, each named in
  * itself so it can be found whatever language the app is in now. "Save changes" saves it to the account and the
- * app switches at once.
+ * app switches at once. The customer app has the same page under its Profile (D118).
  */
-export function LanguagePage() {
+export function LanguagePage({ back = PRO_PROFILE_PATHS.profile }: { back?: string } = {}) {
   const { t } = useTranslation();
   const api = useApi();
   const user = useUser();
@@ -45,7 +45,7 @@ export function LanguagePage() {
 
   return (
     <>
-      <AppHeader title={t('proProfile.language')} back={PRO_PROFILE_PATHS.profile} />
+      <AppHeader title={t('proProfile.language')} back={back} />
       <form className="body" onSubmit={submit} noValidate>
         <fieldset className="lgroup plist" aria-describedby="language-note">
           <legend className="visually-hidden">{t('proProfile.language')}</legend>

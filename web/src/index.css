@@ -1155,6 +1155,7 @@ ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .tl-item.attention .tdot { background: #fff; box-shadow: 0 0 0 5px rgba(255, 176, 32, 0.2), inset 0 0 0 4px #e8a317; }
 .tl-item.failed .tdot { background: var(--danger); }
 /* Delete account (D97) */
+.profile-exit > .lrow { gap: 12px; font-weight: 600; }
 .lgroup > .lrow + .lrow { border-top: 1px solid var(--line-2); }
 .blocker-list { list-style: none; margin: 0; padding: 0; }
 .blocker-line svg { color: var(--danger); flex: none; margin-top: 2px; }
