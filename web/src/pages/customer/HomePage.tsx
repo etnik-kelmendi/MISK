@@ -10,6 +10,7 @@ import { Icon } from '../../components/Icon';
 import { Avatar } from '../../components/Photos';
 import { ResourceState } from '../../components/ResourceState';
 import { useInbox } from '../../inbox/InboxContext';
+import { OPENED_IN_APP } from '../../inbox/openedInApp';
 import { euro } from '../../lib/format';
 import { AddressSheet, useAddresses } from './Addresses';
 import { CATEGORY_COLORS } from './categoryColors';
@@ -81,7 +82,12 @@ function MessagesButton() {
   const { inbox } = useInbox();
   const unread = inbox?.unread ?? 0;
   return (
-    <Link to="/messages" className="iconbtn bell-btn" aria-label={unread ? t('home.messagesUnread', { count: unread }) : t('nav.messages')}>
+    <Link
+      to="/messages"
+      state={OPENED_IN_APP}
+      className="iconbtn bell-btn"
+      aria-label={unread ? t('home.messagesUnread', { count: unread }) : t('nav.messages')}
+    >
       <Icon name="bell" />
       {unread > 0 && (
         <span className="tab-badge" aria-hidden="true">

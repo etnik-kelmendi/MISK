@@ -105,7 +105,8 @@ export function ProShell() {
   );
 }
 
-export function AppHeader({ title, back, right }: { title: string; back?: string; right?: ReactNode }) {
+/** A page's header. `back` is the page its back button opens; `onBack` instead decides when it is tapped. */
+export function AppHeader({ title, back, onBack, right }: { title: string; back?: string; onBack?: () => void; right?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <header className="appbar">
@@ -113,6 +114,11 @@ export function AppHeader({ title, back, right }: { title: string; back?: string
         <Link to={back} className="iconbtn" aria-label={t('common.back')}>
           <Icon name="chevL" />
         </Link>
+      )}
+      {onBack && (
+        <button type="button" className="iconbtn" aria-label={t('common.back')} onClick={onBack}>
+          <Icon name="chevL" />
+        </button>
       )}
       <h1>{title}</h1>
       {right}

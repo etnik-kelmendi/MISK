@@ -1298,6 +1298,36 @@ describe('messages', () => {
     expect(within(menu).queryByRole('link', { name: 'Messages' })).not.toBeInTheDocument();
     await user().click(await screen.findByRole('link', { name: 'Messages' }));
     expect(await screen.findByText(/No messages yet/)).toBeInTheDocument();
+    // Back to Home, where the bell was tapped (D113).
+    await user().click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('link', { name: 'Messages' })).toBeInTheDocument();
+    expect(screen.queryByText(/No messages yet/)).not.toBeInTheDocument();
+  });
+
+  it('takes a customer who opened Messages from the banner back to the page they were on (D113)', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /inbox', { body: { messages: [message('m1', 'MISK: your pro is on the way.', false)], unread: 1 } });
+    api.on('POST /inbox/read', { status: 204 });
+    renderAt('/profile/help');
+    const title = (await screen.findByRole('heading', { level: 1 })).textContent ?? '';
+    await user().click(await screen.findByRole('link', { name: 'Open messages' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Messages' })).toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+  });
+
+  it('goes back to Home when Messages was opened from outside the app (D113)', async () => {
+    fakeApi(users.customer);
+    renderAt('/messages');
+    await user().click(await screen.findByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/messages');
+  });
+
+  it('has no back button on the pro Messages tab (D113)', async () => {
+    fakeApi(users.pro);
+    renderAt('/pro/messages');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Messages' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
   });
 });
 

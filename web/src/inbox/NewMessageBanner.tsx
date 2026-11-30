@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { Icon } from '../components/Icon';
 import { isTeamMessage, messageText, useInbox } from './InboxContext';
+import { OPENED_IN_APP } from './openedInApp';
 
 /** How long the banner takes to slide back up off the screen when closed; matches `nm-out` in index.css. */
 const EXIT_MS = 220;
@@ -46,7 +47,7 @@ function Banner({ messagesPath }: { messagesPath: string }) {
           <p className="b small">{isTeamMessage(newest) ? t('inbox.newFromTeam') : t('inbox.newTitle')}</p>
           <p className="small pre-line">{messageText(newest)}</p>
           {fresh.length > 1 && <p className="tiny muted">{t('inbox.more', { count: fresh.length - 1 })}</p>}
-          <Link to={messagesPath} className="small b">
+          <Link to={messagesPath} state={OPENED_IN_APP} className="small b">
             {t('inbox.open')}
           </Link>
         </div>

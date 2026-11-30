@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useMarket } from '../api/MarketContext';
 import { Icon, type IconKey } from '../components/Icon';
 import { isTeamMessage, messageText, useInbox } from '../inbox/InboxContext';
+import { wasOpenedInApp } from '../inbox/openedInApp';
 import { dateTime } from '../lib/format';
 import { AppHeader } from '../shells/Shells';
 
@@ -22,8 +23,25 @@ const ICON_OF: Partial<Record<string, IconKey>> = {
   account: 'shield',
 };
 
-/** Every message MISK sent the person, also when no text message or push reached them. */
-export function MessagesPage() {
+/**
+ * The customer's Messages, opened from the bell on Home or the new-message banner (D113): the back button returns
+ * to the page they were on, or to Home when they came from outside the app.
+ */
+export function CustomerMessagesPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const back = () => {
+    if (wasOpenedInApp(location.state)) void navigate(-1);
+    else void navigate('/', { replace: true });
+  };
+  return <MessagesPage onBack={back} />;
+}
+
+/**
+ * Every message MISK sent the person, also when no text message or push reached them. In the pro app it is a tab
+ * of the menu, so it has no back button there.
+ */
+export function MessagesPage({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation();
   const { timezone } = useMarket();
   const { inbox, failed, reload, markRead } = useInbox();
@@ -49,7 +67,7 @@ export function MessagesPage() {
 
   return (
     <>
-      <AppHeader title={t('inbox.title')} />
+      <AppHeader title={t('inbox.title')} onBack={onBack} />
       <div className="body">
         {!inbox ? (
           failed ? (

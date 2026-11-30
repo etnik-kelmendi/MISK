@@ -70,7 +70,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage as AppResetPasswordPage } from './pages/ResetPasswordPage';
 import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
-import { MessagesPage } from './pages/MessagesPage';
+import { CustomerMessagesPage, MessagesPage } from './pages/MessagesPage';
 import { TermsPage } from './pages/TermsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AdminShell, CustomerShell, ProShell } from './shells/Shells';
@@ -117,7 +117,7 @@ function CustomerAndProRoutes() {
         <Route path="plans" element={<CustomerPlansPage />} />
         <Route path="plans/:id" element={<SubscribePage />} />
         <Route path="my-plans/:id" element={<MyPlanPage />} />
-        <Route path="messages" element={<MessagesPage />} />
+        <Route path="messages" element={<CustomerMessagesPage />} />
         <Route path="favourites" element={<FavouritesPage />} />
         {/* The customer's Profile and its pages (D92); the older /account address opens Personal information. */}
         <Route path="profile" element={<ProfilePage />} />
