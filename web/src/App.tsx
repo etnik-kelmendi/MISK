@@ -33,6 +33,7 @@ import { BookingPage } from './pages/customer/BookingPage';
 import { ChatPage } from './pages/customer/ChatPage';
 import { RatePage } from './pages/customer/RatePage';
 import { ReschedulePage } from './pages/customer/ReschedulePage';
+import { PlanChatPage } from './chat/PlanChatPage';
 import { ProChatPage } from './pages/pro/ProChatPage';
 import { BookingsPage } from './pages/customer/BookingsPage';
 import { BookPage } from './pages/customer/BookPage';
@@ -125,6 +126,7 @@ function CustomerAndProRoutes() {
           <Route path="payment" element={<PlanPayment />} />
         </Route>
         <Route path="my-plans/:id" element={<MyPlanPage />} />
+        <Route path="my-plans/:id/chat" element={<PlanChatPage side="customer" />} />
         <Route path="messages" element={<CustomerMessagesPage />} />
         <Route path="favourites" element={<FavouritesPage />} />
         {/* The customer's Profile and its pages (D92); the older /account address opens Personal information. */}
@@ -151,6 +153,7 @@ function CustomerAndProRoutes() {
         <Route index element={<ProHomePage />} />
         <Route path="jobs/:id" element={<ProJobPage />} />
         <Route path="jobs/:id/chat" element={<ProChatPage />} />
+        <Route path="plans/:id/chat" element={<PlanChatPage side="pro" />} />
         <Route path="visits/:id" element={<ProVisitPage />} />
         <Route path="week" element={<ProWeekPage />} />
         {/* The Availability and Earnings pages of the pro app (D99). */}

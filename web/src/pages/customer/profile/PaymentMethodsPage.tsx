@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 import { useApi } from '../../../api/ApiContext';
 import { useResource } from '../../../api/useResource';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -49,6 +50,12 @@ function AddCardSheet({ onSaved, onClose }: { onSaved: (cardId: string | null) =
   );
 }
 
+/** Back to the plan the customer came from (My plan, "Change", D125), else to Profile. */
+function backPath(state: unknown): string {
+  const back = (state as { back?: unknown } | null)?.back;
+  return typeof back === 'string' && /^\/my-plans\/[0-9a-zA-Z-]+$/.test(back) ? back : '/profile';
+}
+
 /**
  * Payment methods (D92): the saved cards with their last 4 digits and expiry, the default one marked. Add a card,
  * make one the default (the plans then move to it too) and remove one, except a card paying for a plan.
@@ -56,6 +63,7 @@ function AddCardSheet({ onSaved, onClose }: { onSaved: (cardId: string | null) =
 export function PaymentMethodsPage() {
   const { t } = useTranslation();
   const api = useApi();
+  const back = backPath(useLocation().state);
   const load = useCallback(() => api.get<CardList>('/account/cards'), [api]);
   const { state, reload } = useResource(load);
   const action = useAction();
@@ -80,7 +88,7 @@ export function PaymentMethodsPage() {
 
   return (
     <>
-      <AppHeader title={t('profile.payments')} back="/profile" />
+      <AppHeader title={t('profile.payments')} back={back} />
       <div className="body">
         <ResourceState state={state} reload={reload}>
           {(list) => (

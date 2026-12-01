@@ -333,6 +333,19 @@ export function createStripeGateway(config: StripeConfig): PaymentGateway {
       return { brand: method.card.brand, last4: method.card.last4 || null, wallet: method.card.wallet?.type ?? null };
     },
 
+    async subscriptionReceipts(subscriptionId) {
+      const invoices = await stripe.invoices.list({ subscription: subscriptionId, status: 'paid', limit: 100 });
+      return invoices.data
+        .filter((invoice) => invoice.amount_paid > 0 && invoice.id !== undefined)
+        .map((invoice) => ({
+          id: invoice.id as string,
+          number: invoice.number,
+          paidAt: new Date((invoice.status_transitions.paid_at ?? invoice.created) * 1000),
+          amountCents: invoice.amount_paid,
+          pdfUrl: invoice.invoice_pdf?.startsWith('https://') ? invoice.invoice_pdf : null,
+        }));
+    },
+
     async subscriptionClientSecret(subscriptionId) {
       const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
         expand: ['latest_invoice.confirmation_secret', 'pending_setup_intent'],

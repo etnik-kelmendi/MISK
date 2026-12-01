@@ -1105,14 +1105,110 @@ describe('My plan (D90)', () => {
     return api;
   }
 
-  it('shows the plan name, how often, days, price, status, next payment and card', async () => {
-    planApi();
+  const row = (card: HTMLElement, name: string) =>
+    within(card)
+      .getAllByRole('term')
+      .find((term) => term.textContent === name)?.nextElementSibling as HTMLElement;
+
+  it('shows the plan at a glance: name, price, how often, length, days, and a row for everything else (D125)', async () => {
+    planApi({ pauseWeeksUsedThisYear: 1 });
     renderAt('/my-plans/sub-1');
-    const card = (await screen.findByRole('heading', { name: 'Lawn care' })).closest('.plan-card') as HTMLElement;
-    expect(card).toHaveTextContent('1× a week · Tue · morning');
+    const card = await screen.findByRole('region', { name: 'Lawn care' });
     expect(card).toHaveTextContent('€64/month');
-    expect(card).toHaveTextContent('Next charge Tue 12 Jan · Visa •••• 4242');
+    expect(card).toHaveTextContent('1× a week · 1 h · Tue · morning');
+    expect(within(card).getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'Included',
+      'Next charge',
+      'Paid with',
+      'Minimum term',
+      'Holiday pause',
+      'Receipts',
+    ]);
+    expect(row(card, 'Included')).toHaveTextContent('Mow, Edge, Blow paths, Hedge trimming');
+    expect(row(card, 'Next charge')).toHaveTextContent('Tue 12 Jan');
+    expect(row(card, 'Paid with')).toHaveTextContent('Visa •••• 4242');
+    expect(row(card, 'Minimum term')).toHaveTextContent("Until 12 Feb 2027Minimum term: 3 months, then cancel with 30 days' notice");
+    expect(row(card, 'Holiday pause')).toHaveTextContent("1 of 4 weeks used this yearAway? Pause visits for up to 4 weeks a year, with 7 days' notice.");
     expect(appbar()).toHaveTextContent('Active');
+  });
+
+  it('changes the payment method and comes back to the plan', async () => {
+    const api = planApi();
+    api.on('GET /account/cards', { body: { cards: [], defaultCardId: null, planCardIds: [], publishableKey: null } });
+    renderAt('/my-plans/sub-1');
+    await user().click(await screen.findByRole('link', { name: 'Change the payment method' }));
+    expect(await screen.findByRole('heading', { name: 'Payment methods' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/my-plans/sub-1');
+  });
+
+  it('lists the receipts of the plan, or says there are none or that they could not be loaded', async () => {
+    const api = planApi();
+    api.on('GET /subscriptions/sub-1/receipts', { status: 502, body: { error: 'payment_unavailable' } });
+    renderAt('/my-plans/sub-1');
+    const view = await screen.findByRole('button', { name: 'View the receipts' });
+    await user().click(view);
+    const sheet = screen.getByRole('dialog', { name: 'Receipts' });
+    const retry = await within(sheet).findByRole('button', { name: 'Try again' });
+    api.on('GET /subscriptions/sub-1/receipts', {
+      body: {
+        receipts: [
+          { id: 'in_2', number: 'M-2', paidAt: '2026-12-12T09:00:00.000Z', amountCents: 6400, pdfUrl: 'https://pay.example/in_2.pdf' },
+          { id: 'in_1', number: null, paidAt: '2026-11-12T09:00:00.000Z', amountCents: 4912, pdfUrl: null },
+        ],
+      },
+    });
+    await user().click(retry);
+    const link = await within(sheet).findByRole('link', { name: 'Open the receipt of 12 Dec 2026 as a PDF' });
+    expect(link).toHaveAttribute('href', 'https://pay.example/in_2.pdf');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(sheet).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('€64 · M-2'), '12 Nov 2026€49.12']);
+    await user().click(within(sheet).getByRole('button', { name: 'Close' }));
+    api.on('GET /subscriptions/sub-1/receipts', { body: { receipts: [] } });
+    await user().click(view);
+    expect(await screen.findByText('No month has been paid yet.')).toBeInTheDocument();
+  });
+
+  it('highlights the next visit with who comes, the chat, and Move, Skip and Pause side by side (D125)', async () => {
+    planApi({ unreadMessages: 2, visits: [visit({ proName: 'Ben' }), visit({ id: 'v2', startsAt: future(10), endsAt: future(10, 1) })] });
+    renderAt('/my-plans/sub-1');
+    const card = await screen.findByRole('region', { name: 'Next visit' });
+    expect(card).toHaveTextContent(dayName(future(3), 'Europe/Berlin'));
+    expect(card).toHaveTextContent(/\d\d:\d\d – \d\d:\d\d/);
+    // A stand-in comes this time; the chat is with the regular pro.
+    expect(card).toHaveTextContent('Ben');
+    expect(within(card).getByRole('link', { name: 'Chat with Daniel, 2 new messages' })).toHaveAttribute('href', '/my-plans/sub-1/chat');
+    const buttons = within(card).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Move', 'Skip', 'Pause']);
+    expect(new Set(buttons.map((b) => b.className.trim())).size).toBe(1);
+    // It is not listed a second time.
+    expect(within(screen.getByRole('region', { name: 'Upcoming visits' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('chats with the regular pro of the plan', async () => {
+    const api = planApi();
+    api.on('GET /subscriptions/sub-1/chat', { body: { chat: { planName: 'Lawn care', otherName: 'Daniel', otherPhotoId: null } } });
+    api.on('GET /subscriptions/sub-1/messages', { body: { messages: [], canWrite: true } });
+    api.on('POST /subscriptions/sub-1/messages', {
+      status: 201,
+      body: { message: { id: '1', from: 'customer', body: 'Hello', photoId: null, createdAt: '2026-12-03T09:00:00.000Z', readAt: null } },
+    });
+    renderAt('/my-plans/sub-1');
+    await user().click(await screen.findByRole('link', { name: 'Chat with Daniel' }));
+    await user().type(await screen.findByLabelText('Message to Daniel'), 'Hello');
+    await user().click(screen.getByRole('button', { name: 'Send' }));
+    expect(api.bodies['POST /subscriptions/sub-1/messages']).toEqual({ body: 'Hello' });
+    expect(await within(screen.getByRole('log')).findByText('Hello')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/my-plans/sub-1');
+  });
+
+  it('keeps an ended chat readable', async () => {
+    const api = planApi();
+    api.on('GET /subscriptions/sub-1/chat', { body: { chat: { planName: 'Lawn care', otherName: 'Daniel', otherPhotoId: null } } });
+    api.on('GET /subscriptions/sub-1/messages', { body: { messages: [], canWrite: false } });
+    renderAt('/my-plans/sub-1/chat');
+    expect(await screen.findByText(/This chat is closed: you can write while the plan is running/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Message to Daniel')).not.toBeInTheDocument();
   });
 
   it('says the visits are on hold when the first monthly payment failed (D91)', async () => {
@@ -1134,16 +1230,48 @@ describe('My plan (D90)', () => {
     expect(stripe.confirmPayment).not.toHaveBeenCalled();
   });
 
-  it('lists the visits of the next 4 weeks with date, time window and pro, and the skips left', async () => {
-    planApi({ visits: [visit(), visit({ id: 'far', startsAt: future(35), endsAt: future(35, 1) })], skipsLeftThisMonth: 1 });
+  it('lists the other visits of the next 4 weeks in one list, and opens a scheduled one', async () => {
+    const later = visit({ id: 'v2', startsAt: future(10), endsAt: future(10, 1) });
+    const api = planApi({ visits: [visit(), later, visit({ id: 'far', startsAt: future(35), endsAt: future(35, 1) })], skipsLeftThisMonth: 1 });
+    api.on('POST /subscriptions/sub-1/visits/v2/skip', { body: { subscription: subscription({ visits: [visit(), { ...later, status: 'skipped' }] }) } });
     renderAt('/my-plans/sub-1');
     const visits = await screen.findByRole('region', { name: 'Upcoming visits' });
-    expect(within(visits).getAllByRole('listitem')).toHaveLength(1);
     const item = within(visits).getByRole('listitem');
-    expect(item).toHaveTextContent(/\d\d:\d\d – \d\d:\d\d/);
-    expect(item).toHaveTextContent('Daniel · Mow, Edge');
+    expect(item).toHaveTextContent(/\d\d:\d\d – \d\d:\d\d · Daniel · Mow, Edge/);
     expect(visits).toHaveTextContent('Skips left this month: 1');
     expect(visits).toHaveTextContent('A skipped visit is still part of your monthly price: nothing is refunded.');
+    await user().click(within(item).getByRole('button'));
+    const sheet = screen.getByRole('dialog', { name: 'Plan visit' });
+    expect(within(sheet).getByRole('button', { name: /^Move the visit on/ })).toBeEnabled();
+    await user().click(within(sheet).getByRole('button', { name: /^Skip the visit on/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(visits).getByRole('listitem')).toHaveTextContent('Skipped');
+    expect(within(visits).getByRole('button', { name: /^Undo skipping/ })).toBeInTheDocument();
+  });
+
+  it('shows why a visit of the list could not be skipped, in its pop-up', async () => {
+    const api = planApi();
+    api.on('POST /subscriptions/sub-1/visits/v2/skip', { status: 409, body: { error: 'no_skips_left' } });
+    renderAt('/my-plans/sub-1');
+    const visits = await screen.findByRole('region', { name: 'Upcoming visits' });
+    await user().click(within(within(visits).getByRole('listitem')).getByRole('button'));
+    const sheet = screen.getByRole('dialog', { name: 'Plan visit' });
+    await user().click(within(sheet).getByRole('button', { name: /^Skip the visit on/ }));
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('You have already skipped 2 visits in that month.');
+  });
+
+  it('keeps a move waiting for the pro, with Withdraw, on the next visit and in the list', async () => {
+    const pendingMove = { toStartsAt: future(4), toEndsAt: future(4, 1), respondBy: future(2) };
+    const api = planApi({ visits: [visit({ pendingMove }), visit({ id: 'v2', startsAt: future(10), endsAt: future(10, 1), pendingMove })] });
+    api.on('POST /subscriptions/sub-1/visits/v1/move/withdraw', { body: { subscription: subscription() } });
+    renderAt('/my-plans/sub-1');
+    const card = await screen.findByRole('region', { name: 'Next visit' });
+    expect(card).toHaveTextContent('Waiting for Daniel to confirm');
+    expect(within(card).getByRole('button', { name: /^Move the visit on/ })).toBeDisabled();
+    expect(within(card).getByRole('button', { name: /^Skip the visit on/ })).toBeDisabled();
+    expect(screen.getByRole('region', { name: 'Upcoming visits' })).toHaveTextContent('Waiting for Daniel to confirm');
+    await user().click(within(card).getByRole('button', { name: /^Withdraw the request/ }));
+    await waitFor(() => expect(card).not.toHaveTextContent('Waiting for Daniel'));
   });
 
   it('skips a visit, shows it faded with Undo, and undoes it', async () => {
@@ -1156,12 +1284,13 @@ describe('My plan (D90)', () => {
     const [skip] = await screen.findAllByRole('button', { name: /^Skip the visit on/ });
     await user().click(skip as HTMLElement);
     const undo = await screen.findByRole('button', { name: /^Undo skipping the visit on/ });
-    expect(undo.closest('li')).toHaveClass('skipped');
+    expect(undo.closest('li')).toHaveClass('muted-visit');
     expect(undo.closest('li')).toHaveTextContent('Skipped');
     expect(screen.getByRole('region', { name: 'Upcoming visits' })).toHaveTextContent('Skips left this month: 1');
-    expect(screen.getAllByRole('button', { name: /^Skip the visit on/ })).toHaveLength(1);
+    // The visit after it is the next one now.
+    expect(screen.getByRole('region', { name: 'Next visit' })).toHaveTextContent(dayName(future(10), 'Europe/Berlin'));
     await user().click(undo);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Skip the visit on/ })).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Undo skipping/ })).not.toBeInTheDocument());
     expect(api.calls).toEqual(expect.arrayContaining(['POST /subscriptions/sub-1/visits/v1/skip', 'POST /subscriptions/sub-1/visits/v1/unskip']));
   });
 
@@ -1174,15 +1303,19 @@ describe('My plan (D90)', () => {
       ],
     });
     renderAt('/my-plans/sub-1');
-    const skips = await screen.findAllByRole('button', { name: /^Skip the visit on/ });
-    const moves = screen.getAllByRole('button', { name: /^Move the visit on/ });
-    expect(skips[0]).toBeDisabled();
-    expect(moves[0]).toBeDisabled();
-    expect(skips[0]).toHaveAccessibleDescription('Less than 24 hours to go: this visit can no longer be changed.');
-    expect(skips[1]).toBeDisabled();
-    expect(skips[1]).toHaveAccessibleDescription(/You have used both skips for/);
-    expect(moves[1]).toBeEnabled();
+    const card = await screen.findByRole('region', { name: 'Next visit' });
+    const skip = within(card).getByRole('button', { name: /^Skip the visit on/ });
+    expect(skip).toBeDisabled();
+    expect(within(card).getByRole('button', { name: /^Move the visit on/ })).toBeDisabled();
+    expect(skip).toHaveAccessibleDescription('Less than 24 hours to go: this visit can no longer be changed.');
     expect(screen.getByRole('button', { name: /^Undo skipping/ })).toBeDisabled();
+    const list = screen.getByRole('region', { name: 'Upcoming visits' });
+    await user().click(within(list).getAllByRole('button', { name: /Daniel/ })[0] as HTMLElement);
+    const sheet = screen.getByRole('dialog', { name: 'Plan visit' });
+    const full = within(sheet).getByRole('button', { name: /^Skip the visit on/ });
+    expect(full).toBeDisabled();
+    expect(full).toHaveAccessibleDescription(/You have used both skips for/);
+    expect(within(sheet).getByRole('button', { name: /^Move the visit on/ })).toBeEnabled();
   });
 
   it('moves a visit: nearby days with whether the pro is free, then marks it Moved', async () => {
@@ -1214,15 +1347,15 @@ describe('My plan (D90)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.bodies['POST /subscriptions/sub-1/visits/v1/move']).toEqual({ startsAt: free });
     expect(screen.getByText('Moved')).toBeInTheDocument();
+    expect(screen.getByText(/^Moved from/)).toBeInTheDocument();
   });
 
-  it('pauses with the Holiday pause switch, in the plan rules, and calls an upcoming pause off', async () => {
+  it('pauses with the Pause button, in the plan rules, and calls an upcoming pause off', async () => {
     const api = planApi();
     api.on('POST /subscriptions/sub-1/pause', { body: { subscription: subscription({ pauses: [pauseRow()] }) } });
     api.on('POST /subscriptions/sub-1/pause/p1/cancel', { body: { subscription: subscription({ pauses: [pauseRow({ status: 'withdrawn', visitsRestored: 2 })] }) } });
     renderAt('/my-plans/sub-1');
-    const toggle = await screen.findByRole('switch', { name: 'Holiday pause' });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const toggle = await screen.findByRole('button', { name: 'Pause' });
     expect(screen.getByText("Away? Pause visits for up to 4 weeks a year, with 7 days' notice. No payment for paused weeks.")).toBeInTheDocument();
     await waitFor(() => expect(toggle).toBeEnabled());
     await user().click(toggle);
@@ -1233,35 +1366,33 @@ describe('My plan (D90)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.bodies['POST /subscriptions/sub-1/pause']).toEqual({ startsOn: '2027-03-01', weeks: 2 });
 
-    const on = screen.getByRole('switch', { name: 'Holiday pause' });
-    expect(on).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Paused from Mon 1 Mar to Mon 15 Mar. No payment for these weeks.')).toBeInTheDocument();
+    const on = screen.getByRole('button', { name: 'Call off pause' });
+    expect(screen.getByText(/Paused from Mon 1 Mar to Mon 15 Mar\. No payment for these weeks\./)).toBeInTheDocument();
     expect(screen.getByText('€29.76 credited to your next bill')).toBeInTheDocument();
     await user().click(on);
     const confirm = screen.getByRole('alertdialog');
     await user().click(within(confirm).getByRole('button', { name: 'Yes, call off the pause' }));
     expect(await screen.findByText(/Pause called off\. 2 of 2 visits are back\./)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Holiday pause' })).toHaveAttribute('aria-checked', 'false');
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
   it('shows a running pause as Paused, with paused visits marked and no switch-off', async () => {
     planApi({ pauses: [pauseRow({ status: 'running' })], visits: [visit({ status: 'cancelled', pausedBy: 'p1' })] });
     renderAt('/my-plans/sub-1');
-    const toggle = await screen.findByRole('switch', { name: 'Holiday pause' });
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(toggle).toBeDisabled();
-    expect(screen.getByText('Paused until Mon 15 Mar. No payment for these weeks.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Paused' })).toBeDisabled();
+    expect(screen.getByRole('region', { name: 'Next visit' })).toHaveTextContent('No visit takes place in the next 4 weeks.');
+    expect(screen.getByText(/Paused until Mon 15 Mar\. No payment for these weeks\./)).toBeInTheDocument();
     expect(appbar()).toHaveTextContent('Paused');
     const item = within(screen.getByRole('region', { name: 'Upcoming visits' })).getByRole('listitem');
     expect(item).toHaveTextContent('Paused');
     expect(within(item).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('has no Holiday pause switch on a plan whose rules allow no pauses', async () => {
+  it('has no Pause button on a plan whose rules allow no pauses', async () => {
     const api = planApi({ maxPauseWeeks: 0 });
     renderAt('/my-plans/sub-1');
     expect(await screen.findByText('This plan cannot be paused.')).toBeInTheDocument();
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
     expect(api.calls).not.toContain('GET /subscriptions/sub-1/pause-options');
   });
 
@@ -1283,7 +1414,7 @@ describe('My plan (D90)', () => {
     expect(appbar()).toHaveTextContent('Ending');
     expect(screen.queryByRole('button', { name: 'Cancel subscription' })).not.toBeInTheDocument();
     // No next charge while the plan is ending.
-    expect(screen.queryByText(/Next charge/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Next charge')).not.toBeInTheDocument();
 
     await user().click(screen.getByRole('button', { name: 'Keep my plan' }));
     expect(await screen.findByRole('button', { name: 'Cancel subscription' })).toBeInTheDocument();

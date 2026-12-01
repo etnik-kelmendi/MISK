@@ -454,7 +454,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; backgr
 .big-price { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
 .big-price .small { color: #c9d6d0; font-weight: 600; }
 .visit { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 14px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(15, 26, 21, 0.06); }
-.visit.skipped { opacity: 0.6; }
 /* The plan's pause and the live summary in the Pause sheet (D78). */
 .pause-card { border-left: 4px solid var(--brand); }
 .pause-summary { font-weight: 600; }
@@ -463,7 +462,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; backgr
 .visit .move-waiting { color: #6b4500; margin-top: 2px; }
 .visit .move-waiting .link { font-size: inherit; }
 .cancel-plan { color: var(--danger); align-self: flex-start; }
-.plan-card { background: linear-gradient(135deg, #fff6e4, #fff); display: grid; gap: 4px; }
 @media (max-width: 900px) {
   .admin { grid-template-columns: 1fr; }
   .aside { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -1125,14 +1123,10 @@ button.online:focus-visible { outline: 3px solid var(--info); outline-offset: 2p
 .done-card h2:focus { outline: none; }
 .ink { color: var(--ink); }
 .visit .vt { min-width: 0; }
-.visit-actions { flex: none; }
-.visit .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .moved-badge { margin-left: 6px; }
 .choice.busy { opacity: 0.6; }
 .choice .badge { flex: none; }
 .holiday-card { align-items: center; gap: 12px; flex-wrap: wrap; }
-.holiday-card .toggle:disabled { opacity: 0.5; cursor: not-allowed; }
-.holiday-reason { flex-basis: 100%; }
 .lgroup { background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 26, 21, 0.06); overflow: hidden; }
 .lrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 12px 14px; font-weight: 700; font-size: 14px; text-align: left; }
 .lrow.danger-row { color: var(--danger); }
@@ -1316,3 +1310,45 @@ ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .language-row { cursor: pointer; }
 .language-row input { accent-color: var(--brand); width: 18px; height: 18px; flex: none; }
 .language-row.on { font-weight: 700; }
+
+/* My plan (D125): the plan at a glance, the next visit, and the later ones in one list. */
+.plan-overview { background: var(--brand-soft); border-radius: 16px; padding: 14px 14px 4px; display: grid; gap: 8px; }
+.plan-overview h2 { font-size: 17px; min-width: 0; overflow-wrap: anywhere; }
+.plan-overview-price .b { font-size: 17px; }
+.plan-overview-when { color: #0a4d37; }
+.plan-rows { margin: 0; }
+.plan-rows > * { border-top: 1px solid rgba(10, 77, 55, 0.14); padding: 10px 0; min-height: 44px; }
+.plan-overview .plan-rows > * { display: grid; grid-template-columns: minmax(92px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 13.5px; }
+.plan-overview dt { color: #0a4d37; }
+.plan-overview dd { margin: 0; text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+.plan-row-note { font-weight: 400; color: #0a4d37; margin-top: 2px; }
+.plan-row-action { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.plan-overview .mini-btn { background: var(--card); min-height: 36px; }
+.sheet .plan-rows > :first-child { border-top: 0; }
+.next-visit { display: grid; gap: 10px; }
+.next-visit .h-sm, .next-visit .row { margin: 0; }
+.next-visit-when { margin: 0; }
+.plan-chat { position: relative; width: 44px; height: 44px; flex: none; color: var(--brand); }
+.chat-dot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+.plan-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.plan-action { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font: inherit; font-size: 13px; font-weight: 700; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.plan-action.on { background: var(--accent-soft); color: var(--accent-ink); }
+.plan-action:disabled { opacity: 0.5; cursor: not-allowed; }
+.plan-confirm { border-top: 1px solid var(--line); padding-top: 10px; }
+.visit-list { padding: 0 14px; }
+.visit-list > li + li { border-top: 1px solid var(--line); }
+.visit-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.visit-row { cursor: pointer; }
+.visit-row > svg { color: var(--muted); flex: none; }
+.visit-row-text { min-width: 0; }
+.visit-row-text .tiny { color: var(--muted); overflow-wrap: anywhere; }
+.muted-visit .visit-row-text { color: var(--muted); }
+.muted-visit .visit-row-text .b { font-weight: 600; text-decoration: line-through; }
+.visit-row .mini-btn { flex: none; min-height: 36px; }
+.visit-row .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.move-waiting, .visit-row-text .move-waiting { color: #6b4500; margin: 0; }
+.move-waiting .link { font-size: inherit; }
+.visit-chat { width: fit-content; margin: 6px 0; min-height: 36px; }
+.visits-head { align-items: baseline; }
+/* The longest labels ("Überspringen") stay whole on the narrowest phones. */
+@media (max-width: 359px) { .plan-actions { gap: 6px; } .plan-action { font-size: 11.5px; letter-spacing: -0.02em; padding: 8px 2px; } }

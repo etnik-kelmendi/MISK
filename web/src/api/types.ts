@@ -1204,6 +1204,8 @@ export interface SubscriptionVisit {
   id: string;
   startsAt: string;
   endsAt: string;
+  /** Who comes: the regular pro, or a stand-in for this visit. */
+  proName?: string | null;
   status: VisitStatus;
   tasksDone: string[];
   /** Where a moved visit was first planned (D77). */
@@ -1276,6 +1278,15 @@ export interface ProVisitMove {
   respondBy: string;
 }
 
+/** One paid month of a plan (D125). */
+export interface PlanReceipt {
+  id: string;
+  number: string | null;
+  paidAt: string;
+  amountCents: number;
+  pdfUrl: string | null;
+}
+
 export interface Subscription {
   id: string;
   planId: string;
@@ -1306,6 +1317,9 @@ export interface Subscription {
   endsAt: string | null;
   createdAt: string;
   proName: string | null;
+  /** Weeks of this calendar year's holiday pause allowance in use, and unread chat messages from the pro (D125). */
+  pauseWeeksUsedThisYear?: number;
+  unreadMessages?: number;
   cancelableFrom: string | null;
   categoryIcon?: IconName | null;
   /** The first visit's day, 'YYYY-MM-DD' (D90); null for plans from before it was kept. */
@@ -1342,6 +1356,8 @@ export interface ProVisit {
   notes: string;
   customerName: string | null;
   earningsCents: number;
+  /** The pro is the plan's regular pro, so they can write to the customer (D125). */
+  canChat?: boolean;
 }
 
 export interface ProPlan extends Plan {

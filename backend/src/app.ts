@@ -48,6 +48,7 @@ import { profilePagesRoutes } from './pros/profile-pages.js';
 import { tradeReviewRoutes } from './pros/trade-review.js';
 import { dataExportRoutes } from './users/data-export.js';
 import { workingHoursRoutes } from './pros/working-hours.js';
+import { planChatRoutes } from './subscriptions/chat.js';
 import { subscriptionRoutes } from './subscriptions/routes.js';
 import { createDiskStorage, MAX_UPLOAD_BYTES, type FileStorage } from './uploads/storage.js';
 import { supportAdminRoutes } from './support/admin-routes.js';
@@ -190,6 +191,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     catalogueRoutes,
     planRoutes,
     subscriptionRoutes,
+    planChatRoutes,
     proRoutes,
     workingHoursRoutes,
     dayOffVisitRoutes,

@@ -102,6 +102,15 @@ async function findReadableUpload(db: Queryable, user: User, uploadId: string) {
          SELECT 1 FROM booking_messages m JOIN bookings b ON b.id = m.booking_id
          WHERE m.photo_id = u.id AND (b.customer_id = $2 OR (b.pro_id = $2 AND m.pro_id = $2))
        )
+       -- The same in a plan's chat (D125), and its regular pro's profile photo.
+       OR EXISTS (
+         SELECT 1 FROM plan_messages m JOIN subscriptions s ON s.id = m.subscription_id
+         WHERE m.photo_id = u.id AND (s.customer_id = $2 OR (s.pro_id = $2 AND m.pro_id = $2))
+       )
+       OR EXISTS (
+         SELECT 1 FROM pro_profiles pp JOIN subscriptions s ON s.pro_id = pp.user_id
+         WHERE pp.photo_upload_id = u.id AND s.customer_id = $2
+       )
      )`,
     [uploadId, user.id, user.role],
   );

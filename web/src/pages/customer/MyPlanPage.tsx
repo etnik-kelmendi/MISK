@@ -1,5 +1,4 @@
-import type { TFunction } from 'i18next';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -10,17 +9,17 @@ import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
 import { Sheet } from '../../components/Sheet';
-import { dateTime, dayKey, dayName, dayParts, euro, longDate, time } from '../../lib/format';
-import { changeable, PLANNING_DAYS, planRuleTexts, SKIPS_PER_MONTH, waitsForSeason } from '../../lib/plans';
+import { dateTime, dayKey, dayName, euro, longDate, time } from '../../lib/format';
+import { PLANNING_DAYS, SKIPS_PER_MONTH, waitsForSeason } from '../../lib/plans';
 import { useAction } from '../../lib/useAction';
 import { useNow } from '../../lib/useNow';
 import { usePolling } from '../../lib/usePolling';
 import { CardPayment } from '../../payments/CardPayment';
-import { brandName } from '../../payments/PaymentOptions';
 import { AppHeader } from '../../shells/Shells';
-import { CATEGORY_COLORS } from './categoryColors';
 import { planStatus } from './CustomerPlansPage';
-import { PlanPause } from './PlanPause';
+import { PlanOverview } from './PlanOverview';
+import { openPause, usePlanPause } from './PlanPause';
+import { NextVisitCard, VisitList, VisitSheet, type VisitActions } from './PlanVisits';
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -171,14 +170,6 @@ function MoveSheet({
   );
 }
 
-/** "Visa •••• 4242", or "Apple Pay (Visa •••• 4242)" for a wallet. */
-function cardText(t: TFunction, method: NonNullable<Subscription['paymentMethod']>): string {
-  const card = t('review.card', { brand: brandName(method.brand), last4: method.last4 ?? '••••' });
-  if (method.wallet === 'apple_pay') return t('subscription.walletCard', { wallet: t('review.applePay'), card });
-  if (method.wallet === 'google_pay') return t('subscription.walletCard', { wallet: t('review.googlePay'), card });
-  return card;
-}
-
 /** Cancel subscription (D90): first says when the minimum term ends and when the plan would end, then confirms. */
 function CancelPlan({ subscription, onChanged }: { subscription: Subscription; onChanged: (s: Subscription) => void }) {
   const { t } = useTranslation();
@@ -278,186 +269,60 @@ function EndingNote({ subscription, onChanged }: { subscription: Subscription; o
   );
 }
 
-/** One upcoming visit: its day, time window and pro, with Skip, Undo and Move while they are possible (D90). */
-function VisitRow({
+function PlanView({
   subscription,
-  visit,
-  running,
-  busy,
-  now,
-  onSkip,
-  onUndo,
-  onMove,
-  onWithdraw,
+  onChanged,
+  reload,
 }: {
   subscription: Subscription;
-  visit: SubscriptionVisit;
-  running: boolean;
-  busy: boolean;
-  now: number;
-  onSkip: () => void;
-  onUndo: () => void;
-  onMove: () => void;
-  onWithdraw: () => void;
+  onChanged: (s: Subscription) => void;
+  reload: () => void;
 }) {
-  const { t } = useTranslation();
-  const { timezone } = useMarket();
-  const noteId = useId();
-  const parts = dayParts(visit.startsAt, timezone);
-  const skipped = visit.status === 'skipped';
-  const paused = visit.status === 'cancelled' && Boolean(visit.pausedBy);
-  const when = dateTime(visit.startsAt, timezone);
-  const pro = subscription.proName ?? t('subscription.yourPro');
-  const open = changeable(visit.startsAt, now);
-  const monthFull = (visit.skipsUsedInMonth ?? 0) >= (subscription.skipsPerMonth ?? SKIPS_PER_MONTH);
-  const planned = visit.status === 'planned' && running;
-  return (
-    <li className={`visit ${skipped || paused ? 'skipped' : ''}`}>
-      <span className="vd" aria-hidden="true">
-        <span className="small muted block">{parts.weekday}</span>
-        <span className="b big block">{parts.day}</span>
-        <span className="tiny muted block">{parts.month}</span>
-      </span>
-      <span className="grow vt">
-        <span className="visually-hidden">{dayName(visit.startsAt, timezone)} </span>
-        <span className="b small block">
-          {time(visit.startsAt, timezone)} – {time(visit.endsAt, timezone)}
-          {visit.movedFrom && !skipped && <span className="badge b moved-badge">{t('subscription.moved')}</span>}
-        </span>
-        <span className="tiny muted block">
-          {skipped ? t('subscription.skipped') : `${pro} · ${subscription.tasks.slice(0, 2).join(', ')}`}
-        </span>
-        {visit.movedFrom && !skipped && (
-          <span className="tiny muted block">{t('subscription.movedFrom', { date: dateTime(visit.movedFrom, timezone) })}</span>
-        )}
-        {visit.pendingMove && (
-          <span className="tiny block move-waiting" role="status">
-            {t('subscription.moveWaiting', { pro, date: dateTime(visit.pendingMove.toStartsAt, timezone) })}{' '}
-            <button type="button" className="link" disabled={busy} aria-label={t('subscription.withdrawLabel', { date: when })} onClick={onWithdraw}>
-              {t('subscription.withdraw')}
-            </button>
-          </span>
-        )}
-        {(planned || (skipped && running)) && !open && (
-          <span id={noteId} className="tiny muted block">
-            {t('subscription.tooLate')}
-          </span>
-        )}
-        {planned && open && monthFull && !visit.pendingMove && (
-          <span id={noteId} className="tiny muted block">
-            {t('subscription.noSkipsInMonth', { month: parts.month })}
-          </span>
-        )}
-      </span>
-      {paused ? (
-        <span className="badge grey">{t('subscription.pause.visitPaused')}</span>
-      ) : skipped ? (
-        running && (
-          <button
-            type="button"
-            className="mini-btn"
-            disabled={busy || !open}
-            aria-describedby={!open ? noteId : undefined}
-            aria-label={t('subscription.undoLabel', { date: when })}
-            onClick={onUndo}
-          >
-            {t('subscription.undo')}
-          </button>
-        )
-      ) : (
-        planned &&
-        !visit.pendingMove && (
-          <span className="row gap4 visit-actions">
-            <button
-              type="button"
-              className="mini-btn"
-              aria-haspopup="dialog"
-              disabled={!open}
-              aria-describedby={!open ? noteId : undefined}
-              aria-label={t('subscription.moveLabel', { date: when })}
-              onClick={onMove}
-            >
-              {t('subscription.move')}
-            </button>
-            <button
-              type="button"
-              className="mini-btn"
-              disabled={busy || !open || monthFull}
-              aria-describedby={!open || monthFull ? noteId : undefined}
-              aria-label={t('subscription.skipLabel', { date: when })}
-              onClick={onSkip}
-            >
-              {t('subscription.skip')}
-            </button>
-          </span>
-        )
-      )}
-    </li>
-  );
-}
-
-function PlanView({ subscription, onChanged, reload }: { subscription: Subscription; onChanged: (s: Subscription) => void; reload: () => void }) {
   const { t } = useTranslation();
   const api = useApi();
   const { timezone } = useMarket();
   const visitAction = useAction();
   const [moving, setMoving] = useState<SubscriptionVisit | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const pause = usePlanPause(subscription, onChanged);
   const running = subscription.status === 'active' || subscription.status === 'past_due';
   const ending = running && subscription.endsAt !== null;
   const now = useNow();
   // Made out of season (D124): nothing is charged and no pro comes before the season starts.
   const scheduled = waitsForSeason(subscription, dayKey(new Date(now).toISOString(), timezone), now);
   const from = scheduled && subscription.billingStartsAt ? new Date(subscription.billingStartsAt).getTime() : now;
-  const date = scheduled ? longDate : dayName;
   // The next 4 weeks, or the first 4 of a plan that waits for its season; visits called off by a pause stay listed, marked Paused (D78).
   const upcoming = subscription.visits.filter((v) => {
     const at = new Date(v.startsAt).getTime();
     return at > now && at <= from + PLANNING_DAYS * DAY_MS && (v.status !== 'cancelled' || Boolean(v.pausedBy));
   });
-  const rules = planRuleTexts(t, subscription);
-  const icon = subscription.categoryIcon ?? 'leaf';
-  const color = CATEGORY_COLORS[icon];
-  const days = subscription.days.map((d) => t(`weekday.${d as 1 | 2 | 3 | 4 | 5 | 6 | 7}`)).join(' & ');
+  // The next one that takes place has its own card, so it is not listed again (D125).
+  const next = upcoming.find((v) => v.status === 'planned') ?? null;
+  const later = upcoming.filter((v) => v !== next);
+  const opened = later.find((v) => v.id === openId && v.status === 'planned');
 
   async function visitCall(visit: SubscriptionVisit, action: 'skip' | 'unskip' | 'move/withdraw') {
-    const result = await visitAction.run(() => api.post<{ subscription: Subscription }>(`/subscriptions/${subscription.id}/visits/${visit.id}/${action}`));
-    if (result) onChanged(result.subscription);
+    const result = await visitAction.run(() =>
+      api.post<{ subscription: Subscription }>(`/subscriptions/${subscription.id}/visits/${visit.id}/${action}`),
+    );
+    if (!result) return;
+    if (action === 'skip') setOpenId(null);
+    onChanged(result.subscription);
   }
+  const actions: VisitActions = {
+    busy: visitAction.busy,
+    onSkip: (visit) => void visitCall(visit, 'skip'),
+    onUndo: (visit) => void visitCall(visit, 'unskip'),
+    onMove: (visit) => {
+      setOpenId(null);
+      setMoving(visit);
+    },
+    onWithdraw: (visit) => void visitCall(visit, 'move/withdraw'),
+  };
 
   return (
     <div className="body">
-      <div className="card plan-card">
-        <div className="row">
-          <span className="ci" style={{ background: color.bg, color: color.fg }} aria-hidden="true">
-            <Icon name={icon} />
-          </span>
-          <div className="grow">
-            <h2 className="b">{subscription.planName}</h2>
-            <p className="small muted">
-              {t(`admin.plans.frequency.${subscription.frequency}`)} · {days} · {t(`subscribe.windowShort.${subscription.timeWindow}`)}
-            </p>
-          </div>
-          <p className="right">
-            <span className="b block">{euro(subscription.priceCents)}</span>
-            <span className="tiny muted">{t('admin.plans.perMonthSuffix')}</span>
-          </p>
-        </div>
-        {subscription.withAddon && subscription.addonName && <p className="small">{t('subscription.withExtra', { extra: subscription.addonName })}</p>}
-        {subscription.currentPeriodEnd && !ending && (
-          <p className="small muted row gap4">
-            <Icon name="card" />{' '}
-            {subscription.billingPaused
-              ? t('subscription.seasonPaused')
-              : subscription.paymentMethod
-                ? t('subscription.nextChargeCard', { date: date(subscription.currentPeriodEnd, timezone), card: cardText(t, subscription.paymentMethod) })
-                : t('subscription.nextCharge', { date: date(subscription.currentPeriodEnd, timezone) })}
-          </p>
-        )}
-        <ul className="small muted stack tight" aria-label={t('subscription.rules')}>
-          <li>{rules.term}</li>
-          <li>{rules.pause}</li>
-        </ul>
-      </div>
+      <PlanOverview subscription={subscription} pauseText={pause.text} />
 
       {ending && <EndingNote subscription={subscription} onChanged={onChanged} />}
 
@@ -476,11 +341,26 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
         </p>
       )}
 
-      <PlanPause subscription={subscription} onChanged={onChanged} />
+      {running && (
+        <NextVisitCard
+          subscription={subscription}
+          visit={next}
+          emptyText={
+            subscription.billingPaused
+              ? t('subscription.noVisitsWinter')
+              : upcoming.length > 0 || openPause(subscription)?.status === 'running'
+                ? t('subscription.noNextVisit')
+                : t('subscription.noVisits')
+          }
+          now={now}
+          actions={actions}
+          pause={pause}
+        />
+      )}
 
-      {subscription.status !== 'awaiting_payment' && subscription.status !== 'cancelled' && (
+      {running && (
         <section aria-labelledby="visits-heading" className="stack">
-          <div className="row between">
+          <div className="row between visits-head">
             <h2 id="visits-heading" className="h-sm">
               {t('subscription.upcoming')}
             </h2>
@@ -488,39 +368,33 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
               {t('subscription.skipsLeft')} <b className="ink">{subscription.skipsLeftThisMonth ?? SKIPS_PER_MONTH}</b>
             </p>
           </div>
-          {upcoming.length === 0 ? (
-            <p className="card small muted">{subscription.billingPaused ? t('subscription.noVisitsWinter') : t('subscription.noVisits')}</p>
-          ) : (
-            <ul className="stack">
-              {upcoming.map((v) => (
-                <VisitRow
-                  key={v.id}
-                  subscription={subscription}
-                  visit={v}
-                  running={running}
-                  busy={visitAction.busy}
-                  now={now}
-                  onSkip={() => void visitCall(v, 'skip')}
-                  onUndo={() => void visitCall(v, 'unskip')}
-                  onMove={() => setMoving(v)}
-                  onWithdraw={() => void visitCall(v, 'move/withdraw')}
-                />
-              ))}
-            </ul>
-          )}
+          <VisitList subscription={subscription} visits={later} now={now} actions={actions} onOpen={(visit) => setOpenId(visit.id)} />
           <p className="tiny muted">{t('subscription.skipNote', { count: subscription.skipsPerMonth ?? SKIPS_PER_MONTH })}</p>
-          <ErrorText error={visitAction.error} />
+          {!opened && <ErrorText error={visitAction.error} />}
         </section>
       )}
 
+      {opened && (
+        <VisitSheet
+          subscription={subscription}
+          visit={opened}
+          now={now}
+          actions={actions}
+          error={visitAction.error}
+          onClose={() => {
+            visitAction.clearError();
+            setOpenId(null);
+          }}
+        />
+      )}
       {moving && (
         <MoveSheet
           subscription={subscription}
           visit={moving}
           onClose={() => setMoving(null)}
-          onRequested={(next) => {
+          onRequested={(changed) => {
             setMoving(null);
-            onChanged(next);
+            onChanged(changed);
           }}
         />
       )}
@@ -530,7 +404,7 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
   );
 }
 
-/** My plan (D77, D78, D90): the plan, billing, holiday pause, the next 4 weeks of visits and cancelling. */
+/** My plan (D77, D78, D90, D125): the plan at a glance, the next visit, the rest of the next 4 weeks, and cancelling. */
 export function MyPlanPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();

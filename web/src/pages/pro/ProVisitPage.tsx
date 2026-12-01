@@ -49,6 +49,11 @@ function VisitView({ visit, onDone }: { visit: ProVisit; onDone: (v: ProVisit) =
           </p>
           <p className="small">{t('job.customer', { name: visit.customerName ?? '' })}</p>
           {visit.notes && <p className="small">“{visit.notes}”</p>}
+          {visit.canChat && (
+            <Link to={`/pro/plans/${visit.subscriptionId}/chat`} state={{ back: `/pro/visits/${visit.id}` }} className="mini-btn visit-chat">
+              <Icon name="chat" /> {t('subscription.chatWith', { name: visit.customerName ?? t('chat.yourCustomer') })}
+            </Link>
+          )}
           <p className="small muted">{t('visit.earns', { amount: euro(visit.earningsCents) })}</p>
         </div>
         {skipped && (

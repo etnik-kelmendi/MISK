@@ -135,6 +135,8 @@ export interface PaymentGateway {
   resumeSubscription(subscriptionId: string): Promise<void>;
   /** The card or wallet a plan is billed to, for My plan (D90); null when it has none yet. */
   subscriptionPaymentMethod(subscriptionId: string): Promise<PaymentMethodInfo | null>;
+  /** The plan's paid months, newest first, for My plan's receipts (D125); nothing that cost nothing. */
+  subscriptionReceipts(subscriptionId: string): Promise<PlanReceipt[]>;
   /** Pauses or resumes monthly charges, e.g. for a seasonal plan in winter. */
   setBillingPaused(subscriptionId: string, paused: boolean): Promise<void>;
   /**
@@ -194,6 +196,16 @@ export interface SavedCard {
 }
 
 /** The card behind a payment (D83). `wallet` is the provider's wallet name, e.g. "apple_pay" or "google_pay". */
+/** One paid month of a plan. */
+export interface PlanReceipt {
+  id: string;
+  number: string | null;
+  paidAt: Date;
+  amountCents: number;
+  /** The payment provider's own PDF. */
+  pdfUrl: string | null;
+}
+
 export interface PaymentMethodInfo {
   brand: string;
   last4: string | null;

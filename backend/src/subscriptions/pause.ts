@@ -643,6 +643,12 @@ export async function settlePausesAfterPlanEnd(deps: BookingDeps, subscriptionId
   return settled;
 }
 
+/** The weeks of this calendar year's allowance a plan's pauses use (market time zone), for My plan (D125). */
+export async function pauseWeeksUsed(db: Queryable, subscriptionId: string, timezone: string): Promise<number> {
+  const year = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, year: 'numeric' }).format(new Date()));
+  return (await weeksUsedByYear(db, subscriptionId)).get(year) ?? 0;
+}
+
 /** A plan's pauses for the customer, newest first, with where each stands now. */
 export async function pausesOf(db: Queryable, subscriptionId: string) {
   const result = await db.query(

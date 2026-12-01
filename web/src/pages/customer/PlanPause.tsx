@@ -1,10 +1,11 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { PauseOptions, Subscription, SubscriptionPause } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
+import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { dayName, euro, zonedToIso } from '../../lib/format';
 import { addDays, daysBetween, isCalendarDay } from '../../lib/plans';
@@ -146,16 +147,22 @@ function CalledOffNote({ pause, pro }: { pause: SubscriptionPause; pro: string }
   );
 }
 
+/** What My plan needs of the holiday pause: the button next to Move and Skip, its text, and its dialogs. */
+export interface PauseControl {
+  button: ReactNode;
+  text: ReactNode;
+  notes: ReactNode;
+}
+
 /**
- * The Holiday pause card of My plan (D78, D90): a switch that is on while a pause is planned or running. Turning it
- * on opens the pause sheet within the plan's own rules; turning it off calls an upcoming pause off after asking. A
- * running pause cannot be called off, and a plan whose rules allow no pauses has no switch.
+ * The holiday pause of My plan (D78, D90, D125). The button opens the pause sheet within the plan's own rules; while a
+ * pause is planned it calls that one off, after asking. A running pause cannot be called off, and a plan whose rules
+ * allow no pauses has no button.
  */
-export function PlanPause({ subscription, onChanged }: { subscription: Subscription; onChanged: (s: Subscription) => void }) {
+export function usePlanPause(subscription: Subscription, onChanged: (s: Subscription) => void): PauseControl {
   const { t } = useTranslation();
   const api = useApi();
-  const titleId = useId();
-  const textId = useId();
+  const reasonId = useId();
   const current = openPause(subscription);
   const [calledOff, setCalledOff] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -163,28 +170,28 @@ export function PlanPause({ subscription, onChanged }: { subscription: Subscript
   const callOff = useAction();
   const pro = subscription.proName ?? t('subscription.yourPro');
   const active = subscription.status === 'active';
-  // The plan's own terms allow no pauses (D85): no switch, only the reason.
+  // The plan's own terms allow no pauses (D85): no button, only the reason.
   const allowed = subscription.maxPauseWeeks > 0;
-  const load = useCallback(() => api.get<PauseOptions>(`/subscriptions/${subscription.id}/pause-options`), [api, subscription.id]);
   const needsOptions = active && allowed && !current;
+  // Asked again when something about the pauses or the plan's end changed.
+  const version = `${subscription.endsAt ?? ''}/${subscription.pauses.length}`;
+  const load = useCallback(
+    () => (needsOptions && version ? api.get<PauseOptions>(`/subscriptions/${subscription.id}/pause-options`) : Promise.resolve(null)),
+    [api, subscription.id, needsOptions, version],
+  );
+  const { state, reload } = useResource(load);
+  const options = needsOptions && state.status === 'ready' ? state.data : null;
+  const ready =
+    options && !options.reason && options.earliestStartOn && options.latestStartOn
+      ? { ...options, earliestStartOn: options.earliestStartOn, latestStartOn: options.latestStartOn }
+      : null;
   const withdrawn = calledOff ? subscription.pauses.find((pause) => pause.id === calledOff && pause.status === 'withdrawn') : undefined;
-
-  if (!current && !active) return null;
-
-  const description = current
-    ? current.status === 'running'
-      ? t('subscription.holiday.running', { date: calendarDay(current.endsOn) })
-      : t('subscription.holiday.upcoming', { from: calendarDay(current.startsOn), to: calendarDay(current.endsOn) })
-    : allowed
-      ? t('subscription.holiday.off', {
-          count: subscription.maxPauseWeeks,
-          notice: subscription.pauseNoticeDays === 0 ? t('planRules.noticeNone') : t('planRules.notice', { count: subscription.pauseNoticeDays }),
-        })
-      : t('subscription.pause.reasons.pauses_not_allowed');
 
   async function confirmCallOff() {
     if (!current) return;
-    const result = await callOff.run(() => api.post<{ subscription: Subscription }>(`/subscriptions/${subscription.id}/pause/${current.id}/cancel`));
+    const result = await callOff.run(() =>
+      api.post<{ subscription: Subscription }>(`/subscriptions/${subscription.id}/pause/${current.id}/cancel`),
+    );
     if (result) {
       setConfirming(false);
       setCalledOff(current.id);
@@ -192,40 +199,69 @@ export function PlanPause({ subscription, onChanged }: { subscription: Subscript
     }
   }
 
-  return (
-    <section className="stack" aria-labelledby={titleId}>
-      <div className="card row between holiday-card">
-        <div className="grow">
-          <h2 id={titleId} className="b">
-            {t('subscription.holiday.title')}
-          </h2>
-          <p id={textId} className="small muted">
-            {description}
-          </p>
-          {current && current.creditCents > 0 && (
-            <p className="small">{t('subscription.pause.credited', { amount: euro(current.creditCents - current.reversedCents) })}</p>
-          )}
-        </div>
-        {allowed &&
-          (current ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked="true"
-              aria-labelledby={titleId}
-              aria-describedby={textId}
-              className="toggle on"
-              // A running pause cannot be called off (D78).
-              disabled={current.status !== 'upcoming' || callOff.busy}
-              onClick={() => setConfirming(true)}
-            />
-          ) : (
-            <PauseSwitch subscription={subscription} load={load} enabled={needsOptions} titleId={titleId} open={sheet} setOpen={setSheet} onPaused={onChanged} />
-          ))}
-      </div>
+  const text = (
+    <>
+      {current
+        ? current.status === 'running'
+          ? t('subscription.holiday.running', { date: calendarDay(current.endsOn) })
+          : t('subscription.holiday.upcoming', { from: calendarDay(current.startsOn), to: calendarDay(current.endsOn) })
+        : allowed
+          ? t('subscription.holiday.off', {
+              count: subscription.maxPauseWeeks,
+              notice:
+                subscription.pauseNoticeDays === 0
+                  ? t('planRules.noticeNone')
+                  : t('planRules.notice', { count: subscription.pauseNoticeDays }),
+            })
+          : t('subscription.pause.reasons.pauses_not_allowed')}
+      {current && current.creditCents > 0 && (
+        <span className="block">{t('subscription.pause.credited', { amount: euro(current.creditCents - current.reversedCents) })}</span>
+      )}
+    </>
+  );
+
+  const button =
+    allowed && (current || active) ? (
+      <button
+        type="button"
+        className={`plan-action ${current ? 'on' : ''}`}
+        aria-haspopup="dialog"
+        // A running pause cannot be called off (D78).
+        disabled={current ? current.status !== 'upcoming' || callOff.busy : !ready}
+        aria-describedby={options?.reason ? reasonId : undefined}
+        onClick={() => (current ? setConfirming(true) : setSheet(true))}
+      >
+        <Icon name="pause" />{' '}
+        {t(
+          current
+            ? current.status === 'running'
+              ? 'subscription.pause.nowPaused'
+              : 'subscription.pause.callOff'
+            : 'subscription.pause.short',
+        )}
+      </button>
+    ) : null;
+
+  const notes = (
+    <>
+      {options?.reason && (
+        <p id={reasonId} className="tiny muted">
+          {t(`subscription.pause.reasons.${options.reason}`, { count: options.maxPauseWeeks })}
+        </p>
+      )}
+      {needsOptions && state.status === 'error' && (
+        <p className="tiny muted">
+          {t('subscription.pause.loadFailed')}{' '}
+          <button type="button" className="link" onClick={reload}>
+            {t('common.retry')}
+          </button>
+        </p>
+      )}
       {confirming && current && (
-        <div role="alertdialog" aria-labelledby="call-off-pause" className="card stack">
-          <p id="call-off-pause">{t('subscription.pause.callOffQuestion', { pro })}</p>
+        <div role="alertdialog" aria-labelledby="call-off-pause" className="plan-confirm stack">
+          <p id="call-off-pause" className="small">
+            {t('subscription.pause.callOffQuestion', { pro })}
+          </p>
           <div className="row gap8">
             <button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
               {t('subscription.pause.keep')}
@@ -238,72 +274,18 @@ export function PlanPause({ subscription, onChanged }: { subscription: Subscript
       )}
       <ErrorText error={callOff.error} />
       {withdrawn && <CalledOffNote pause={withdrawn} pro={pro} />}
-    </section>
-  );
-}
-
-/** The switch while no pause is planned: it opens the pause sheet, or says why the plan cannot be paused now. */
-function PauseSwitch({
-  subscription,
-  load,
-  enabled,
-  titleId,
-  open,
-  setOpen,
-  onPaused,
-}: {
-  subscription: Subscription;
-  load: () => Promise<PauseOptions>;
-  enabled: boolean;
-  titleId: string;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  onPaused: (next: Subscription) => void;
-}) {
-  const { t } = useTranslation();
-  const reasonId = useId();
-  const { state, reload } = useResource(load);
-  const options = state.status === 'ready' ? state.data : null;
-  const ready =
-    enabled && options && !options.reason && options.earliestStartOn && options.latestStartOn
-      ? { ...options, earliestStartOn: options.earliestStartOn, latestStartOn: options.latestStartOn }
-      : null;
-  return (
-    <>
-      <button
-        type="button"
-        role="switch"
-        aria-checked="false"
-        aria-labelledby={titleId}
-        aria-describedby={options?.reason ? reasonId : undefined}
-        className="toggle"
-        disabled={!ready}
-        onClick={() => setOpen(true)}
-      />
-      {options?.reason && (
-        <p id={reasonId} className="small muted holiday-reason">
-          {t(`subscription.pause.reasons.${options.reason}`, { count: options.maxPauseWeeks })}
-        </p>
-      )}
-      {state.status === 'error' && (
-        <p className="small muted holiday-reason">
-          {t('subscription.pause.loadFailed')}{' '}
-          <button type="button" className="link" onClick={reload}>
-            {t('common.retry')}
-          </button>
-        </p>
-      )}
-      {open && ready && (
+      {sheet && ready && (
         <PauseSheet
           subscription={subscription}
           options={ready}
-          onClose={() => setOpen(false)}
+          onClose={() => setSheet(false)}
           onPaused={(next) => {
-            setOpen(false);
-            onPaused(next);
+            setSheet(false);
+            onChanged(next);
           }}
         />
       )}
     </>
   );
+  return { button, text, notes };
 }

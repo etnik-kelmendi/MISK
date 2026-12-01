@@ -7,6 +7,7 @@ import type {
   PaymentGateway,
   PaymentMethodInfo,
   SavedCard,
+  PlanReceipt,
 } from '../src/payments/gateway.js';
 
 /** A change to a customer's balance: a credit off the next bill, or a credit taken back (D78). */
@@ -39,7 +40,7 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
   const intents = new Map<string, FakeIntent>();
   const transfers: { id: string; accountId: string; amountCents: number; reversed: boolean }[] = [];
   const failures = new Set<
-    'hold' | 'capture' | 'transfer' | 'subscription' | 'payoutDetails' | 'payoutSchedule' | 'renew' | 'credit' | 'paymentMethod'
+    'hold' | 'capture' | 'transfer' | 'subscription' | 'payoutDetails' | 'receipts' | 'payoutSchedule' | 'renew' | 'credit' | 'paymentMethod'
   >();
   /** Payment methods set by a test, e.g. Apple Pay, per payment (D83). */
   const paymentMethods = new Map<string, PaymentMethodInfo>();
@@ -92,6 +93,8 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
   let instantHolds = options.instantHolds ?? true;
   // Every customer has one saved test card, like a returning customer (D73).
   const defaultCards = (): SavedCard[] => [{ id: 'pm_card_visa', brand: 'visa', last4: '4242', expMonth: 8, expYear: 2030 }];
+  /** The paid months of a plan (D125), by the provider's subscription id. */
+  const receipts = new Map<string, PlanReceipt[]>();
   let cards: SavedCard[] = defaultCards();
   /** The customer's default card for future payments and plan bills (D92); none until one is chosen. */
   let defaultCard: string | null = null;
@@ -255,6 +258,10 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
         invoiceId: `in_first_${id}`,
       };
     },
+    async subscriptionReceipts(subscriptionId) {
+      if (failures.has('receipts')) throw new Error('fake receipts failure');
+      return receipts.get(subscriptionId) ?? [];
+    },
     async subscriptionCardReady(subscriptionId) {
       const subscription = subscriptions.get(subscriptionId);
       return subscription?.status === 'trialing' && subscription.cardReady;
@@ -380,6 +387,7 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
       manualPayouts.length = 0;
       bank = defaultBank();
       bankChangeLinks.length = 0;
+      receipts.clear();
       instantHolds = options.instantHolds ?? true;
       cards = defaultCards();
       defaultCard = null;
@@ -393,6 +401,8 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
     setPaymentMethod(intentId: string, method: PaymentMethodInfo) {
       paymentMethods.set(intentId, method);
     },
+    /** The paid months of plans (D125), by the provider's subscription id. */
+    receipts,
     /** The saved cards every customer has, e.g. none for a first-time customer. */
     setCards(next: SavedCard[]) {
       cards = next;

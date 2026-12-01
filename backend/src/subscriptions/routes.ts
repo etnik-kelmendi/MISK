@@ -17,7 +17,7 @@ import {
   VISITS_PER_MONTH,
   type Frequency,
 } from '../plans/routes.js';
-import { callOffPause, createPause, pauseOptions, pausesOf, settlePausesAfterPlanEnd } from './pause.js';
+import { callOffPause, createPause, pauseOptions, pausesOf, pauseWeeksUsed, settlePausesAfterPlanEnd } from './pause.js';
 import {
   acceptMove,
   declineMove,
@@ -48,6 +48,7 @@ import {
   type SubscriptionRow,
   type TimeWindow,
 } from './service.js';
+import { unreadForCustomer } from './chat.js';
 import { resolveDays } from './quote.js';
 import { MAX_SKIPS_PER_MONTH, skipVisit, undoSkip } from './skips.js';
 
@@ -170,6 +171,8 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
     }
     const visits = await pool.query(
       `SELECT v.id, v.starts_at AS "startsAt", v.ends_at AS "endsAt", v.status, v.tasks_done AS "tasksDone",
+         -- Who comes: the regular pro, or a stand-in for this visit (D99).
+         (SELECT vu.first_name FROM users vu WHERE vu.id = v.pro_id) AS "proName",
          v.moved_from AS "movedFrom", v.skipped_at AS "skippedAt",
          (SELECT count(*)::int FROM subscription_visits x
           WHERE x.subscription_id = v.subscription_id AND x.status = 'skipped'
@@ -193,6 +196,8 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
       ...subscription,
       visits: visits.rows,
       pauses: await pausesOf(pool, id),
+      pauseWeeksUsedThisYear: await pauseWeeksUsed(pool, id, config.timezone),
+      unreadMessages: await unreadForCustomer(pool, id),
       skipsPerMonth: MAX_SKIPS_PER_MONTH,
       skipsLeftThisMonth: Math.max(0, MAX_SKIPS_PER_MONTH - (skipped.rows[0]?.n ?? 0)),
     };
@@ -629,6 +634,29 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
     },
   );
 
+  // The paid months, each with the payment provider's PDF (D125).
+  app.get<{ Params: { id: string } }>(
+    '/subscriptions/:id/receipts',
+    { preHandler: guards.customer, schema: { params: idParams } },
+    async (request, reply) => {
+      const found = await pool.query<{ ref: string | null }>(
+        'SELECT stripe_subscription_id AS ref FROM subscriptions WHERE id = $1 AND customer_id = $2',
+        [request.params.id, currentUser(request).id],
+      );
+      const row = found.rows[0];
+      if (!row) {
+        throw notFound();
+      }
+      reply.header('cache-control', 'private, no-store');
+      try {
+        return { receipts: row.ref ? await gateway.subscriptionReceipts(row.ref) : [] };
+      } catch (error) {
+        request.log.error({ event: 'subscription_receipts_failed', subscriptionId: request.params.id, err: error });
+        throw new ApiError(502, 'payment_unavailable');
+      }
+    },
+  );
+
   // A plan can be cancelled at any time (D90): it ends when its minimum term is over, or 30 days from now if
   // that is later (the notice of D77). Visits until then still take place and are charged (the last part-month
   // pro rata); later visits are cancelled. "Keep my plan" takes the cancellation back until the end.
@@ -885,7 +913,9 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
       const found = await pool.query<{ priceCents: number; proSharePct: number; frequency: Frequency }>(
         `SELECT v.id, v.subscription_id AS "subscriptionId", v.starts_at AS "startsAt", v.ends_at AS "endsAt", v.status,
            v.tasks_done AS "tasksDone", s.tasks, s.plan_name AS "planName", s.address, s.postcode, s.notes, s.size,
-           cu.first_name AS "customerName", s.price_cents AS "priceCents", s.pro_share_pct AS "proSharePct", s.frequency
+           cu.first_name AS "customerName", s.price_cents AS "priceCents", s.pro_share_pct AS "proSharePct", s.frequency,
+           -- The chat is with the regular pro, not with a stand-in (D125).
+           s.pro_id IS NOT DISTINCT FROM v.pro_id AS "canChat"
          FROM subscription_visits v JOIN subscriptions s ON s.id = v.subscription_id JOIN users cu ON cu.id = s.customer_id
          WHERE v.id = $1 AND v.pro_id = $2`,
         [request.params.id, currentUser(request).id],
