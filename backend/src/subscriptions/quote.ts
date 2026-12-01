@@ -1,6 +1,6 @@
 import type { Queryable } from '../db.js';
 import { DAYS_PER_WEEK, type Frequency } from '../plans/routes.js';
-import { chooseRegularPro, firstVisitDays, newPlanPattern, plannedStarts, type StartOption, type TimeWindow } from './service.js';
+import { chooseRegularPro, firstVisitDays, newPlanPattern, plannedStarts, seasonStart, type StartOption, type TimeWindow } from './service.js';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -64,9 +64,10 @@ export async function resolveDays(
   db: Queryable,
   input: QuoteInput,
   timezone: string,
-): Promise<(DayChoice & { preferredDaysMet: boolean }) | 'off_season' | 'no_pro_available'> {
+): Promise<(DayChoice & { preferredDaysMet: boolean; seasonStartsOn: string | null }) | 'off_season' | 'no_pro_available'> {
   const { plan, frequency, preferredDays } = input;
-  const choices = dayChoices(frequency, preferredDays, await firstVisitDays(db, { ...plan, start: input.start }, timezone));
+  const seasonStartsOn = await seasonStart(db, plan, timezone);
+  const choices = dayChoices(frequency, preferredDays, await firstVisitDays(db, { ...plan, start: input.start, startsOn: seasonStartsOn }, timezone));
   if (choices.length === 0) {
     return 'off_season';
   }
@@ -93,7 +94,7 @@ export async function resolveDays(
     });
     if (proId) {
       const met = choice.days.filter((day) => preferredDays.includes(day)).length;
-      return { ...choice, preferredDaysMet: met >= Math.min(DAYS_PER_WEEK[frequency], preferredDays.length) };
+      return { ...choice, preferredDaysMet: met >= Math.min(DAYS_PER_WEEK[frequency], preferredDays.length), seasonStartsOn };
     }
   }
   return 'no_pro_available';

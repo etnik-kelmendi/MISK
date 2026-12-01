@@ -40,6 +40,7 @@ import {
   plannedStarts,
   planVisits,
   recordPaidMonth,
+  seasonStart,
   START_OFFSET_DAYS,
   SUBSCRIPTION_PATTERN,
   type PlanSize,
@@ -216,13 +217,6 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
     if (!served.rowCount) {
       throw badRequest('postcode_not_served');
     }
-    if (plan.seasonal) {
-      const month = await pool.query<{ m: number }>('SELECT extract(month FROM now() AT TIME ZONE $1)::int AS m', [config.timezone]);
-      const now = month.rows[0]?.m ?? 1;
-      if (now < (plan.seasonFrom ?? 1) || now > (plan.seasonTo ?? 12)) {
-        throw conflict('off_season');
-      }
-    }
     return { plan, frequency, postcode };
   }
 
@@ -255,7 +249,7 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
       if (typeof resolved === 'string') {
         throw conflict(resolved);
       }
-      const billing = await billingStart(pool, resolved.firstVisitOn, config.timezone);
+      const billing = await billingStart(pool, resolved.firstVisitOn, config.timezone, resolved.seasonStartsOn !== null);
       return {
         days: resolved.days,
         firstVisitOn: resolved.firstVisitOn,
@@ -263,6 +257,8 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
         billingStartsAt: billing.at,
         priceCents: monthlyPrice(plan, { frequency, size, withAddon }),
         preferredDaysMet: resolved.preferredDaysMet,
+        // The plan is out of season: it starts by itself with the next one, on this day or soon after (D124).
+        seasonStartsOn: resolved.seasonStartsOn,
       };
     },
   );
@@ -338,13 +334,15 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
         // One sign-up per trade at a time, so two customers cannot both take the last free pro.
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`book:${plan.categoryId}`]);
         const seasonRule = { seasonal: plan.seasonal, seasonFrom: plan.seasonFrom, seasonTo: plan.seasonTo };
-        const firstDay = await firstVisitDay(client, { days, start: body.start ?? 'asap', ...seasonRule }, config.timezone);
+        // Out of season the plan is made for the next one (D124).
+        const startsOn = await seasonStart(client, seasonRule, config.timezone);
+        const firstDay = await firstVisitDay(client, { days, start: body.start ?? 'asap', startsOn, ...seasonRule }, config.timezone);
         if (!firstDay) {
-          // A seasonal plan whose season ends before the first visit could be.
+          // The chosen start is after the season's end.
           throw conflict('off_season');
         }
         // Billing starts on the first visit day (D91), or now when that day begins within 24 hours.
-        const billing = await billingStart(client, firstDay, config.timezone);
+        const billing = await billingStart(client, firstDay, config.timezone, startsOn !== null);
         // Never charges another amount, or on another day, than the customer was shown (D120): e.g. the page was open
         // past midnight, or the team changed the price.
         const { expected } = body;

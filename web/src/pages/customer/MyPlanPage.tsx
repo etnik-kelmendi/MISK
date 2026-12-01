@@ -10,8 +10,8 @@ import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
 import { Sheet } from '../../components/Sheet';
-import { dateTime, dayName, dayParts, euro, longDate, time } from '../../lib/format';
-import { changeable, PLANNING_DAYS, planRuleTexts, SKIPS_PER_MONTH } from '../../lib/plans';
+import { dateTime, dayKey, dayName, dayParts, euro, longDate, time } from '../../lib/format';
+import { changeable, PLANNING_DAYS, planRuleTexts, SKIPS_PER_MONTH, waitsForSeason } from '../../lib/plans';
 import { useAction } from '../../lib/useAction';
 import { useNow } from '../../lib/useNow';
 import { usePolling } from '../../lib/usePolling';
@@ -405,10 +405,14 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
   const running = subscription.status === 'active' || subscription.status === 'past_due';
   const ending = running && subscription.endsAt !== null;
   const now = useNow();
-  // The next 4 weeks; visits called off by a pause stay listed, marked Paused (D78).
+  // Made out of season (D124): nothing is charged and no pro comes before the season starts.
+  const scheduled = waitsForSeason(subscription, dayKey(new Date(now).toISOString(), timezone), now);
+  const from = scheduled && subscription.billingStartsAt ? new Date(subscription.billingStartsAt).getTime() : now;
+  const date = scheduled ? longDate : dayName;
+  // The next 4 weeks, or the first 4 of a plan that waits for its season; visits called off by a pause stay listed, marked Paused (D78).
   const upcoming = subscription.visits.filter((v) => {
     const at = new Date(v.startsAt).getTime();
-    return at > now && at <= now + PLANNING_DAYS * DAY_MS && (v.status !== 'cancelled' || Boolean(v.pausedBy));
+    return at > now && at <= from + PLANNING_DAYS * DAY_MS && (v.status !== 'cancelled' || Boolean(v.pausedBy));
   });
   const rules = planRuleTexts(t, subscription);
   const icon = subscription.categoryIcon ?? 'leaf';
@@ -445,8 +449,8 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
             {subscription.billingPaused
               ? t('subscription.seasonPaused')
               : subscription.paymentMethod
-                ? t('subscription.nextChargeCard', { date: dayName(subscription.currentPeriodEnd, timezone), card: cardText(t, subscription.paymentMethod) })
-                : t('subscription.nextCharge', { date: dayName(subscription.currentPeriodEnd, timezone) })}
+                ? t('subscription.nextChargeCard', { date: date(subscription.currentPeriodEnd, timezone), card: cardText(t, subscription.paymentMethod) })
+                : t('subscription.nextCharge', { date: date(subscription.currentPeriodEnd, timezone) })}
           </p>
         )}
         <ul className="small muted stack tight" aria-label={t('subscription.rules')}>
@@ -456,6 +460,13 @@ function PlanView({ subscription, onChanged, reload }: { subscription: Subscript
       </div>
 
       {ending && <EndingNote subscription={subscription} onChanged={onChanged} />}
+
+      {scheduled && !ending && subscription.billingStartsAt && (
+        <p className="info amber" role="status">
+          <Icon name="calendar" />
+          <span>{t('subscription.waitsForSeason', { date: longDate(subscription.billingStartsAt, timezone) })}</span>
+        </p>
+      )}
 
       {subscription.status === 'awaiting_payment' && <FinishPayment subscription={subscription} onConfirmed={reload} />}
       {subscription.status === 'past_due' && (
@@ -524,11 +535,12 @@ export function MyPlanPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const api = useApi();
+  const { timezone } = useMarket();
   const load = useCallback(() => api.get<{ subscription: Subscription }>(`/subscriptions/${encodeURIComponent(id)}`), [api, id]);
   const { state, reload, update } = useResource(load);
   // Picks up the first payment going through.
   usePolling(reload, 8_000, state.status === 'ready' && state.data.subscription.status === 'awaiting_payment');
-  const status = state.status === 'ready' ? planStatus(state.data.subscription) : null;
+  const status = state.status === 'ready' ? planStatus(state.data.subscription, timezone) : null;
   return (
     <>
       <AppHeader

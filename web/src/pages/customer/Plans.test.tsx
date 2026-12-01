@@ -10,7 +10,8 @@ import { MarketProvider } from '../../api/MarketContext';
 import { AppRoutes } from '../../App';
 import { AuthProvider } from '../../auth/AuthContext';
 import { BASE, config, fakeApi, renderAt, users } from '../../test/harness';
-import { dayName } from '../../lib/format';
+import { dayName, longDate } from '../../lib/format';
+import { monthAndYear, monthName, seasonStart, startInSeason } from '../../lib/plans';
 import { loadDraft, parseDraft, saveDraft, type PlanDraft } from '../../lib/planDraft';
 
 /** Stripe.js stands in for the browser's card form: what was confirmed, a payment or only a card set-up (D91). */
@@ -289,6 +290,7 @@ const quoted: PlanQuote = {
   billingStartsAt: '2030-06-03T22:00:00.000Z',
   priceCents: 13407,
   preferredDaysMet: true,
+  seasonStartsOn: null,
 };
 
 const draftOf = (overrides: Partial<PlanDraft> = {}): PlanDraft => ({
@@ -519,12 +521,104 @@ describe('Plan builder (D90, D120)', () => {
     expect(await screen.findByRole('heading', { name: 'Payment' })).toBeInTheDocument();
   });
 
-  it('cannot go on out of season', async () => {
-    const month = new Date().getMonth() + 1;
-    const other = ((month + 5) % 12) + 1;
-    builderApi([{ ...lawn, seasonal: true, seasonFrom: other, seasonTo: other }]);
+  /** A season of one month, three months from now, and its first day. */
+  const laterSeason = () => {
+    const now = new Date();
+    const index = now.getUTCFullYear() * 12 + now.getUTCMonth() + 3;
+    const month = (index % 12) + 1;
+    const first = `${Math.floor(index / 12)}-${String(month).padStart(2, '0')}-01`;
+    return { month, first, plan: { ...lawn, seasonal: true, seasonFrom: month, seasonTo: month } };
+  };
+
+  it('says clearly that a plan is out of season and lets the customer go on, without a start to choose (D124)', async () => {
+    const { plan, first, month } = laterSeason();
+    const api = builderApi([plan, homeAllYear]);
+    const billingStartsAt = `${first}T10:00:00.000Z`;
+    api.on('POST /subscriptions/quote', { body: { ...quoted, firstVisitOn: first, billingStartsAt, seasonStartsOn: first } });
+    saveDraft('u-customer', draftOf({ start: 'in_2_weeks' }));
     renderAt('/plans/plan-lawn');
-    expect(await screen.findByRole('button', { name: 'Continue to payment' })).toBeDisabled();
+    await picker();
+    expect(screen.getByText('This plan is currently out of season.')).toBeInTheDocument();
+    const text = screen.getByText(/This plan is available from/);
+    expect(text).toHaveTextContent(`from ${monthName(month)} to ${monthName(month)}`);
+    expect(text).toHaveTextContent(`your plan will automatically start in ${monthAndYear(first)}. You will not be charged until your plan begins`);
+    // Before everything else in the form.
+    expect(screen.getByText('This plan is currently out of season.').compareDocumentPosition(screen.getByRole('combobox', { name: 'Plan' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.queryByRole('group', { name: 'Start' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Start' })).toHaveTextContent(`Automatically, when the season begins in ${monthAndYear(first)}.`);
+
+    await user().click(screen.getByRole('button', { name: 'Continue to payment' }));
+    const card = await screen.findByRole('region', { name: 'Lawn care' });
+    const date = longDate(billingStartsAt, 'Europe/Berlin');
+    expect(api.bodies['POST /subscriptions/quote']).toMatchObject({ start: 'asap' });
+    expect(card).toHaveTextContent(`Start date (first visit)${longDate(first, 'UTC')}`);
+    expect(card).toHaveTextContent(`First payment${date}`);
+    expect(screen.getByText(new RegExp(`Nothing is charged today; your first payment is on ${date}`))).toBeInTheDocument();
+    const sub = subscription({ seasonal: true, seasonFrom: month, seasonTo: month, startedAt: null, billingStartsAt, firstVisitOn: first, nextVisitAt: billingStartsAt });
+    api.on('POST /subscriptions', { status: 201, body: { subscription: sub, payment: null } });
+    await agree();
+    await user().click(screen.getByRole('button', { name: `Subscribe — first charge on ${date}` }));
+    expect(await screen.findByRole('heading', { name: 'Lawn care is booked for the season' })).toBeInTheDocument();
+    const done = screen.getByLabelText('Your new plan');
+    expect(done).toHaveTextContent(`Start date (first visit)${date}`);
+    expect(done).toHaveTextContent(`First payment${date}`);
+    expect(screen.getByText(`Nothing is charged today. Your plan starts and your first payment is made on ${date}.`)).toBeInTheDocument();
+  });
+
+  it('shows the banner only for the plan that is out of season, when switching plans', async () => {
+    const { plan } = laterSeason();
+    builderApi([plan, homeAllYear]);
+    renderAt('/plans/plan-clean');
+    await picker();
+    expect(screen.queryByText('This plan is currently out of season.')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Start' })).toBeInTheDocument();
+    await user().click(await picker());
+    await user().click(screen.getByRole('option', { name: /Lawn care/ }));
+    expect(await screen.findByText('This plan is currently out of season.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Start' })).not.toBeInTheDocument();
+  });
+
+  it('knows the next season and the starts inside it by the rule of the API (D124)', () => {
+    const summer = { seasonal: true, seasonFrom: 4, seasonTo: 9 };
+    for (const [today, start] of [
+      ['2026-12-03', '2027-04-01'],
+      ['2027-01-15', '2027-04-01'],
+      ['2027-03-31', '2027-04-01'],
+      ['2027-04-01', null],
+      ['2027-09-29', null],
+      ['2027-09-30', '2028-04-01'],
+      ['2027-10-01', '2028-04-01'],
+    ] as const) {
+      expect([today, seasonStart(today, summer)]).toEqual([today, start]);
+    }
+    expect(seasonStart('2026-12-03', { seasonal: false, seasonFrom: null, seasonTo: null })).toBeNull();
+    expect(startInSeason('2027-09-20', summer, 'next_week')).toBe(true);
+    expect(startInSeason('2027-09-20', summer, 'in_2_weeks')).toBe(false);
+    expect(startInSeason('2027-09-23', summer, 'next_week')).toBe(false);
+  });
+
+  it('shows a plan that waits for its season as Scheduled, with its start and first payment (D124)', async () => {
+    const { month, first } = laterSeason();
+    const at = `${first}T10:00:00.000Z`;
+    const waiting = subscription({
+      seasonal: true,
+      seasonFrom: month,
+      seasonTo: month,
+      startedAt: null,
+      billingStartsAt: at,
+      currentPeriodEnd: at,
+      nextVisitAt: at,
+      visits: [visit({ startsAt: at, endsAt: `${first}T11:00:00.000Z` })],
+    });
+    const api = fakeApi(users.customer);
+    api.on('GET /subscriptions/sub-1', { body: { subscription: waiting } });
+    renderAt('/my-plans/sub-1');
+    const date = longDate(at, 'Europe/Berlin');
+    expect(await screen.findByText(`Your plan starts with the season, on ${date}. You will not be charged before then.`)).toBeInTheDocument();
+    expect(screen.getByText('Scheduled')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Skip the visit on/ })).toBeInTheDocument();
   });
 
   it('keeps everything through a reload, for the same account only', async () => {

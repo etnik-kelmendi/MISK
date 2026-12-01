@@ -10,9 +10,9 @@ import { useApiErrorHandler, useResource } from '../../api/useResource';
 import { ErrorText, errorKey } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
-import { dayName, euro, longDate } from '../../lib/format';
+import { dayKey, dayName, euro, longDate } from '../../lib/format';
 import type { PlanDraft } from '../../lib/planDraft';
-import { currentMonth, planRuleTexts, VISITS_PER_MONTH } from '../../lib/plans';
+import { monthAndYear, planRuleTexts, seasonText, VISITS_PER_MONTH, waitsForSeason } from '../../lib/plans';
 import { useAction } from '../../lib/useAction';
 import { useNow } from '../../lib/useNow';
 import { CardPayment, confirmSavedCard } from '../../payments/CardPayment';
@@ -34,6 +34,9 @@ import { PlanSteps, usePlanDraft, weekdayName } from './SubscribePage';
 /** "Tue 1 Dec" for a calendar day 'YYYY-MM-DD'. */
 const calendarDay = (day: string) => dayName(`${day}T12:00:00Z`, 'UTC');
 
+/** The day of the first charge; with the year when the plan waits for its season, months ahead (D124). */
+const chargeDay = (quote: PlanQuote, timezone: string) => (quote.seasonStartsOn ? longDate : dayName)(quote.billingStartsAt, timezone);
+
 /** What a payment option is called on the summary after subscribing. */
 function methodLabel(t: TFunction, option: PaymentOption, methods: PaymentMethods): string {
   if (option.choice === 'card') {
@@ -52,14 +55,16 @@ function Subscribed({ subscription, method }: { subscription: Subscription; meth
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const days = subscription.days.map((d) => t(weekdayName(d))).join(' & ');
-  const firstVisit = subscription.nextVisitAt
-    ? `${dayName(subscription.nextVisitAt, timezone)}, ${t(`subscribe.windowShort.${subscription.timeWindow}`)}`
-    : subscription.firstVisitOn
-      ? `${calendarDay(subscription.firstVisitOn)}, ${t(`subscribe.windowShort.${subscription.timeWindow}`)}`
-      : t('subscribe.done.planning');
   // Billing starts on the first visit day (D91); a plan charged at sign-up starts billing now.
   const billingStart = subscription.billingStartsAt ?? null;
   const laterCharge = billingStart !== null && new Date(billingStart).getTime() > now;
+  // Made out of season (D124): the dates are months ahead, so they are shown with their year.
+  const scheduled = waitsForSeason(subscription, dayKey(new Date(now).toISOString(), timezone), now);
+  const firstVisit = subscription.nextVisitAt
+    ? `${(scheduled ? longDate : dayName)(subscription.nextVisitAt, timezone)}, ${t(`subscribe.windowShort.${subscription.timeWindow}`)}`
+    : subscription.firstVisitOn
+      ? `${calendarDay(subscription.firstVisitOn)}, ${t(`subscribe.windowShort.${subscription.timeWindow}`)}`
+      : t('subscribe.done.planning');
   return (
     <>
       <div className="body">
@@ -69,7 +74,7 @@ function Subscribed({ subscription, method }: { subscription: Subscription; meth
           </span>
           <h2 id="subscribed-heading" className="b big" tabIndex={-1} ref={heading}>
             {subscription.status === 'active'
-              ? t('subscribe.done.active', { plan: subscription.planName })
+              ? t(scheduled ? 'subscribe.done.scheduled' : 'subscribe.done.active', { plan: subscription.planName })
               : t(laterCharge ? 'subscribe.done.startingCard' : 'subscribe.done.starting', { plan: subscription.planName })}
           </h2>
           <p className="small muted">
@@ -78,7 +83,7 @@ function Subscribed({ subscription, method }: { subscription: Subscription; meth
           </p>
         </section>
         <dl className="card kv" aria-label={t('subscribe.done.summary')}>
-          <dt>{t('subscribe.done.firstVisit')}</dt>
+          <dt>{t(scheduled ? 'subscribe.season.startDate' : 'subscribe.done.firstVisit')}</dt>
           <dd className="b">{firstVisit}</dd>
           <dt>{t('subscribe.done.pro')}</dt>
           <dd className="b">{subscription.proName ?? t('subscription.yourPro')}</dd>
@@ -86,8 +91,10 @@ function Subscribed({ subscription, method }: { subscription: Subscription; meth
           <dd className="b">{t('subscribe.done.billingValue', { price: euro(subscription.priceCents), method })}</dd>
           {billingStart && (
             <>
-              <dt>{t('subscribe.done.firstCharge')}</dt>
-              <dd className="b">{laterCharge ? dayName(billingStart, timezone) : t('subscribe.done.chargedToday')}</dd>
+              <dt>{t(scheduled ? 'subscribe.season.firstPayment' : 'subscribe.done.firstCharge')}</dt>
+              <dd className="b">
+                {laterCharge ? (scheduled ? longDate : dayName)(billingStart, timezone) : t('subscribe.done.chargedToday')}
+              </dd>
             </>
           )}
           <dt>{t('subscribe.done.minimum')}</dt>
@@ -95,6 +102,12 @@ function Subscribed({ subscription, method }: { subscription: Subscription; meth
             {subscription.minTermEndsAt ? t('subscribe.done.until', { date: longDate(subscription.minTermEndsAt, timezone) }) : '–'}
           </dd>
         </dl>
+        {scheduled && billingStart && (
+          <p className="info amber">
+            <Icon name="calendar" />
+            <span>{t('subscribe.season.waits', { date: longDate(billingStart, timezone) })}</span>
+          </p>
+        )}
         <p className="info">
           <Icon name="user" />
           <span>{t('subscribe.done.note')}</span>
@@ -131,7 +144,9 @@ function PlanSummary({
     [t('subscribe.extras'), draft.withAddon && plan.addonName ? plan.addonName : t('plans.noExtras')],
     [t('subscribe.review.days', { count: quote.days.length }), quote.days.map((day) => t(weekdayName(day))).join(' & ')],
     [t('subscribe.window'), t(`subscribe.windows.${draft.timeWindow}`)],
-    [t('subscribe.done.firstVisit'), calendarDay(quote.firstVisitOn)],
+    quote.seasonStartsOn
+      ? [t('subscribe.season.startDate'), longDate(quote.firstVisitOn, 'UTC')]
+      : [t('subscribe.done.firstVisit'), calendarDay(quote.firstVisitOn)],
     [t('subscribe.where'), `${draft.address.trim()}, ${draft.postcode}`],
   ];
   const money: [string, string][] = [
@@ -140,7 +155,10 @@ function PlanSummary({
       t('subscribe.review.perVisit'),
       t('subscribe.review.aboutPrice', { price: euro(Math.round(quote.priceCents / VISITS_PER_MONTH[draft.frequency])) }),
     ],
-    [t('subscribe.done.firstCharge'), quote.chargeNow ? t('subscribe.done.chargedToday') : dayName(quote.billingStartsAt, timezone)],
+    [
+      t(quote.seasonStartsOn ? 'subscribe.season.firstPayment' : 'subscribe.done.firstCharge'),
+      quote.chargeNow ? t('subscribe.done.chargedToday') : chargeDay(quote, timezone),
+    ],
     [t('subscribe.done.minimum'), t('plans.termMonths', { count: plan.minTermMonths })],
   ];
   return (
@@ -181,7 +199,7 @@ function PlanSummary({
         ))}
       </dl>
       <p className="tiny muted">
-        {quote.chargeNow ? t('subscribe.firstChargeToday') : t('subscribe.firstCharge', { date: dayName(quote.billingStartsAt, timezone) })}{' '}
+        {quote.chargeNow ? t('subscribe.firstChargeToday') : t('subscribe.firstCharge', { date: chargeDay(quote, timezone) })}{' '}
         {planRuleTexts(t, plan).term}
       </p>
     </section>
@@ -242,7 +260,7 @@ function PayForm({ plan, draft, quote, methods, onEdit, onCreated, onStale, onDo
   const option = offered ? picked : initialOption(methods);
   const wallet = walletOf(option);
   const key = methods.publishableKey;
-  const chargeDate = dayName(quote.billingStartsAt, timezone);
+  const chargeDate = chargeDay(quote, timezone);
 
   async function createPlan(): Promise<Created> {
     if (created.current) return created.current;
@@ -332,7 +350,9 @@ function PayForm({ plan, draft, quote, methods, onEdit, onCreated, onStale, onDo
             payment={payment}
             amountLabel={t('plans.perMonth', { price: euro(subscription.priceCents) })}
             setupLabel={t('subscribe.saveCard', {
-              date: subscription.billingStartsAt ? dayName(subscription.billingStartsAt, timezone) : chargeDate,
+              date: subscription.billingStartsAt
+                ? (quote.seasonStartsOn ? longDate : dayName)(subscription.billingStartsAt, timezone)
+                : chargeDate,
             })}
             onConfirmed={() => void showDone(subscription)}
           />
@@ -344,6 +364,19 @@ function PayForm({ plan, draft, quote, methods, onEdit, onCreated, onStale, onDo
   return (
     <form onSubmit={submit} noValidate>
       <div className="body">
+        {quote.seasonStartsOn && (
+          <p className="info amber" role="status">
+            <Icon name="calendar" />
+            <span>
+              <b className="block">{t('subscribe.season.title')}</b>
+              {t('subscribe.season.payment', {
+                season: seasonText(t, plan),
+                month: monthAndYear(quote.seasonStartsOn),
+                date: longDate(quote.billingStartsAt, timezone),
+              })}
+            </span>
+          </p>
+        )}
         <PlanSummary plan={plan} draft={draft} quote={quote} onEdit={made || busy ? null : onEdit} />
         <PaymentOptionList
           methods={methods}
@@ -437,7 +470,6 @@ export function PlanPayment() {
   const api = useApi();
   const navigate = useNavigate();
   const location = useLocation();
-  const { timezone } = useMarket();
   const handleError = useApiErrorHandler();
   const { plan, draft: current, reset } = usePlanDraft();
   // Subscribing clears the draft, so the page keeps its own copy.
@@ -505,9 +537,7 @@ export function PlanPayment() {
 
   function refusal(error: ApiError): string | null {
     if (error.code === 'no_pro_available') return t('subscribe.review.noPro');
-    const month = currentMonth(timezone);
-    const inSeason = !plan.seasonal || (month >= (plan.seasonFrom ?? 1) && month <= (plan.seasonTo ?? 12));
-    return error.code === 'off_season' && inSeason ? t('subscribe.noFirstVisit') : null;
+    return error.code === 'off_season' ? t('subscribe.noFirstVisit') : null;
   }
 
   // Once the plan is made, Back goes to Plans, where My plan shows it: never to a form that could make it again.

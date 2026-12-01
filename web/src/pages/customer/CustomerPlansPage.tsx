@@ -8,16 +8,23 @@ import type { PublicPlan, Subscription } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
-import { dayName, euro } from '../../lib/format';
-import { SKIPS_PER_MONTH, seasonText } from '../../lib/plans';
+import { dayKey, dayName, euro, longDate } from '../../lib/format';
+import { SKIPS_PER_MONTH, seasonText, waitsForSeason } from '../../lib/plans';
 import { AppHeader } from '../../shells/Shells';
 import { CATEGORY_COLORS } from './categoryColors';
 import { openPause } from './PlanPause';
 
-/** How a customer's plan stands, as its badge says it (D90): Active, Paused, Ending, or a payment state. */
-export function planStatus(subscription: Subscription): { label: 'active' | 'paused' | 'ending' | Subscription['status']; tone: string } {
+/** How a customer's plan stands, as its badge says it (D90): Active, Scheduled for its season (D124), Paused, Ending, or a payment state. */
+export function planStatus(
+  subscription: Subscription,
+  timezone: string,
+): { label: 'active' | 'paused' | 'ending' | 'scheduled' | Subscription['status']; tone: string } {
   const running = subscription.status === 'active' || subscription.status === 'past_due';
   if (running && subscription.endsAt) return { label: 'ending', tone: 'r' };
+  const now = new Date();
+  if (subscription.status === 'active' && waitsForSeason(subscription, dayKey(now.toISOString(), timezone), now.getTime())) {
+    return { label: 'scheduled', tone: 'a' };
+  }
   if (subscription.status === 'active' && openPause(subscription)?.status === 'running') return { label: 'paused', tone: 'grey' };
   if (subscription.status === 'active') return { label: 'active', tone: 'g' };
   return { label: subscription.status, tone: subscription.status === 'past_due' ? 'r' : 'grey' };
@@ -123,7 +130,7 @@ function PlanCards({ plans }: { plans: PublicPlan[] }) {
 function MyPlanCard({ subscription }: { subscription: Subscription }) {
   const { t } = useTranslation();
   const { timezone } = useMarket();
-  const status = planStatus(subscription);
+  const status = planStatus(subscription, timezone);
   return (
     <Link to={`/my-plans/${subscription.id}`} className="card row link-card my-plan-card">
       <PlanIcon plan={{ categoryIcon: subscription.categoryIcon ?? null }} />
@@ -132,7 +139,7 @@ function MyPlanCard({ subscription }: { subscription: Subscription }) {
         <span className="b block">{subscription.planName}</span>
         <span className="small muted block">
           {t('plans.perMonth', { price: euro(subscription.priceCents) })}
-          {subscription.nextVisitAt && ` · ${t('plans.nextVisit', { date: dayName(subscription.nextVisitAt, timezone) })}`}
+          {subscription.nextVisitAt && ` · ${t('plans.nextVisit', { date: (status.label === 'scheduled' ? longDate : dayName)(subscription.nextVisitAt, timezone) })}`}
         </span>
       </span>
       <span className={`badge ${status.tone}`}>{t(`subscription.status.${status.label}`)}</span>

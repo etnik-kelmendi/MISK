@@ -29,9 +29,15 @@ export const BILLING_START = 'COALESCE(s.billing_starts_at, s.started_at, s.crea
 
 /**
  * When a new plan's billing starts (D91): midnight of its first visit day in the market time zone, or now when
- * that is less than `CHARGE_AT_ONCE_HOURS` away. `chargeNow` says which.
+ * that is less than `CHARGE_AT_ONCE_HOURS` away. `chargeNow` says which. A plan scheduled for its next season
+ * (`scheduled`, D124) is never charged at sign-up, also the day before the season begins.
  */
-export async function billingStart(db: Queryable, firstDay: string, timezone: string): Promise<{ at: Date; chargeNow: boolean }> {
+export async function billingStart(
+  db: Queryable,
+  firstDay: string,
+  timezone: string,
+  scheduled = false,
+): Promise<{ at: Date; chargeNow: boolean }> {
   const result = await db.query<{ day_start: Date; now: Date; soon: boolean }>(
     `SELECT $1::date::timestamp AT TIME ZONE $2 AS day_start, now() AS now,
        $1::date::timestamp AT TIME ZONE $2 < now() + make_interval(hours => $3::int) AS soon`,
@@ -41,7 +47,7 @@ export async function billingStart(db: Queryable, firstDay: string, timezone: st
   if (!row) {
     throw new Error('Billing start query returned nothing');
   }
-  return row.soon ? { at: row.now, chargeNow: true } : { at: row.day_start, chargeNow: false };
+  return row.soon && !scheduled ? { at: row.now, chargeNow: true } : { at: row.day_start, chargeNow: false };
 }
 /** An unpaid sign-up is dropped after this, freeing the pro's time. */
 export const SUBSCRIPTION_PAYMENT_MINUTES = 30;
@@ -102,23 +108,53 @@ export type StartOption = keyof typeof START_OFFSET_DAYS;
 /** Midday UTC of a calendar day: the same calendar day in every European time zone, for week arithmetic. */
 export const dayAnchor = (day: string): Date => new Date(`${day}T12:00:00Z`);
 
+export interface SeasonRule {
+  seasonal: boolean;
+  seasonFrom: number | null;
+  seasonTo: number | null;
+}
+
+/**
+ * The first day of a seasonal plan's next season ('YYYY-MM-DD', D124) when a new plan has to wait for it: it is out of
+ * season today, or from tomorrow on, the earliest day a visit can be. Null while the season runs, and for plans that
+ * run all year.
+ */
+export async function seasonStart(db: Queryable, rule: SeasonRule, timezone: string): Promise<string | null> {
+  if (!rule.seasonal) {
+    return null;
+  }
+  const result = await db.query<{ day: string | null }>(
+    `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS d),
+     season AS (
+       SELECT d, extract(month FROM d)::int BETWEEN $2::int AND $3::int
+           AND extract(month FROM d + 1)::int BETWEEN $2::int AND $3::int AS running,
+         make_date(extract(year FROM d)::int, $2::int, 1) AS this_year, make_date(extract(year FROM d)::int + 1, $2::int, 1) AS next_year
+       FROM today
+     )
+     SELECT to_char(CASE WHEN running THEN NULL WHEN this_year > d THEN this_year ELSE next_year END, 'YYYY-MM-DD') AS day FROM season`,
+    [timezone, rule.seasonFrom ?? 1, rule.seasonTo ?? 12],
+  );
+  return result.rows[0]?.day ?? null;
+}
+
 /**
  * The first possible visit day of each weekday for a new plan (D90): from tomorrow plus the Start option's days, in
  * the market time zone, in season for a seasonal plan and within the planning window. A weekday without one is left
- * out, e.g. when the season ends first.
+ * out, e.g. when the season ends first. A plan waiting for its season (`startsOn`, from `seasonStart`, D124) has
+ * them in the season's first four weeks, whatever Start option was sent.
  */
 export async function firstVisitDays(
   db: Queryable,
-  input: { start: StartOption; seasonal: boolean; seasonFrom: number | null; seasonTo: number | null },
+  input: SeasonRule & { start: StartOption; startsOn: string | null },
   timezone: string,
 ): Promise<Map<number, string>> {
   const result = await db.query<{ weekday: number; day: string }>(
     `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS d)
      SELECT extract(isodow FROM day)::int AS weekday, to_char(min(day), 'YYYY-MM-DD') AS day
-     FROM today, generate_series(today.d + 1 + $2::int, today.d + $3::int, interval '1 day') AS day
+     FROM today, generate_series(COALESCE($7::date, today.d + 1 + $2::int), COALESCE($7::date + ($3::int - 1), today.d + $3::int), interval '1 day') AS day
      WHERE NOT $4::boolean OR extract(month FROM day)::int BETWEEN $5::int AND $6::int
      GROUP BY 1`,
-    [timezone, START_OFFSET_DAYS[input.start], PLANNING_DAYS, input.seasonal, input.seasonFrom ?? 1, input.seasonTo ?? 12],
+    [timezone, START_OFFSET_DAYS[input.start], PLANNING_DAYS, input.seasonal, input.seasonFrom ?? 1, input.seasonTo ?? 12, input.startsOn],
   );
   return new Map(result.rows.map((row) => [row.weekday, row.day]));
 }
@@ -129,7 +165,7 @@ export async function firstVisitDays(
  */
 export async function firstVisitDay(
   db: Queryable,
-  input: { days: number[]; start: StartOption; seasonal: boolean; seasonFrom: number | null; seasonTo: number | null },
+  input: SeasonRule & { days: number[]; start: StartOption; startsOn: string | null },
   timezone: string,
 ): Promise<string | null> {
   const firstDays = await firstVisitDays(db, input, timezone);
@@ -177,7 +213,8 @@ export function newPlanPattern(input: {
 }
 
 /**
- * Visit start times from tomorrow for `PLANNING_DAYS` days, in the market time zone: on the chosen
+ * Visit start times from tomorrow for `PLANNING_DAYS` days (from the first visit for a plan that starts after that,
+ * e.g. next season, D124, so its pro is found and kept free for the real visits), in the market time zone: on the chosen
  * weekdays, every other week for "every 2 weeks", only within the season for seasonal plans. With `days`,
  * the local calendar days from `first` to `last` (both 'YYYY-MM-DD', inclusive) instead, e.g. the days of a
  * pause (D78).
@@ -192,7 +229,8 @@ export async function plannedStarts(
     `WITH local_today AS (SELECT (now() AT TIME ZONE $1)::date AS d),
      bounds AS (
        SELECT GREATEST(COALESCE($12::date, local_today.d + 1), COALESCE($14::date, local_today.d + 1)) AS first,
-         COALESCE($13::date, local_today.d + $2::int) AS last FROM local_today
+         COALESCE($13::date, CASE WHEN $14::date > local_today.d + $2::int THEN $14::date + ($2::int - 1) ELSE local_today.d + $2::int END) AS last
+       FROM local_today
      )
      SELECT (day + make_interval(hours => $3::int)) AT TIME ZONE $1 AS starts_at
      FROM bounds, generate_series(bounds.first, bounds.last, interval '1 day') AS day
@@ -581,7 +619,9 @@ export async function subscriptionTick(deps: BookingDeps): Promise<void> {
     `SELECT id, stripe_subscription_id, billing_paused,
        extract(month FROM now() AT TIME ZONE $1)::int BETWEEN season_from AND season_to AS in_season
      FROM subscriptions
-     WHERE status = 'active' AND seasonal AND stripe_subscription_id IS NOT NULL`,
+     WHERE status = 'active' AND seasonal AND stripe_subscription_id IS NOT NULL
+       -- A plan waiting for its season (D124) has nothing to pause, and pausing it could void its very first charge.
+       AND (billing_starts_at IS NULL OR billing_starts_at <= now())`,
     [deps.config.timezone],
   );
   for (const row of seasonal.rows) {

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { Frequency, JobSize, PublicPlan } from '../api/types';
+import type { Frequency, JobSize, PlanStart, PublicPlan } from '../api/types';
 import { displayLocale } from './locale';
 
 /** Average visits a month, as the API counts them. */
@@ -21,11 +21,6 @@ export const DAYS_PER_WEEK: Record<Frequency, number> = {
 /** Plan prices are for a medium home or garden: small 15% less, large 35% more (same rule as the API). */
 export function planSizePrice(priceCents: number, size: JobSize): number {
   return Math.round((priceCents * { S: 85, M: 100, L: 135 }[size]) / 100);
-}
-
-/** The month (1–12) it is now in the market time zone. */
-export function currentMonth(timeZone: string): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone, month: 'numeric' }).format(new Date()));
 }
 
 /** The plan rules every customer sees (D77): the minimum term with 30 days' notice after it, and the pause rules (0 weeks: no pauses; 0 days: no notice needed, D85). */
@@ -87,4 +82,58 @@ export function seasonText(t: TFunction, plan: { seasonal: boolean; seasonFrom: 
 /** What the customer pays a month: the server's price for the frequency and size (from /plans), plus the extra. */
 export function builderPrice(plan: PublicPlan, choice: { frequency: Frequency; size: JobSize; withAddon: boolean }): number {
   return plan.prices[choice.frequency][choice.size] + (choice.withAddon ? (plan.addonPriceCents ?? 0) : 0);
+}
+
+interface SeasonRule {
+  seasonal: boolean;
+  seasonFrom: number | null;
+  seasonTo: number | null;
+}
+
+const inSeason = (day: string, plan: SeasonRule) => {
+  const month = Number(day.slice(5, 7));
+  return !plan.seasonal || (month >= (plan.seasonFrom ?? 1) && month <= (plan.seasonTo ?? 12));
+};
+
+/**
+ * The first day of the next season when a new plan has to wait for it (D124): it is out of season today, or from
+ * tomorrow on, the earliest day a visit can be. Null while the season runs. The same rule as the API's.
+ */
+export function seasonStart(today: string, plan: SeasonRule): string | null {
+  if (inSeason(today, plan) && inSeason(addDays(today, 1), plan)) return null;
+  const year = Number(today.slice(0, 4));
+  const first = (y: number) => `${y}-${String(plan.seasonFrom ?? 1).padStart(2, '0')}-01`;
+  return first(year) > today ? first(year) : first(year + 1);
+}
+
+/** The Start choices' days after tomorrow, as the API counts them (D90). */
+const START_OFFSET_DAYS: Record<PlanStart, number> = { asap: 0, next_week: 7, in_2_weeks: 14 };
+
+/** Whether a Start choice is within the plan's season (D124). */
+export function startInSeason(today: string, plan: SeasonRule, start: PlanStart): boolean {
+  return inSeason(addDays(today, 1 + START_OFFSET_DAYS[start]), plan);
+}
+
+/** "April 2027" for a calendar day. */
+export function monthAndYear(day: string): string {
+  return new Intl.DateTimeFormat(displayLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/** The name of month 1 to 12. */
+export function monthName(month: number): string {
+  return new Intl.DateTimeFormat(displayLocale(), { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, month - 1, 15));
+}
+
+/** A subscribed plan that waits for its season: made out of season and not charged yet (D124). */
+export function waitsForSeason(
+  subscription: SeasonRule & { status: string; billingStartsAt?: string | null },
+  today: string,
+  now: number,
+): boolean {
+  return (
+    (subscription.status === 'active' || subscription.status === 'awaiting_payment') &&
+    Boolean(subscription.billingStartsAt) &&
+    new Date(subscription.billingStartsAt ?? 0).getTime() > now &&
+    seasonStart(today, subscription) !== null
+  );
 }

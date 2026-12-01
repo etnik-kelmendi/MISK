@@ -5,12 +5,23 @@ import { useMarket } from '../../api/MarketContext';
 import { FieldError } from '../../components/FieldError';
 import { Icon } from '../../components/Icon';
 import { SizeSheet } from '../../components/SizeSheet';
-import { euro } from '../../lib/format';
+import { dayKey, euro } from '../../lib/format';
 import { ADDRESS_MAX, FREQUENCIES, NOTES_MAX, SIZES, STARTS, WINDOWS } from '../../lib/planDraft';
-import { builderPrice, currentMonth, DAYS_PER_WEEK, planRuleTexts, seasonText, SKIPS_PER_MONTH, VISITS_PER_MONTH } from '../../lib/plans';
+import {
+  builderPrice,
+  DAYS_PER_WEEK,
+  monthAndYear,
+  planRuleTexts,
+  seasonStart,
+  seasonText,
+  SKIPS_PER_MONTH,
+  startInSeason,
+  VISITS_PER_MONTH,
+} from '../../lib/plans';
 import { sizeGroup } from '../../lib/sizes';
 import { useValidation } from '../../lib/useValidation';
 import { AppHeader } from '../../shells/Shells';
+import { OffSeasonBanner } from './OffSeasonBanner';
 import { PlanPicker } from './PlanPicker';
 import { PlanSteps, usePlanDraft, weekdayName } from './SubscribePage';
 
@@ -64,8 +75,12 @@ export function PlanBuilder() {
   const needed = DAYS_PER_WEEK[draft.frequency];
   const total = builderPrice(plan, draft);
   const visits = VISITS_PER_MONTH[draft.frequency];
-  const month = currentMonth(timezone);
-  const offSeason = plan.seasonal && (month < (plan.seasonFrom ?? 1) || month > (plan.seasonTo ?? 12));
+  const [today] = useState(() => dayKey(new Date().toISOString(), timezone));
+  // Out of season the plan starts by itself with the next one (D124): there is no start to choose.
+  const waitsUntil = seasonStart(today, plan);
+  // In season, a start after its end cannot be chosen.
+  const starts = STARTS.filter((option) => startInSeason(today, plan, option));
+  const start = waitsUntil === null && starts.includes(draft.start) ? draft.start : 'asap';
   const rules = planRuleTexts(t, plan);
   const form = useValidation(
     {
@@ -89,8 +104,8 @@ export function PlanBuilder() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (offSeason || !form.check()) return;
-    update({ ready: true });
+    if (!form.check()) return;
+    update({ ready: true, start });
     navigate(`/plans/${plan.id}/payment`, { state: { fromBuilder: true } });
   }
 
@@ -98,8 +113,9 @@ export function PlanBuilder() {
     <>
       <AppHeader title={t('subscribe.title')} back="/plans" />
       <PlanSteps step="plan" />
-      <form onSubmit={submit} noValidate>
+      <form className={waitsUntil ? 'off-season' : undefined} onSubmit={submit} noValidate>
         <div className="body">
+          {waitsUntil && <OffSeasonBanner plan={plan} startsOn={waitsUntil} />}
           <PlanPicker plans={plans} value={plan.id} onChange={changePlan} />
           <p className="small muted">{t('subscribe.included', { tasks: plan.tasks.join(' · ') })}</p>
 
@@ -161,14 +177,26 @@ export function PlanBuilder() {
             label={(w) => t(`subscribe.windows.${w}`)}
             onChange={(timeWindow) => update({ timeWindow })}
           />
-          <RadioSeg
-            legend={t('subscribe.start')}
-            name="start"
-            value={draft.start}
-            options={STARTS}
-            label={(s) => t(`subscribe.starts.${s}`)}
-            onChange={(start) => update({ start })}
-          />
+          {waitsUntil ? (
+            <section aria-labelledby="sub-start">
+              <h2 id="sub-start" className="h-sm">
+                {t('subscribe.start')}
+              </h2>
+              <p className="card small season-start">
+                <Icon name="calendar" />
+                <span>{t('subscribe.season.startsWith', { month: monthAndYear(waitsUntil) })}</span>
+              </p>
+            </section>
+          ) : (
+            <RadioSeg
+              legend={t('subscribe.start')}
+              name="start"
+              value={start}
+              options={starts}
+              label={(s) => t(`subscribe.starts.${s}`)}
+              onChange={(next) => update({ start: next })}
+            />
+          )}
 
           <fieldset className="stack tight">
             <legend className="h-sm">{t('subscribe.where')}</legend>
@@ -238,15 +266,9 @@ export function PlanBuilder() {
               <li>✓ {rules.term}</li>
             </ul>
           </section>
-
-          {offSeason && (
-            <p className="info amber" role="status">
-              {t('subscribe.offSeason')}
-            </p>
-          )}
         </div>
         <div className="cta-bar">
-          <button className="cta" type="submit" disabled={offSeason}>
+          <button className="cta" type="submit">
             {t('subscribe.toPayment')} <Icon name="arrowR" />
           </button>
         </div>

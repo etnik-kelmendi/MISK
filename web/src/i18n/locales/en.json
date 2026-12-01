@@ -128,7 +128,7 @@
     "plan_has_no_extra": "This plan has no extra.",
     "quote_changed": "The price or the dates of this plan have changed. Please check them again.",
     "no_pro_available": "No pro is free on those days near you. Try other days or the other time of day.",
-    "off_season": "This plan runs April to October. You can subscribe again from April.",
+    "off_season": "That start is outside the plan's season. Choose another start.",
     "visit_not_movable": "This visit can no longer be moved. A visit can be moved up to 24 hours before it starts.",
     "move_not_same_week": "A visit can only move to a later day of the same week, at the same time.",
     "pro_not_free": "The pro is not free at that time. Please choose another day.",
@@ -2650,7 +2650,16 @@
     "monthly": "Your monthly price",
     "regularPro": "About {{visits}} visits a month with one regular pro",
     "allYear": "All year",
-    "offSeason": "This plan runs April to October. You can subscribe again from April.",
+    "season": {
+      "title": "This plan is currently out of season.",
+      "short": "Starts automatically in {{month}}. No charge until then.",
+      "text": "This plan is available from {{from}} to {{to}}. You can subscribe today, but your plan will automatically start in {{month}}. You will not be charged until your plan begins: the first payment is on the day of your first visit.",
+      "startsWith": "Automatically, when the season begins in {{month}}.",
+      "startDate": "Start date (first visit)",
+      "firstPayment": "First payment",
+      "waits": "Nothing is charged today. Your plan starts and your first payment is made on {{date}}.",
+      "payment": "This plan runs {{season}} and starts automatically in {{month}}. Nothing is charged today; your first payment is on {{date}}."
+    },
     "submit": "Subscribe · {{price}}/month",
     "submitLater": "Subscribe — first charge on {{date}}",
     "saveCard": "Save my card — first charge on {{date}}",
@@ -2691,7 +2700,7 @@
     "terms": {
       "title": "Subscription terms",
       "billing": "Billing",
-      "billingText": "One monthly price, charged in advance, never per visit. Nothing is charged when you subscribe: your card is first charged on the day of your first visit, for a full month, then every month on that date. Only when your first visit is tomorrow is the first month charged when you subscribe. If the first payment does not go through, your visits are on hold until it does. The minimum term counts from your first charge.",
+      "billingText": "One monthly price, charged in advance, never per visit. Nothing is charged when you subscribe: your card is first charged on the day of your first visit, for a full month, then every month on that date. Only when your first visit is tomorrow is the first month charged when you subscribe. If the first payment does not go through, your visits are on hold until it does. The minimum term counts from your first charge. A plan you subscribe to out of season starts with the next season, and nothing is charged before its first visit.",
       "minimum": "Minimum term",
       "skips": "Skips",
       "skipsText_one": "Skip up to {{count}} visit a calendar month in the app, at least 24 hours before it. A skipped visit is still part of the monthly price: nothing is refunded. You can undo a skip until 24 hours before.",
@@ -2706,6 +2715,7 @@
     },
     "done": {
       "summary": "Your new plan",
+      "scheduled": "{{plan}} is booked for the season",
       "active": "{{plan}} is active",
       "starting": "{{plan}} starts once your payment goes through",
       "startingCard": "{{plan}} starts once your card is set up",
@@ -2776,12 +2786,14 @@
     "title": "My plan",
     "status": {
       "awaiting_payment": "Waiting for payment",
+      "scheduled": "Scheduled",
       "active": "Active",
       "past_due": "Payment failed",
       "cancelled": "Ended",
       "ending": "Ending",
       "paused": "Paused"
     },
+    "waitsForSeason": "Your plan starts with the season, on {{date}}. You will not be charged before then.",
     "regularPro": "{{name}} is your regular pro",
     "withExtra": "With: {{extra}}",
     "nextCharge": "Next charge {{date}}",

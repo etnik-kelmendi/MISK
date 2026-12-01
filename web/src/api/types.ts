@@ -1189,6 +1189,8 @@ export interface PlanQuote {
   priceCents: number;
   /** As many of the preferred days as the plan has visits a week, or all of them. */
   preferredDaysMet: boolean;
+  /** Out of season (D124): the plan starts by itself with the season that begins on this day; null while it runs. */
+  seasonStartsOn: string | null;
 }
 
 /** When the first visit of a new plan is (D90). */

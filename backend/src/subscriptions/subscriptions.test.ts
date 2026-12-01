@@ -12,7 +12,19 @@ import {
 } from '../../test/helpers.js';
 import { visitMoveTick } from './moves.js';
 import { dayChoices } from './quote.js';
-import { monthlyPrice, planPrice, planPriceTable, planSizePrice, subscriptionTick } from './service.js';
+import {
+  billingStart,
+  monthlyPrice,
+  patternOf,
+  plannedStarts,
+  planPrice,
+  planPriceTable,
+  planSizePrice,
+  seasonStart,
+  SUBSCRIPTION_PATTERN,
+  subscriptionTick,
+  type SubscriptionRow,
+} from './service.js';
 
 let t: TestContext;
 let market: Market;
@@ -369,6 +381,7 @@ describe('the days and price before paying (D120)', () => {
       billingStartsAt: expect.any(String),
       priceCents: 6400,
       preferredDaysMet: true,
+      seasonStartsOn: null,
     });
   });
 
@@ -445,19 +458,19 @@ describe('the days and price before paying (D120)', () => {
     expect((await quote({ withAddon: false })).json()).toMatchObject({ priceCents: 4900 });
   });
 
-  it('refuses out of season, also when the season ends before the first visit', async () => {
+  it('refuses a start after the end of the season', async () => {
     await pro();
-    const month = (await t.pool.query<{ m: number }>("SELECT extract(month FROM now() AT TIME ZONE 'Europe/Berlin')::int AS m")).rows[0]?.m ?? 1;
-    const other = month === 12 ? 1 : month + 1;
-    await t.pool.query('UPDATE plans SET seasonal = true, season_from = $1, season_to = $1', [other]);
-    const response = await quote();
-    expect(response.statusCode).toBe(409);
-    expect(response.json()).toEqual({ error: 'off_season' });
-    await t.pool.query('UPDATE plans SET season_from = $1, season_to = $1', [month]);
     const today = await berlinToday();
-    const daysLeft = Array.from({ length: 28 }, (_, index) => plusDays(today, index + 1)).filter((day) => Number(day.slice(5, 7)) === month).length;
+    const month = Number(today.slice(5, 7));
+    await t.pool.query('UPDATE plans SET seasonal = true, season_from = $1, season_to = $1', [month]);
+    // On the month's last day the plan waits for its next season, whatever start is sent.
+    if (Number(plusDays(today, 1).slice(5, 7)) !== month) {
+      expect((await quote({ start: 'in_2_weeks' })).json().seasonStartsOn).toBe(`${Number(today.slice(0, 4)) + 1}${today.slice(4, 8)}01`);
+      return;
+    }
+    expect((await quote()).json()).toMatchObject({ seasonStartsOn: null });
     const late = await quote({ start: 'in_2_weeks' });
-    if (daysLeft <= 14) expect(late.json()).toEqual({ error: 'off_season' });
+    if (Number(plusDays(today, 15).slice(5, 7)) !== month) expect(late.json()).toEqual({ error: 'off_season' });
     else expect(late.statusCode).toBe(200);
   });
 
@@ -466,7 +479,7 @@ describe('the days and price before paying (D120)', () => {
     expect((await call(t, 'POST', '/subscriptions/quote', { body: { planId, ...choice } })).statusCode).toBe(401);
     expect((await quote({}, await signInAdmin(t))).statusCode).toBe(403);
     const response = await quote({ frequency: 'twice_weekly' });
-    expect(Object.keys(response.json()).sort()).toEqual(['billingStartsAt', 'chargeNow', 'days', 'firstVisitOn', 'preferredDaysMet', 'priceCents']);
+    expect(Object.keys(response.json()).sort()).toEqual(['billingStartsAt', 'chargeNow', 'days', 'firstVisitOn', 'preferredDaysMet', 'priceCents', 'seasonStartsOn']);
     expect(response.body).not.toContain(proId);
     expect(response.body).not.toContain('Daniel');
     expect(await t.pool.query('SELECT 1 FROM subscriptions')).toMatchObject({ rowCount: 0 });
@@ -1195,20 +1208,124 @@ describe('managing a plan', () => {
 });
 
 describe('seasons', () => {
-  it('refuses new seasonal plans in winter and pauses billing outside the season', async () => {
-    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
-    await t.pool.query('UPDATE plans SET seasonal = true, season_from = 4, season_to = 10');
-    const month = (await t.pool.query<{ m: number }>("SELECT extract(month FROM now() AT TIME ZONE 'Europe/Berlin')::int AS m")).rows[0]?.m ?? 1;
-    const inSeason = month >= 4 && month <= 10;
-    const response = await subscribe();
-    if (!inSeason) {
-      expect(response.json()).toEqual({ error: 'off_season' });
-      return;
+  /** A season of one month that is not now, two to three months ahead; its first day. */
+  async function laterSeason(table = 'plans') {
+    const today = await berlinToday();
+    const index = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 + 3;
+    const month = (index % 12) + 1;
+    await t.pool.query(`UPDATE ${table} SET seasonal = true, season_from = $1, season_to = $1`, [month]);
+    return `${Math.floor(index / 12)}-${String(month).padStart(2, '0')}-01`;
+  }
+  async function saveCard() {
+    await t.pool.query("UPDATE users SET stripe_customer_id = 'cus_season' WHERE first_name = 'Sara'");
+  }
+  const quote = async (body: Record<string, unknown> = {}) =>
+    call(t, 'POST', '/subscriptions/quote', {
+      cookie: customer,
+      body: { planId, size: 'M', preferredDays: [], timeWindow: 'morning', postcode: '10115', withAddon: true, ...body },
+    });
+  const firstOn = (from: string, weekday: number) => {
+    let day = from;
+    while (isoWeekday(day) !== weekday) day = plusDays(day, 1);
+    return day;
+  };
+  const visitDays = async () =>
+    (
+      await t.pool.query<{ day: string; status: string }>(
+        `SELECT to_char(starts_at AT TIME ZONE 'Europe/Berlin', 'YYYY-MM-DD') AS day, status FROM subscription_visits ORDER BY starts_at`,
+      )
+    ).rows;
+
+  it('knows the next season: none while it runs, else its first day, also next year (D124)', async () => {
+    const today = await berlinToday();
+    const year = Number(today.slice(0, 4));
+    const month = Number(today.slice(5, 7));
+    const rule = (from: number, to: number) => ({ seasonal: true, seasonFrom: from, seasonTo: to });
+    const first = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-01`;
+    const start = (from: number, to: number) => seasonStart(t.pool, rule(from, to), 'Europe/Berlin');
+    expect(await start(1, 12)).toBeNull();
+    expect(await seasonStart(t.pool, { seasonal: false, seasonFrom: 4, seasonTo: 4 }, 'Europe/Berlin')).toBeNull();
+    if (Number(plusDays(today, 1).slice(5, 7)) === month) expect(await start(month, month)).toBeNull();
+    else expect(await start(month, month)).toBe(first(year + 1, month));
+    for (let other = 1; other <= 12; other += 1) {
+      if (other !== month) expect(await start(other, other)).toBe(first(other > month ? year : year + 1, other));
     }
-    expect(response.statusCode).toBe(201);
-    await t.pool.query('UPDATE subscriptions SET season_from = 1, season_to = 1');
+  });
+
+  it('subscribes out of season: starts with the next one, and nothing is charged before (D124)', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const season = await laterSeason();
+    await saveCard();
+    const offered = (await quote({ preferredDays: [2], start: 'in_2_weeks' })).json();
+    const first = firstOn(season, 2);
+    expect(offered).toMatchObject({ days: [2], firstVisitOn: first, chargeNow: false, seasonStartsOn: season });
+    const made = await subscribe({
+      days: [2],
+      start: 'in_2_weeks',
+      paymentMethod: { type: 'card', cardId: 'pm_card_visa' },
+      expected: { firstVisitOn: first, chargeNow: false, priceCents: offered.priceCents },
+    });
+    expect(made.statusCode).toBe(201);
+    const { subscription } = made.json();
+    expect(subscription).toMatchObject({ status: 'active', startedAt: null, firstVisitOn: first, billingPaused: false });
+    expect(subscription.billingStartsAt).toBe(offered.billingStartsAt);
+    expect(subscription.currentPeriodEnd).toBe(offered.billingStartsAt);
+    const stripe = [...t.fake.subscriptions.values()][0];
+    expect(stripe?.firstChargeAt?.toISOString()).toBe(offered.billingStartsAt);
+    // No month is recorded as paid, and no pro is paid.
+    expect((await t.pool.query('SELECT 1 FROM subscription_payouts')).rowCount).toBe(0);
+    // The season's first four weeks are planned, so the pro's time is kept.
+    const visits = await visitDays();
+    expect(visits.map((v) => v.day)).toEqual([0, 7, 14, 21].map((days) => plusDays(first, days)));
+    expect(visits.every((v) => v.status === 'planned')).toBe(true);
+  });
+
+  it('neither pauses, drops nor plans anything before its season starts, so the first charge is not voided (D124)', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    await laterSeason();
+    await saveCard();
+    expect((await subscribe({ paymentMethod: { type: 'card', cardId: 'pm_card_visa' } })).statusCode).toBe(201);
+    const before = await visitDays();
+    await subscriptionTick(t.deps);
+    await subscriptionTick(t.deps);
+    expect([...t.fake.subscriptions.values()][0]?.paused).toBe(false);
+    expect(await visitDays()).toEqual(before);
+    expect((await t.pool.query('SELECT status, billing_paused FROM subscriptions')).rows).toEqual([{ status: 'active', billing_paused: false }]);
+    // Once billing has started, the winter pause applies as before.
+    await t.pool.query("UPDATE subscriptions SET billing_starts_at = now() - interval '1 day'");
     await subscriptionTick(t.deps);
     expect([...t.fake.subscriptions.values()][0]?.paused).toBe(true);
+  });
+
+  it('is never charged at sign-up for a season, also when it begins tomorrow (D124)', async () => {
+    const tomorrow = plusDays(await berlinToday(), 1);
+    expect(await billingStart(t.pool, tomorrow, 'Europe/Berlin')).toMatchObject({ chargeNow: true });
+    const later = await billingStart(t.pool, tomorrow, 'Europe/Berlin', true);
+    expect(later.chargeNow).toBe(false);
+    expect(later.at.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('needs a pro who is free in the season, and the days offered are theirs (D124)', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening], days: [2] });
+    const season = await laterSeason();
+    const other = await signIn(t, '+4915100000003', 'customer');
+    expect((await subscribe({ days: [2] }, other)).statusCode).toBe(201);
+    // The only pro is taken on Tuesday mornings of that season.
+    expect((await quote()).json()).toEqual({ error: 'no_pro_available' });
+    expect((await subscribe({ days: [2] })).json()).toEqual({ error: 'no_pro_available' });
+    expect((await quote({ timeWindow: 'afternoon' })).json()).toMatchObject({ days: [2], firstVisitOn: firstOn(season, 2) });
+  });
+
+  it('finds the same first weeks from the saved plan, as a change of pro does (D124)', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    await laterSeason();
+    await saveCard();
+    expect((await subscribe({ paymentMethod: { type: 'card', cardId: 'pm_card_visa' } })).statusCode).toBe(201);
+    const row = (await t.pool.query<SubscriptionRow>(`SELECT ${SUBSCRIPTION_PATTERN} FROM subscriptions`)).rows[0];
+    if (!row) throw new Error('No plan');
+    const before = await visitDays();
+    const starts = await plannedStarts(t.pool, patternOf(row), 'Europe/Berlin');
+    expect(starts).toHaveLength(before.length);
   });
 
   it('pauses billing outside the season and resumes inside it', async () => {
@@ -1217,6 +1334,7 @@ describe('seasons', () => {
     const month = (await t.pool.query<{ m: number }>("SELECT extract(month FROM now() AT TIME ZONE 'Europe/Berlin')::int AS m")).rows[0]?.m ?? 1;
     const other = month === 12 ? 1 : month + 1;
     await t.pool.query('UPDATE subscriptions SET seasonal = true, season_from = $2, season_to = $2 WHERE id = $1', [subscription.id, other]);
+    await t.pool.query("UPDATE subscriptions SET billing_starts_at = now() - interval '1 day'");
     await subscriptionTick(t.deps);
     expect([...t.fake.subscriptions.values()][0]?.paused).toBe(true);
     await t.pool.query('UPDATE subscriptions SET season_from = $2, season_to = $2 WHERE id = $1', [subscription.id, month]);

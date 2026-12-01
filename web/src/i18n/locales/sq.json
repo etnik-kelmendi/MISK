@@ -128,7 +128,7 @@
     "plan_has_no_extra": "Ky plan nuk ka shtesë.",
     "quote_changed": "Çmimi ose datat e këtij plani kanë ndryshuar. Të lutemi kontrolloji përsëri.",
     "no_pro_available": "Asnjë profesionist nuk është i lirë në ato ditë pranë teje. Provo ditë të tjera ose një pjesë tjetër të ditës.",
-    "off_season": "Ky plan zhvillohet nga prilli në tetor. Mund të abonohesh përsëri nga prilli.",
+    "off_season": "Ky fillim është jashtë sezonit të planit. Zgjidh një fillim tjetër.",
     "visit_not_movable": "Kjo vizitë nuk mund të zhvendoset më. Një vizitë mund të zhvendoset deri 24 orë para fillimit.",
     "move_not_same_week": "Një vizitë mund të zhvendoset vetëm në një ditë më të vonë të së njëjtës javë, në të njëjtën orë.",
     "pro_not_free": "Profesionisti nuk është i lirë në atë orar. Zgjidh një ditë tjetër.",
@@ -2650,7 +2650,16 @@
     "monthly": "Çmimi yt mujor",
     "regularPro": "Rreth {{visits}} vizita në muaj me një profesionist të rregullt",
     "allYear": "Gjithë vitin",
-    "offSeason": "Ky plan funksionon nga prilli deri në tetor. Mund të abonohesh përsëri nga prilli.",
+    "season": {
+      "title": "Ky plan është aktualisht jashtë sezonit.",
+      "short": "Fillon automatikisht në {{month}}. Pa tarifim deri atëherë.",
+      "text": "Ky plan ofrohet nga {{from}} deri në {{to}}. Mund të abonohesh sot, por plani yt fillon automatikisht në {{month}}. Nuk tarifohesh derisa të fillojë plani: pagesa e parë bëhet ditën e vizitës së parë.",
+      "startsWith": "Automatikisht, kur të fillojë sezoni në {{month}}.",
+      "startDate": "Data e fillimit (vizita e parë)",
+      "firstPayment": "Pagesa e parë",
+      "waits": "Sot nuk tarifohet asgjë. Plani yt fillon dhe pagesa e parë bëhet më {{date}}.",
+      "payment": "Ky plan funksionon {{season}} dhe fillon automatikisht në {{month}}. Sot nuk tarifohet asgjë; pagesa jote e parë është më {{date}}."
+    },
     "submit": "Abonohu · {{price}}/muaj",
     "submitLater": "Abonohu — pagesa e parë më {{date}}",
     "saveCard": "Ruaj kartën — pagesa e parë më {{date}}",
@@ -2691,7 +2700,7 @@
     "terms": {
       "title": "Kushtet e abonimit",
       "billing": "Faturimi",
-      "billingText": "Një çmim mujor, i paguar paraprakisht, kurrë për vizitë. Nuk tarifohet asgjë kur abonohesh: karta jote tarifohet për herë të parë ditën e vizitës së parë, për një muaj të plotë, pastaj çdo muaj në atë datë. Vetëm kur vizita e parë është nesër, muaji i parë tarifohet kur abonohesh. Nëse pagesa e parë nuk kalon, vizitat e tua ndalen deri sa të kalojë. Afati minimal numërohet nga pagesa jote e parë.",
+      "billingText": "Një çmim mujor, i paguar paraprakisht, kurrë për vizitë. Nuk tarifohet asgjë kur abonohesh: karta jote tarifohet për herë të parë ditën e vizitës së parë, për një muaj të plotë, pastaj çdo muaj në atë datë. Vetëm kur vizita e parë është nesër, muaji i parë tarifohet kur abonohesh. Nëse pagesa e parë nuk kalon, vizitat e tua ndalen deri sa të kalojë. Afati minimal numërohet nga pagesa jote e parë. Një plan që e abonon jashtë sezonit fillon me sezonin e ardhshëm dhe nuk tarifohet asgjë para vizitës së parë.",
       "minimum": "Afati minimal",
       "skips": "Anashkalimet",
       "skipsText_one": "Anashkalo deri në {{count}} vizitë në muajin kalendarik në aplikacion, të paktën 24 orë përpara saj. Një vizitë e anashkaluar mbetet pjesë e çmimit mujor: nuk rimbursohet asgjë. Mund ta zhbësh anashkalimin deri 24 orë përpara.",
@@ -2706,6 +2715,7 @@
     },
     "done": {
       "summary": "Plani yt i ri",
+      "scheduled": "{{plan}} është rezervuar për sezonin",
       "active": "{{plan}} është aktiv",
       "starting": "{{plan}} fillon sapo pagesa jote të kalojë",
       "startingCard": "{{plan}} fillon sapo karta jote të konfigurohet",
@@ -2776,12 +2786,14 @@
     "title": "Plani im",
     "status": {
       "awaiting_payment": "Në pritje të pagesës",
+      "scheduled": "I planifikuar",
       "active": "Aktiv",
       "past_due": "Pagesa dështoi",
       "cancelled": "Përfunduar",
       "ending": "Po përfundon",
       "paused": "Pezulluar"
     },
+    "waitsForSeason": "Plani yt fillon me sezonin, më {{date}}. Nuk tarifohesh para kësaj date.",
     "regularPro": "{{name}} është profesionisti yt i rregullt",
     "withExtra": "Me: {{extra}}",
     "nextCharge": "Pagesa e radhës {{date}}",

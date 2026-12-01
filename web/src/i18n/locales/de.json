@@ -128,7 +128,7 @@
     "plan_has_no_extra": "Dieser Plan hat kein Extra.",
     "quote_changed": "Der Preis oder die Termine dieses Plans haben sich geändert. Bitte prüfe sie noch einmal.",
     "no_pro_available": "An diesen Tagen ist in deiner Nähe kein Pro frei. Probiere andere Tage oder eine andere Tageszeit.",
-    "off_season": "Dieser Plan läuft von April bis Oktober. Ab April kannst du ihn wieder abonnieren.",
+    "off_season": "Dieser Start liegt außerhalb der Saison des Plans. Wähle einen anderen Start.",
     "visit_not_movable": "Dieser Besuch kann nicht mehr verschoben werden. Ein Besuch kann bis 24 Stunden vor Beginn verschoben werden.",
     "move_not_same_week": "Ein Besuch kann nur auf einen späteren Tag derselben Woche zur gleichen Uhrzeit verschoben werden.",
     "pro_not_free": "Der Pro ist zu dieser Zeit nicht frei. Bitte wähle einen anderen Tag.",
@@ -2650,7 +2650,16 @@
     "monthly": "Dein Monatspreis",
     "regularPro": "Ca. {{visits}} Besuche pro Monat mit einem festen Profi",
     "allYear": "Ganzjährig",
-    "offSeason": "Dieser Plan läuft von April bis Oktober. Ab April kannst du ihn wieder abonnieren.",
+    "season": {
+      "title": "Dieser Plan ist gerade außerhalb der Saison.",
+      "short": "Startet automatisch im {{month}}. Bis dahin keine Abbuchung.",
+      "text": "Dieser Plan läuft von {{from}} bis {{to}}. Du kannst ihn heute abonnieren, er startet dann automatisch im {{month}}. Bis dahin wird nichts abgebucht: Die erste Zahlung ist am Tag deines ersten Besuchs.",
+      "startsWith": "Automatisch, wenn die Saison im {{month}} beginnt.",
+      "startDate": "Startdatum (erster Besuch)",
+      "firstPayment": "Erste Zahlung",
+      "waits": "Heute wird nichts abgebucht. Dein Plan startet am {{date}}, dann ist auch deine erste Zahlung.",
+      "payment": "Dieser Plan läuft {{season}} und startet automatisch im {{month}}. Heute wird nichts abgebucht; deine erste Zahlung ist am {{date}}."
+    },
     "submit": "Abonnieren · {{price}}/Monat",
     "submitLater": "Abonnieren – erste Abbuchung am {{date}}",
     "saveCard": "Karte speichern – erste Abbuchung am {{date}}",
@@ -2691,7 +2700,7 @@
     "terms": {
       "title": "Abo-Bedingungen",
       "billing": "Abrechnung",
-      "billingText": "Ein Monatspreis, im Voraus abgebucht, nie pro Besuch. Beim Abschluss wird nichts abgebucht: Deine Karte wird erstmals am Tag deines ersten Besuchs für einen vollen Monat belastet, danach jeden Monat an diesem Tag. Nur wenn dein erster Besuch morgen ist, wird der erste Monat schon beim Abschluss abgebucht. Wenn die erste Zahlung nicht klappt, ruhen deine Besuche, bis sie klappt. Die Mindestlaufzeit zählt ab deiner ersten Abbuchung.",
+      "billingText": "Ein Monatspreis, im Voraus abgebucht, nie pro Besuch. Beim Abschluss wird nichts abgebucht: Deine Karte wird erstmals am Tag deines ersten Besuchs für einen vollen Monat belastet, danach jeden Monat an diesem Tag. Nur wenn dein erster Besuch morgen ist, wird der erste Monat schon beim Abschluss abgebucht. Wenn die erste Zahlung nicht klappt, ruhen deine Besuche, bis sie klappt. Die Mindestlaufzeit zählt ab deiner ersten Abbuchung. Ein Plan, den du außerhalb der Saison abonnierst, startet mit der nächsten Saison, und vor dem ersten Besuch wird nichts abgebucht.",
       "minimum": "Mindestlaufzeit",
       "skips": "Überspringen",
       "skipsText_one": "Überspringe bis zu {{count}} Besuch pro Kalendermonat in der App, mindestens 24 Stunden vorher. Ein übersprungener Besuch bleibt Teil des Monatspreises: Es wird nichts erstattet. Du kannst das Überspringen bis 24 Stunden vorher rückgängig machen.",
@@ -2706,6 +2715,7 @@
     },
     "done": {
       "summary": "Dein neuer Plan",
+      "scheduled": "{{plan}} ist für die Saison gebucht",
       "active": "{{plan}} ist aktiv",
       "starting": "{{plan}} startet, sobald deine Zahlung durch ist",
       "startingCard": "{{plan}} startet, sobald deine Karte eingerichtet ist",
@@ -2776,12 +2786,14 @@
     "title": "Mein Plan",
     "status": {
       "awaiting_payment": "Warten auf Zahlung",
+      "scheduled": "Geplant",
       "active": "Aktiv",
       "past_due": "Zahlung fehlgeschlagen",
       "cancelled": "Beendet",
       "ending": "Läuft aus",
       "paused": "Pausiert"
     },
+    "waitsForSeason": "Dein Plan startet mit der Saison am {{date}}. Vorher wird nichts abgebucht.",
     "regularPro": "{{name}} ist dein fester Profi",
     "withExtra": "Mit: {{extra}}",
     "nextCharge": "Nächste Abbuchung {{date}}",

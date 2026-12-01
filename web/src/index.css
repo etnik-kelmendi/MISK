@@ -1102,6 +1102,12 @@ button.online:focus-visible { outline: 3px solid var(--info); outline-offset: 2p
 .size-guide-text section { display: grid; gap: 4px; }
 .size-guide-text .kv > div, .plan-summary .kv > div { display: contents; }
 .size-guide-text .kv { grid-template-columns: auto 1fr; gap: 6px 16px; }
+.season-head { position: sticky; top: 0; z-index: 3; border-radius: 12px 12px 0 0; padding-bottom: 8px; }
+.season-head + .season-text { margin-top: -10px; padding: 0 12px 11px 35px; border-radius: 0 0 12px 12px; }
+.season-start { display: flex; gap: 10px; align-items: flex-start; }
+.season-start svg { margin-top: 2px; color: var(--brand); }
+/* What gets the focus is not hidden behind the banner's fixed lines. */
+.off-season :is(input, select, textarea, button, label) { scroll-margin-top: 112px; }
 .plan-summary { display: grid; gap: 12px; }
 .plan-summary h2 { font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
 .plan-summary .kv { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
