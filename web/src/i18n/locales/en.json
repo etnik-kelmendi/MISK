@@ -126,6 +126,7 @@
     "plan_not_found": "This plan is no longer offered.",
     "wrong_number_of_days": "Please choose the number of days the plan asks for.",
     "plan_has_no_extra": "This plan has no extra.",
+    "quote_changed": "The price or the dates of this plan have changed. Please check them again.",
     "no_pro_available": "No pro is free on those days near you. Try other days or the other time of day.",
     "off_season": "This plan runs April to October. You can subscribe again from April.",
     "visit_not_movable": "This visit can no longer be moved. A visit can be moved up to 24 hours before it starts.",
@@ -2612,27 +2613,10 @@
     "fromLabel": "from",
     "allYear": "All year",
     "season": "{{from}} – {{to}}",
-    "view": "Show plans",
-    "views": {
-      "cards": "All plans",
-      "table": "Compare side by side"
-    },
     "eachVisitLabel": "Done every visit of {{name}}",
     "extras": "Optional extras: {{extras}}",
     "noExtras": "No extras",
     "choose": "Choose {{name}}",
-    "chooseShort": "Choose",
-    "compareCaption": "All plans side by side",
-    "swipe": "Swipe sideways to see every plan.",
-    "rows": {
-      "from": "From",
-      "howOften": "How often",
-      "season": "Season",
-      "eachVisit": "Each visit",
-      "extras": "Extras",
-      "term": "Minimum term",
-      "pause": "Holiday pause"
-    },
     "termMonths_one": "{{count}} month",
     "termMonths_other": "{{count}} months",
     "pauseShort_one": "up to {{count}} week a year, {{notice}}",
@@ -2665,8 +2649,6 @@
   "subscribe": {
     "included": "Included every visit: {{tasks}}",
     "size": "Size of your home or garden",
-    "days_one": "Preferred day (pick {{count}})",
-    "days_other": "Preferred days (pick {{count}})",
     "window": "Time of day",
     "windows": {
       "morning": "Morning",
@@ -2677,8 +2659,6 @@
     "regularPro": "About {{visits}} visits a month with one regular pro",
     "allYear": "All year",
     "offSeason": "This plan runs April to October. You can subscribe again from April.",
-    "pickDays_one": "Pick {{count}} more day",
-    "pickDays_other": "Pick {{count}} more days",
     "submit": "Subscribe · {{price}}/month",
     "submitLater": "Subscribe — first charge on {{date}}",
     "saveCard": "Save my card — first charge on {{date}}",
@@ -2696,8 +2676,6 @@
       "next_week": "Next week",
       "in_2_weeks": "In 2 weeks"
     },
-    "firstVisit": "First visit {{date}}, {{window}}",
-    "firstVisitPick": "Pick your days to see the first visit.",
     "noFirstVisit": "No visit is possible in the season from then. Choose another start.",
     "where": "Address",
     "payWith": "Pay with",
@@ -2709,11 +2687,9 @@
     "skipsLine_other": "Skip up to {{count}} visits a month; a skipped visit is still part of the monthly price",
     "firstCharge": "Your card is charged on {{date}}, then every month on that date.",
     "firstChargeToday": "Your card is charged today, as your first visit is tomorrow, then every month on that date.",
-    "firstChargePick": "Your card is first charged on the day of your first visit, then every month on that date.",
     "agree": "I agree to the",
     "termsLink": "subscription terms",
     "acceptFirst": "Accept the terms to subscribe",
-    "checkDetails": "Please check your address first.",
     "methods": {
       "card": "Card",
       "new_card": "Card",
@@ -2752,6 +2728,48 @@
       "planning": "Being planned",
       "note": "Visits are planned automatically for the next 4 weeks. You can skip, move or pause them yourself.",
       "seeVisits": "See my visits"
+    },
+    "days": "Preferred days (optional)",
+    "daysHint": "No preference? We pick days when a pro is free.",
+    "daysMore_one": "Your pro comes on {{count}} of these days each week.",
+    "daysMore_other": "Your pro comes on {{count}} of these days each week.",
+    "toPayment": "Continue to payment",
+    "payment": "Payment",
+    "progress": "Steps to subscribe",
+    "steps": {
+      "plan": "Plan",
+      "payment": "Payment"
+    },
+    "review": {
+      "edit": "Edit plan",
+      "size": "Size",
+      "days_one": "Visit day",
+      "days_other": "Visit days",
+      "perMonth": "Price a month",
+      "perVisit": "Price per visit",
+      "aboutPrice": "about {{price}}",
+      "otherDays": "Not all of your preferred days are free. Your pro can come on these days instead.",
+      "quoteChanged": "The price or the dates have changed. Please check them before you subscribe.",
+      "daysTaken": "Those days were taken just now. Please check the new days before you subscribe.",
+      "noPro": "No pro near you is free for this plan then. Try the other time of day, another start or fewer visits.",
+      "backToPlan": "Back to your plan"
+    },
+    "sizeGuide": {
+      "link": "Which size should I choose?",
+      "title": "Which size should I choose?",
+      "sizesGarden": "Area of the garden",
+      "sizesHome": "Living area of the home",
+      "home": {
+        "S": "up to 50 m²",
+        "M": "51 to 100 m²",
+        "L": "over 100 m²"
+      },
+      "howTitle": "How to find your size",
+      "howGarden": "Multiply the length by the width of the area the pro looks after. Count paths and beds, but not the house.",
+      "howHome": "Use the living area in your rental contract or purchase papers. Or measure each room, multiply length by width, and add the rooms together.",
+      "between": "If you are between two sizes, choose the larger one.",
+      "wrongTitle": "What if I choose the wrong size?",
+      "wrongText": "Your monthly price never changes by itself. If the size turns out too small, your pro may not get everything done in one visit. Write to MISK support in your profile under Help & support and we sort it out with you."
     }
   },
   "subscription": {
@@ -3063,8 +3081,6 @@
     "postcodeMissing": "Choose your postcode.",
     "postcodeFormat": "Enter a valid postcode, for example 10115 or SW1A 1AA.",
     "postcodeUnserved": "MISK isn't available at this postcode yet. Join the waiting list below, or use another address.",
-    "daysMissing_one": "Choose {{count}} day for the visits.",
-    "daysMissing_other": "Choose {{count}} days for the visits.",
     "starsMissing": "Choose from 1 to 5 stars.",
     "problemMissing": "Tell us what went wrong.",
     "problemPhotosMissing": "Please upload at least one image before submitting your report.",

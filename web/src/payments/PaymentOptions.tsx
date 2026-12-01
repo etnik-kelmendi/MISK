@@ -62,7 +62,7 @@ export function initialOption(methods: PaymentMethods): PaymentOption {
   return first ? { choice: 'card', cardId: first.id } : { choice: 'new_card' };
 }
 
-/** The list of ways to pay as radio buttons, used by Review & pay (D73) and the Plan builder (D90). */
+/** The list of ways to pay as radio buttons, used by Review & pay (D73) and a plan's payment page (D120). */
 export function PaymentOptionList({
   methods,
   option,

@@ -38,6 +38,8 @@ import { BookingsPage } from './pages/customer/BookingsPage';
 import { BookPage } from './pages/customer/BookPage';
 import { CategoryPage } from './pages/customer/CategoryPage';
 import { CustomerPlansPage } from './pages/customer/CustomerPlansPage';
+import { PlanBuilder } from './pages/customer/PlanBuilder';
+import { PlanPayment } from './pages/customer/PlanPayment';
 import { FavouritesPage } from './pages/customer/FavouritesPage';
 import { BecomeProPage } from './pages/customer/profile/BecomeProPage';
 import { HelpPage } from './pages/customer/profile/HelpPage';
@@ -117,7 +119,11 @@ function CustomerAndProRoutes() {
         <Route path="bookings/:id/rate" element={<RatePage />} />
         <Route path="bookings/:id/reschedule" element={<ReschedulePage />} />
         <Route path="plans" element={<CustomerPlansPage />} />
-        <Route path="plans/:id" element={<SubscribePage />} />
+        {/* The Plan builder and its payment page share the choices made so far (D120). */}
+        <Route path="plans/:id" element={<SubscribePage />}>
+          <Route index element={<PlanBuilder />} />
+          <Route path="payment" element={<PlanPayment />} />
+        </Route>
         <Route path="my-plans/:id" element={<MyPlanPage />} />
         <Route path="messages" element={<CustomerMessagesPage />} />
         <Route path="favourites" element={<FavouritesPage />} />

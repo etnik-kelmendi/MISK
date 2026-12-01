@@ -103,25 +103,38 @@ export type StartOption = keyof typeof START_OFFSET_DAYS;
 export const dayAnchor = (day: string): Date => new Date(`${day}T12:00:00Z`);
 
 /**
- * The day of a new plan's first visit (D90): the first of the chosen weekdays from tomorrow plus the Start
- * option's days, in the market time zone, in season for a seasonal plan and within the planning window.
- * Null when there is none, e.g. a seasonal plan whose season ends first.
+ * The first possible visit day of each weekday for a new plan (D90): from tomorrow plus the Start option's days, in
+ * the market time zone, in season for a seasonal plan and within the planning window. A weekday without one is left
+ * out, e.g. when the season ends first.
+ */
+export async function firstVisitDays(
+  db: Queryable,
+  input: { start: StartOption; seasonal: boolean; seasonFrom: number | null; seasonTo: number | null },
+  timezone: string,
+): Promise<Map<number, string>> {
+  const result = await db.query<{ weekday: number; day: string }>(
+    `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS d)
+     SELECT extract(isodow FROM day)::int AS weekday, to_char(min(day), 'YYYY-MM-DD') AS day
+     FROM today, generate_series(today.d + 1 + $2::int, today.d + $3::int, interval '1 day') AS day
+     WHERE NOT $4::boolean OR extract(month FROM day)::int BETWEEN $5::int AND $6::int
+     GROUP BY 1`,
+    [timezone, START_OFFSET_DAYS[input.start], PLANNING_DAYS, input.seasonal, input.seasonFrom ?? 1, input.seasonTo ?? 12],
+  );
+  return new Map(result.rows.map((row) => [row.weekday, row.day]));
+}
+
+/**
+ * The day of a new plan's first visit (D90): the earliest of the chosen weekdays' first days. Null when there is
+ * none, e.g. a seasonal plan whose season ends first.
  */
 export async function firstVisitDay(
   db: Queryable,
   input: { days: number[]; start: StartOption; seasonal: boolean; seasonFrom: number | null; seasonTo: number | null },
   timezone: string,
 ): Promise<string | null> {
-  const result = await db.query<{ day: string }>(
-    `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS d)
-     SELECT to_char(day, 'YYYY-MM-DD') AS day
-     FROM today, generate_series(today.d + 1 + $2::int, today.d + $3::int, interval '1 day') AS day
-     WHERE extract(isodow FROM day)::int = ANY ($4::int[])
-       AND (NOT $5::boolean OR extract(month FROM day)::int BETWEEN $6::int AND $7::int)
-     ORDER BY day LIMIT 1`,
-    [timezone, START_OFFSET_DAYS[input.start], PLANNING_DAYS, input.days, input.seasonal, input.seasonFrom ?? 1, input.seasonTo ?? 12],
-  );
-  return result.rows[0]?.day ?? null;
+  const firstDays = await firstVisitDays(db, input, timezone);
+  const [first] = input.days.flatMap((day) => firstDays.get(day) ?? []).sort();
+  return first ?? null;
 }
 
 export interface VisitPattern {
@@ -138,6 +151,29 @@ export interface VisitPattern {
   until: Date | null;
   /** No visit before this local day ('YYYY-MM-DD'): the plan's first visit day (D90). */
   from?: string | null;
+}
+
+/** The visits of a plan that is not subscribed to yet, from its first visit day. */
+export function newPlanPattern(input: {
+  plan: { visitMinutes: number; seasonal: boolean; seasonFrom: number | null; seasonTo: number | null };
+  days: number[];
+  frequency: Frequency;
+  timeWindow: TimeWindow;
+  firstDay: string;
+}): VisitPattern {
+  return {
+    days: input.days,
+    frequency: input.frequency,
+    timeWindow: input.timeWindow,
+    visitMinutes: input.plan.visitMinutes,
+    seasonal: input.plan.seasonal,
+    seasonFrom: input.plan.seasonFrom,
+    seasonTo: input.plan.seasonTo,
+    // Every-2-weeks plans visit in the first visit's week, then every other week.
+    anchor: dayAnchor(input.firstDay),
+    until: null,
+    from: input.firstDay,
+  };
 }
 
 /**

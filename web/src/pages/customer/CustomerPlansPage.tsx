@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -13,8 +13,6 @@ import { SKIPS_PER_MONTH, seasonText } from '../../lib/plans';
 import { AppHeader } from '../../shells/Shells';
 import { CATEGORY_COLORS } from './categoryColors';
 import { openPause } from './PlanPause';
-
-type View = 'cards' | 'table';
 
 /** How a customer's plan stands, as its badge says it (D90): Active, Paused, Ending, or a payment state. */
 export function planStatus(subscription: Subscription): { label: 'active' | 'paused' | 'ending' | Subscription['status']; tone: string } {
@@ -81,7 +79,7 @@ function PlanIcon({ plan }: { plan: { categoryIcon: PublicPlan['categoryIcon'] }
 
 const extrasText = (t: TFunction, plan: PublicPlan) => (plan.addonName ? plan.addonName : t('plans.noExtras'));
 
-/** "All plans": one card per plan with its price, how often, season, tasks, extras and Choose. */
+/** One card per plan with its price, how often, season, tasks, extras and Choose. */
 function PlanCards({ plans }: { plans: PublicPlan[] }) {
   const { t } = useTranslation();
   return (
@@ -121,65 +119,6 @@ function PlanCards({ plans }: { plans: PublicPlan[] }) {
   );
 }
 
-/** "Compare side by side": every plan in a table, one column per plan, scrolling sideways on a phone. */
-function CompareTable({ plans }: { plans: PublicPlan[] }) {
-  const { t } = useTranslation();
-  const rows: { label: string; value: (plan: PublicPlan) => ReactNode }[] = [
-    { label: t('plans.rows.from'), value: (plan) => <b>{t('plans.from', { price: euro(plan.fromCents) })}</b> },
-    { label: t('plans.rows.howOften'), value: (plan) => t(`admin.plans.frequency.${plan.frequency}`) },
-    { label: t('plans.rows.season'), value: (plan) => seasonText(t, plan) },
-    { label: t('plans.rows.eachVisit'), value: (plan) => plan.tasks.join(', ') },
-    { label: t('plans.rows.extras'), value: (plan) => (plan.addonName ? `${plan.addonName} (+${euro(plan.addonPriceCents ?? 0)}${t('plans.perMonthShort')})` : t('plans.noExtras')) },
-    { label: t('plans.rows.term'), value: (plan) => t('plans.termMonths', { count: plan.minTermMonths }) },
-    { label: t('plans.rows.pause'), value: (plan) => pauseShort(t, plan) },
-  ];
-  return (
-    <>
-      {/* Focusable, so the table can be scrolled sideways with the keyboard too (a scrollable region). */}
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div className="table-scroll" role="region" aria-labelledby="compare-caption" tabIndex={0}>
-        <table className="ctable">
-          <caption id="compare-caption" className="visually-hidden">
-            {t('plans.compareCaption')}
-          </caption>
-          <thead>
-            <tr>
-              <td />
-              {plans.map((plan) => (
-                <th key={plan.id} scope="col">
-                  <PlanIcon plan={plan} />
-                  <span className="block">{plan.name}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.label}>
-                <th scope="row">{row.label}</th>
-                {plans.map((plan) => (
-                  <td key={plan.id}>{row.value(plan)}</td>
-                ))}
-              </tr>
-            ))}
-            <tr>
-              <td />
-              {plans.map((plan) => (
-                <td key={plan.id}>
-                  <Link to={`/plans/${plan.id}`} className="mini-btn green" aria-label={t('plans.choose', { name: (plan.name ?? '').toLowerCase() })}>
-                    {t('plans.chooseShort')}
-                  </Link>
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p className="tiny muted">{t('plans.swipe')}</p>
-    </>
-  );
-}
-
 /** The customer's own plan at the top of Plans (D90), opening My plan. */
 function MyPlanCard({ subscription }: { subscription: Subscription }) {
   const { t } = useTranslation();
@@ -202,11 +141,10 @@ function MyPlanCard({ subscription }: { subscription: Subscription }) {
   );
 }
 
-/** The customer's Plans page (D90): their plan first, then every published plan as cards or side by side. */
+/** The customer's Plans page (D90): their plan first, then every published plan as a card. */
 export function CustomerPlansPage() {
   const { t } = useTranslation();
   const api = useApi();
-  const [view, setView] = useState<View>('cards');
   const load = useCallback(
     () => Promise.all([api.get<{ plans: PublicPlan[] }>('/plans'), api.get<{ subscriptions: Subscription[] }>('/subscriptions')]),
     [api],
@@ -232,14 +170,7 @@ export function CustomerPlansPage() {
                 <p className="card muted">{t('plans.none')}</p>
               ) : (
                 <>
-                  <div className="seg" role="group" aria-label={t('plans.view')}>
-                    {(['cards', 'table'] as const).map((v) => (
-                      <button key={v} type="button" className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
-                        {t(`plans.views.${v}`)}
-                      </button>
-                    ))}
-                  </div>
-                  {view === 'table' ? <CompareTable plans={plans} /> : <PlanCards plans={plans} />}
+                  <PlanCards plans={plans} />
                   <IncludedBox plans={plans} />
                 </>
               )}

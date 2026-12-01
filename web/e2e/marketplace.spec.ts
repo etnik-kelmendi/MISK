@@ -272,6 +272,25 @@ test.describe.serial('MISK marketplace', () => {
     await customer.getByRole('checkbox', { name: 'Tue' }).check({ force: true });
     await customer.getByLabel('Street and house number').fill('12 Linden Street');
     await customer.getByLabel('Postcode').selectOption('10115');
+    await expectAccessible(customer);
+    // Which size: the pop-up leaves every choice as it is (D120).
+    await customer.getByRole('button', { name: 'Which size should I choose?' }).click();
+    await expect(customer.getByRole('dialog', { name: 'Which size should I choose?' })).toContainText('100 to 400 m²');
+    await expectAccessible(customer);
+    await customer.keyboard.press('Escape');
+    // The plan dropdown, with the current plan selected.
+    await customer.getByRole('combobox', { name: 'Plan' }).click();
+    await expect(customer.getByRole('option', { name: /Weekly lawn care/ })).toHaveAttribute('aria-selected', 'true');
+    await expectAccessible(customer);
+    await customer.keyboard.press('Escape');
+    // Paying is on its own page; going back keeps everything.
+    await customer.getByRole('button', { name: 'Continue to payment' }).click();
+    await expect(customer.getByRole('region', { name: 'Weekly lawn care' })).toContainText('12 Linden Street, 10115');
+    await customer.getByRole('button', { name: 'Edit plan' }).click();
+    await expect(customer.getByRole('checkbox', { name: 'Tue' })).toBeChecked();
+    await expect(customer.getByLabel('Street and house number')).toHaveValue('12 Linden Street');
+    await customer.getByRole('button', { name: 'Continue to payment' }).click();
+    await expect(customer.getByRole('group', { name: 'Pay with' })).toBeVisible();
     await customer.getByRole('checkbox', { name: 'I agree to the subscription terms' }).check();
     await expectAccessible(customer);
     // "Subscribe · €49/month" when the first visit is tomorrow, else "Subscribe — first charge on …" (D91).

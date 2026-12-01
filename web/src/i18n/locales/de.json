@@ -126,6 +126,7 @@
     "plan_not_found": "Dieser Plan wird nicht mehr angeboten.",
     "wrong_number_of_days": "Bitte wähle so viele Tage, wie der Plan verlangt.",
     "plan_has_no_extra": "Dieser Plan hat kein Extra.",
+    "quote_changed": "Der Preis oder die Termine dieses Plans haben sich geändert. Bitte prüfe sie noch einmal.",
     "no_pro_available": "An diesen Tagen ist in deiner Nähe kein Pro frei. Probiere andere Tage oder eine andere Tageszeit.",
     "off_season": "Dieser Plan läuft von April bis Oktober. Ab April kannst du ihn wieder abonnieren.",
     "visit_not_movable": "Dieser Besuch kann nicht mehr verschoben werden. Ein Besuch kann bis 24 Stunden vor Beginn verschoben werden.",
@@ -2612,27 +2613,10 @@
     "fromLabel": "ab",
     "allYear": "Ganzjährig",
     "season": "{{from}} – {{to}}",
-    "view": "Pläne anzeigen",
-    "views": {
-      "cards": "Alle Pläne",
-      "table": "Nebeneinander vergleichen"
-    },
     "eachVisitLabel": "Bei jedem Besuch von {{name}} erledigt",
     "extras": "Optionale Extras: {{extras}}",
     "noExtras": "Keine Extras",
     "choose": "{{name}} wählen",
-    "chooseShort": "Wählen",
-    "compareCaption": "Alle Pläne nebeneinander",
-    "swipe": "Wische zur Seite, um alle Pläne zu sehen.",
-    "rows": {
-      "from": "Ab",
-      "howOften": "Wie oft",
-      "season": "Saison",
-      "eachVisit": "Jeder Besuch",
-      "extras": "Extras",
-      "term": "Mindestlaufzeit",
-      "pause": "Urlaubspause"
-    },
     "termMonths_one": "{{count}} Monat",
     "termMonths_other": "{{count}} Monate",
     "pauseShort_one": "bis zu {{count}} Woche pro Jahr, {{notice}}",
@@ -2665,8 +2649,6 @@
   "subscribe": {
     "included": "Bei jedem Besuch enthalten: {{tasks}}",
     "size": "Größe deines Hauses oder Gartens",
-    "days_one": "Wunschtag (wähle {{count}})",
-    "days_other": "Wunschtage (wähle {{count}})",
     "window": "Tageszeit",
     "windows": {
       "morning": "Vormittag",
@@ -2677,8 +2659,6 @@
     "regularPro": "Ca. {{visits}} Besuche pro Monat mit einem festen Profi",
     "allYear": "Ganzjährig",
     "offSeason": "Dieser Plan läuft von April bis Oktober. Ab April kannst du ihn wieder abonnieren.",
-    "pickDays_one": "Wähle noch {{count}} Tag",
-    "pickDays_other": "Wähle noch {{count}} Tage",
     "submit": "Abonnieren · {{price}}/Monat",
     "submitLater": "Abonnieren – erste Abbuchung am {{date}}",
     "saveCard": "Karte speichern – erste Abbuchung am {{date}}",
@@ -2696,8 +2676,6 @@
       "next_week": "Nächste Woche",
       "in_2_weeks": "In 2 Wochen"
     },
-    "firstVisit": "Erster Besuch {{date}}, {{window}}",
-    "firstVisitPick": "Wähle deine Tage, um den ersten Besuch zu sehen.",
     "noFirstVisit": "Ab diesem Zeitpunkt ist in der Saison kein Besuch möglich. Wähle einen anderen Start.",
     "where": "Adresse",
     "payWith": "Bezahlen mit",
@@ -2709,11 +2687,9 @@
     "skipsLine_other": "Bis zu {{count}} Besuche pro Monat überspringen; ein übersprungener Besuch bleibt Teil des Monatspreises",
     "firstCharge": "Deine Karte wird am {{date}} belastet, danach jeden Monat an diesem Tag.",
     "firstChargeToday": "Deine Karte wird heute belastet, da dein erster Besuch morgen ist, danach jeden Monat an diesem Tag.",
-    "firstChargePick": "Deine Karte wird erstmals am Tag deines ersten Besuchs belastet, danach jeden Monat an diesem Tag.",
     "agree": "Ich stimme den",
     "termsLink": "Abo-Bedingungen zu",
     "acceptFirst": "Akzeptiere die Bedingungen, um zu abonnieren",
-    "checkDetails": "Bitte prüfe zuerst deine Adresse.",
     "methods": {
       "card": "Karte",
       "new_card": "Karte",
@@ -2752,6 +2728,48 @@
       "planning": "Wird geplant",
       "note": "Besuche werden automatisch für die nächsten 4 Wochen geplant. Du kannst sie selbst überspringen, verschieben oder pausieren.",
       "seeVisits": "Meine Besuche ansehen"
+    },
+    "days": "Wunschtage (optional)",
+    "daysHint": "Keine Vorliebe? Wir wählen Tage, an denen ein Profi frei ist.",
+    "daysMore_one": "Dein Profi kommt pro Woche an {{count}} dieser Tage.",
+    "daysMore_other": "Dein Profi kommt pro Woche an {{count}} dieser Tage.",
+    "toPayment": "Weiter zur Zahlung",
+    "payment": "Zahlung",
+    "progress": "Schritte zum Abo",
+    "steps": {
+      "plan": "Plan",
+      "payment": "Zahlung"
+    },
+    "review": {
+      "edit": "Plan ändern",
+      "size": "Größe",
+      "days_one": "Besuchstag",
+      "days_other": "Besuchstage",
+      "perMonth": "Preis pro Monat",
+      "perVisit": "Preis pro Besuch",
+      "aboutPrice": "ca. {{price}}",
+      "otherDays": "Nicht alle deine Wunschtage sind frei. Dein Profi kann stattdessen an diesen Tagen kommen.",
+      "quoteChanged": "Der Preis oder die Termine haben sich geändert. Bitte prüfe sie, bevor du abonnierst.",
+      "daysTaken": "Diese Tage wurden gerade vergeben. Bitte prüfe die neuen Tage, bevor du abonnierst.",
+      "noPro": "In deiner Nähe ist dann kein Profi für diesen Plan frei. Probiere die andere Tageszeit, einen anderen Start oder weniger Besuche.",
+      "backToPlan": "Zurück zu deinem Plan"
+    },
+    "sizeGuide": {
+      "link": "Welche Größe soll ich wählen?",
+      "title": "Welche Größe soll ich wählen?",
+      "sizesGarden": "Fläche des Gartens",
+      "sizesHome": "Wohnfläche",
+      "home": {
+        "S": "bis 50 m²",
+        "M": "51 bis 100 m²",
+        "L": "über 100 m²"
+      },
+      "howTitle": "So findest du deine Größe",
+      "howGarden": "Multipliziere Länge mal Breite der Fläche, um die sich der Profi kümmert. Wege und Beete zählen mit, das Haus nicht.",
+      "howHome": "Nimm die Wohnfläche aus deinem Miet- oder Kaufvertrag. Oder miss jedes Zimmer, multipliziere Länge mal Breite und zähle alle Zimmer zusammen.",
+      "between": "Liegst du zwischen zwei Größen, wähle die größere.",
+      "wrongTitle": "Was, wenn ich die falsche Größe wähle?",
+      "wrongText": "Dein Monatspreis ändert sich nie von selbst. Ist die Größe zu klein, schafft dein Profi bei einem Besuch vielleicht nicht alles. Schreib dem MISK-Support in deinem Profil unter Hilfe & Support, dann klären wir es mit dir."
     }
   },
   "subscription": {
@@ -3063,8 +3081,6 @@
     "postcodeMissing": "Wähle deine Postleitzahl.",
     "postcodeFormat": "Gib eine gültige Postleitzahl ein, zum Beispiel 10115 oder SW1A 1AA.",
     "postcodeUnserved": "MISK ist in dieser Postleitzahl noch nicht verfügbar. Trag dich unten in die Warteliste ein oder nutze eine andere Adresse.",
-    "daysMissing_one": "Wähle {{count}} Tag für die Besuche.",
-    "daysMissing_other": "Wähle {{count}} Tage für die Besuche.",
     "starsMissing": "Wähle 1 bis 5 Sterne.",
     "problemMissing": "Sag uns, was schiefgelaufen ist.",
     "problemPhotosMissing": "Lade bitte mindestens ein Bild hoch, bevor du deine Meldung sendest.",

@@ -126,6 +126,7 @@
     "plan_not_found": "Ky plan nuk ofrohet më.",
     "wrong_number_of_days": "Zgjidh numrin e ditëve që kërkon plani.",
     "plan_has_no_extra": "Ky plan nuk ka shtesë.",
+    "quote_changed": "Çmimi ose datat e këtij plani kanë ndryshuar. Të lutemi kontrolloji përsëri.",
     "no_pro_available": "Asnjë profesionist nuk është i lirë në ato ditë pranë teje. Provo ditë të tjera ose një pjesë tjetër të ditës.",
     "off_season": "Ky plan zhvillohet nga prilli në tetor. Mund të abonohesh përsëri nga prilli.",
     "visit_not_movable": "Kjo vizitë nuk mund të zhvendoset më. Një vizitë mund të zhvendoset deri 24 orë para fillimit.",
@@ -2612,27 +2613,10 @@
     "fromLabel": "nga",
     "allYear": "Gjithë vitin",
     "season": "{{from}} – {{to}}",
-    "view": "Shfaq planet",
-    "views": {
-      "cards": "Të gjitha planet",
-      "table": "Krahaso krah për krah"
-    },
     "eachVisitLabel": "Bëhet në çdo vizitë të {{name}}",
     "extras": "Shtesa opsionale: {{extras}}",
     "noExtras": "Pa shtesa",
     "choose": "Zgjidh {{name}}",
-    "chooseShort": "Zgjidh",
-    "compareCaption": "Të gjitha planet krah për krah",
-    "swipe": "Rrëshqit anash për të parë çdo plan.",
-    "rows": {
-      "from": "Nga",
-      "howOften": "Sa shpesh",
-      "season": "Sezoni",
-      "eachVisit": "Çdo vizitë",
-      "extras": "Shtesa",
-      "term": "Afati minimal",
-      "pause": "Pezullim për pushime"
-    },
     "termMonths_one": "{{count}} muaj",
     "termMonths_other": "{{count}} muaj",
     "pauseShort_one": "deri në {{count}} javë në vit, njoftimi: {{notice}}",
@@ -2665,8 +2649,6 @@
   "subscribe": {
     "included": "Përfshirë në çdo vizitë: {{tasks}}",
     "size": "Madhësia e shtëpisë ose kopshtit tënd",
-    "days_one": "Dita e preferuar (zgjidh {{count}})",
-    "days_other": "Ditët e preferuara (zgjidh {{count}})",
     "window": "Ora e ditës",
     "windows": {
       "morning": "Paradite",
@@ -2677,8 +2659,6 @@
     "regularPro": "Rreth {{visits}} vizita në muaj me një profesionist të rregullt",
     "allYear": "Gjithë vitin",
     "offSeason": "Ky plan funksionon nga prilli deri në tetor. Mund të abonohesh përsëri nga prilli.",
-    "pickDays_one": "Zgjidh edhe {{count}} ditë",
-    "pickDays_other": "Zgjidh edhe {{count}} ditë",
     "submit": "Abonohu · {{price}}/muaj",
     "submitLater": "Abonohu — pagesa e parë më {{date}}",
     "saveCard": "Ruaj kartën — pagesa e parë më {{date}}",
@@ -2696,8 +2676,6 @@
       "next_week": "Javën tjetër",
       "in_2_weeks": "Pas 2 javësh"
     },
-    "firstVisit": "Vizita e parë {{date}}, {{window}}",
-    "firstVisitPick": "Zgjidh ditët për të parë vizitën e parë.",
     "noFirstVisit": "Nga ajo datë nuk ka vizitë të mundshme brenda sezonit. Zgjidh një fillim tjetër.",
     "where": "Adresa",
     "payWith": "Paguaj me",
@@ -2709,11 +2687,9 @@
     "skipsLine_other": "Anashkalo deri në {{count}} vizita në muaj; një vizitë e anashkaluar mbetet pjesë e çmimit mujor",
     "firstCharge": "Karta jote tarifohet më {{date}}, pastaj çdo muaj në atë datë.",
     "firstChargeToday": "Karta jote tarifohet sot, pasi vizita e parë është nesër, pastaj çdo muaj në atë datë.",
-    "firstChargePick": "Karta jote tarifohet për herë të parë ditën e vizitës së parë, pastaj çdo muaj në atë datë.",
     "agree": "Pajtohem me",
     "termsLink": "kushtet e abonimit",
     "acceptFirst": "Prano kushtet për t'u abonuar",
-    "checkDetails": "Kontrollo fillimisht adresën.",
     "methods": {
       "card": "Kartë",
       "new_card": "Kartë",
@@ -2752,6 +2728,48 @@
       "planning": "Po planifikohet",
       "note": "Vizitat planifikohen automatikisht për 4 javët e ardhshme. Mund t'i anashkalosh, zhvendosësh ose pezullosh vetë.",
       "seeVisits": "Shiko vizitat e mia"
+    },
+    "days": "Ditët e preferuara (opsionale)",
+    "daysHint": "Nuk ke preferencë? Ne zgjedhim ditë kur një profesionist është i lirë.",
+    "daysMore_one": "Profesionisti yt vjen në {{count}} nga këto ditë çdo javë.",
+    "daysMore_other": "Profesionisti yt vjen në {{count}} nga këto ditë çdo javë.",
+    "toPayment": "Vazhdo te pagesa",
+    "payment": "Pagesa",
+    "progress": "Hapat e abonimit",
+    "steps": {
+      "plan": "Plani",
+      "payment": "Pagesa"
+    },
+    "review": {
+      "edit": "Ndrysho planin",
+      "size": "Madhësia",
+      "days_one": "Dita e vizitës",
+      "days_other": "Ditët e vizitave",
+      "perMonth": "Çmimi në muaj",
+      "perVisit": "Çmimi për vizitë",
+      "aboutPrice": "rreth {{price}}",
+      "otherDays": "Jo të gjitha ditët e tua të preferuara janë të lira. Profesionisti yt mund të vijë në këto ditë.",
+      "quoteChanged": "Çmimi ose datat kanë ndryshuar. Kontrolloji para se të abonohesh.",
+      "daysTaken": "Ato ditë sapo u zunë. Kontrollo ditët e reja para se të abonohesh.",
+      "noPro": "Asnjë profesionist pranë teje nuk është i lirë atëherë për këtë plan. Provo pjesën tjetër të ditës, një fillim tjetër ose më pak vizita.",
+      "backToPlan": "Kthehu te plani yt"
+    },
+    "sizeGuide": {
+      "link": "Cilën madhësi duhet të zgjedh?",
+      "title": "Cilën madhësi duhet të zgjedh?",
+      "sizesGarden": "Sipërfaqja e kopshtit",
+      "sizesHome": "Sipërfaqja e banimit",
+      "home": {
+        "S": "deri në 50 m²",
+        "M": "51 deri 100 m²",
+        "L": "mbi 100 m²"
+      },
+      "howTitle": "Si ta gjesh madhësinë",
+      "howGarden": "Shumëzo gjatësinë me gjerësinë e sipërfaqes për të cilën kujdeset profesionisti. Numëro shtigjet dhe lehet, por jo shtëpinë.",
+      "howHome": "Merr sipërfaqen e banimit nga kontrata e qirasë ose e blerjes. Ose mat çdo dhomë, shumëzo gjatësinë me gjerësinë dhe mblidhi dhomat.",
+      "between": "Nëse je mes dy madhësive, zgjidh më të madhen.",
+      "wrongTitle": "Po nëse zgjedh madhësinë e gabuar?",
+      "wrongText": "Çmimi yt mujor nuk ndryshon kurrë vetë. Nëse madhësia del shumë e vogël, profesionisti mund të mos i përfundojë të gjitha në një vizitë. Shkruaji mbështetjes së MISK te profili yt, te Ndihmë dhe mbështetje, dhe e zgjidhim bashkë."
     }
   },
   "subscription": {
@@ -3063,8 +3081,6 @@
     "postcodeMissing": "Zgjidh kodin tënd postar.",
     "postcodeFormat": "Shkruaj një kod postar të vlefshëm, për shembull 10115 ose SW1A 1AA.",
     "postcodeUnserved": "MISK nuk është ende i disponueshëm në këtë kod postar. Bashkohu te lista e pritjes më poshtë ose përdor një adresë tjetër.",
-    "daysMissing_one": "Zgjidh {{count}} ditë për vizitat.",
-    "daysMissing_other": "Zgjidh {{count}} ditë për vizitat.",
     "starsMissing": "Zgjidh nga 1 deri në 5 yje.",
     "problemMissing": "Na trego çfarë shkoi keq.",
     "problemPhotosMissing": "Ngarko të paktën një imazh para se të dërgosh raportin.",

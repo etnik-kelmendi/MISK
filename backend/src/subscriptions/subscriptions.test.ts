@@ -11,6 +11,7 @@ import {
   type TestContext,
 } from '../../test/helpers.js';
 import { visitMoveTick } from './moves.js';
+import { dayChoices } from './quote.js';
 import { monthlyPrice, planPrice, planPriceTable, planSizePrice, subscriptionTick } from './service.js';
 
 let t: TestContext;
@@ -332,6 +333,191 @@ describe('subscribing to a plan', () => {
 
     await webhook('evt_3', { kind: 'invoice_failed', subscriptionId: stripeId });
     expect((await call(t, 'GET', `/subscriptions/${subscription.id}`, { cookie: customer })).json().subscription.status).toBe('past_due');
+  });
+});
+
+describe('the days and price before paying (D120)', () => {
+  const choice = { size: 'M', preferredDays: [] as number[], timeWindow: 'morning', postcode: '10115', withAddon: true };
+  const quote = (body: Record<string, unknown> = {}, cookie: string | undefined = customer) =>
+    call(t, 'POST', '/subscriptions/quote', { ...(cookie ? { cookie } : {}), body: { planId, ...choice, ...body } });
+  const pro = (days?: number[], phone = '+4915100000101') => approvedPro(t, phone, { trades: [market.gardening], ...(days ? { days } : {}) });
+
+  it('orders the days: most preferred, then best spread, then earliest first visit, then lowest days', () => {
+    // Tomorrow is a Thursday (4).
+    const first = new Map([4, 5, 6, 7, 1, 2, 3].map((day, index) => [day, plusDays('2026-12-03', index)]));
+    const best = (frequency: Parameters<typeof dayChoices>[0], preferred: number[]) => dayChoices(frequency, preferred, first)[0];
+    expect(best('weekly', [])).toEqual({ days: [4], firstVisitOn: '2026-12-03' });
+    expect(best('every_2_weeks', [1, 2])).toEqual({ days: [1], firstVisitOn: '2026-12-07' });
+    // Three days apart, with the earliest first visit; [1, 4] before [4, 7].
+    expect(best('twice_weekly', [])).toEqual({ days: [1, 4], firstVisitOn: '2026-12-03' });
+    expect(best('twice_weekly', [1, 2, 5])).toEqual({ days: [1, 5], firstVisitOn: '2026-12-04' });
+    expect(best('twice_weekly', [1])?.days).toEqual([1, 4]);
+    expect(best('three_times_weekly', [1, 2, 3, 4, 5])?.days).toEqual([1, 3, 5]);
+    expect(dayChoices('three_times_weekly', [], first)).toHaveLength(35);
+    expect(dayChoices('weekly', [], new Map())).toEqual([]);
+  });
+
+  it('picks days itself when none is preferred, with the first visit and charge by the rule of subscribing', async () => {
+    await pro();
+    const response = await quote();
+    expect(response.statusCode).toBe(200);
+    const tomorrow = plusDays(await berlinToday(), 1);
+    expect(response.json()).toEqual({
+      days: [isoWeekday(tomorrow)],
+      firstVisitOn: tomorrow,
+      chargeNow: true,
+      billingStartsAt: expect.any(String),
+      priceCents: 6400,
+      preferredDaysMet: true,
+    });
+  });
+
+  it('uses as many preferred days as the plan has visits, and all of them when there are fewer', async () => {
+    await pro();
+    const more = (await quote({ frequency: 'twice_weekly', preferredDays: [1, 2, 4, 5] })).json();
+    expect(more.days).toHaveLength(2);
+    expect(more.days.every((day: number) => [1, 2, 4, 5].includes(day))).toBe(true);
+    expect(more.preferredDaysMet).toBe(true);
+    const fewer = (await quote({ frequency: 'three_times_weekly', preferredDays: [3] })).json();
+    expect(fewer.days).toHaveLength(3);
+    expect(fewer.days).toContain(3);
+    expect(fewer.preferredDaysMet).toBe(true);
+    const all = (await quote({ preferredDays: [1, 2, 3, 4, 5, 6, 7] })).json();
+    expect(all).toMatchObject({ days: [isoWeekday(plusDays(await berlinToday(), 1))], preferredDaysMet: true });
+    // More days than visits change neither how often the pro comes nor the price.
+    expect(all.priceCents).toBe(6400);
+  });
+
+  it('offers other days when the preferred ones are not free, and says so', async () => {
+    await pro([2, 4]);
+    expect((await quote({ preferredDays: [1] })).json()).toMatchObject({ preferredDaysMet: false });
+    expect([2, 4]).toContain((await quote({ preferredDays: [1] })).json().days[0]);
+    expect((await quote({ frequency: 'twice_weekly', preferredDays: [1, 4] })).json()).toMatchObject({ days: [2, 4], preferredDaysMet: false });
+    expect((await quote({ frequency: 'twice_weekly', preferredDays: [4] })).json()).toMatchObject({ days: [2, 4], preferredDaysMet: true });
+    // Days taken by another customer's plan are passed over too.
+    const other = await signIn(t, '+4915100000002', 'customer');
+    expect((await subscribe({ days: [2] }, other)).statusCode).toBe(201);
+    expect((await quote({ preferredDays: [2] })).json()).toMatchObject({ days: [4], preferredDaysMet: false });
+  });
+
+  it('says no pro is available when no set of days works', async () => {
+    const none = await quote({ frequency: 'three_times_weekly' });
+    expect(none.statusCode).toBe(409);
+    expect(none.json()).toEqual({ error: 'no_pro_available' });
+    await pro([2, 4]);
+    expect((await quote({ frequency: 'three_times_weekly' })).json()).toEqual({ error: 'no_pro_available' });
+    // One pro does every visit: two pros with one day each are no pair.
+    await pro([6], '+4915100000102');
+    expect((await quote({ frequency: 'three_times_weekly' })).json()).toEqual({ error: 'no_pro_available' });
+  });
+
+  it('never offers a customer who is also a pro their own time', async () => {
+    const own = await pro();
+    expect((await quote({}, own.cookie)).json()).toEqual({ error: 'no_pro_available' });
+    await pro(undefined, '+4915100000102');
+    expect((await quote({}, own.cookie)).statusCode).toBe(200);
+  });
+
+  it('checks the choices like subscribing does', async () => {
+    await pro();
+    for (const body of [
+      { preferredDays: [8] },
+      { preferredDays: [0] },
+      { preferredDays: [2, 2] },
+      { preferredDays: [1.5] },
+      { preferredDays: undefined },
+      { preferredDays: [1, 2, 3, 4, 5, 6, 7, 1] },
+      { frequency: 'monthly' },
+      { start: 'tomorrow' },
+      { size: 'XL' },
+      { days: [2] },
+      { address: '12 Linden Street' },
+      { planId: 'nope' },
+    ]) {
+      expect((await quote(body)).statusCode).toBe(400);
+    }
+    expect((await quote({ postcode: '99999' })).json()).toEqual({ error: 'postcode_not_served' });
+    expect((await quote({ planId: '00000000-0000-4000-8000-000000000000' })).json()).toEqual({ error: 'plan_not_found' });
+    await t.pool.query("UPDATE plans SET status = 'draft'");
+    expect((await quote()).json()).toEqual({ error: 'plan_not_found' });
+    await t.pool.query("UPDATE plans SET status = 'published', addon_name = NULL, addon_price_cents = NULL");
+    expect((await quote()).json()).toEqual({ error: 'plan_has_no_extra' });
+    expect((await quote({ withAddon: false })).json()).toMatchObject({ priceCents: 4900 });
+  });
+
+  it('refuses out of season, also when the season ends before the first visit', async () => {
+    await pro();
+    const month = (await t.pool.query<{ m: number }>("SELECT extract(month FROM now() AT TIME ZONE 'Europe/Berlin')::int AS m")).rows[0]?.m ?? 1;
+    const other = month === 12 ? 1 : month + 1;
+    await t.pool.query('UPDATE plans SET seasonal = true, season_from = $1, season_to = $1', [other]);
+    const response = await quote();
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: 'off_season' });
+    await t.pool.query('UPDATE plans SET season_from = $1, season_to = $1', [month]);
+    const today = await berlinToday();
+    const daysLeft = Array.from({ length: 28 }, (_, index) => plusDays(today, index + 1)).filter((day) => Number(day.slice(5, 7)) === month).length;
+    const late = await quote({ start: 'in_2_weeks' });
+    if (daysLeft <= 14) expect(late.json()).toEqual({ error: 'off_season' });
+    else expect(late.statusCode).toBe(200);
+  });
+
+  it('is only for signed-in customers, writes nothing and never names the pro', async () => {
+    const { proId } = await pro();
+    expect((await call(t, 'POST', '/subscriptions/quote', { body: { planId, ...choice } })).statusCode).toBe(401);
+    expect((await quote({}, await signInAdmin(t))).statusCode).toBe(403);
+    const response = await quote({ frequency: 'twice_weekly' });
+    expect(Object.keys(response.json()).sort()).toEqual(['billingStartsAt', 'chargeNow', 'days', 'firstVisitOn', 'preferredDaysMet', 'priceCents']);
+    expect(response.body).not.toContain(proId);
+    expect(response.body).not.toContain('Daniel');
+    expect(await t.pool.query('SELECT 1 FROM subscriptions')).toMatchObject({ rowCount: 0 });
+    expect(await t.pool.query('SELECT 1 FROM subscription_visits')).toMatchObject({ rowCount: 0 });
+    expect(t.fake.subscriptions.size).toBe(0);
+  });
+
+  it('answers the price, first visit and billing that subscribing to those days then makes', async () => {
+    await pro();
+    let phone = 2;
+    for (const body of [
+      { frequency: 'weekly', start: 'asap', size: 'S', withAddon: false },
+      { frequency: 'twice_weekly', start: 'next_week', size: 'L', withAddon: true },
+      { frequency: 'every_2_weeks', start: 'in_2_weeks', size: 'M', withAddon: true },
+      { frequency: 'three_times_weekly', start: 'next_week', size: 'M', withAddon: false },
+    ]) {
+      const cookie = await signIn(t, `+49151000000${String(phone).padStart(2, '0')}`, 'customer');
+      phone += 1;
+      const offered = (await quote(body, cookie)).json();
+      const made = await subscribe({ ...body, days: offered.days }, cookie);
+      expect(made.statusCode).toBe(201);
+      const { subscription } = made.json();
+      expect(subscription).toMatchObject({ days: offered.days, firstVisitOn: offered.firstVisitOn, priceCents: offered.priceCents });
+      const billing = [new Date(subscription.billingStartsAt).getTime(), new Date(offered.billingStartsAt).getTime()] as const;
+      // Charged at once, billing starts at the moment of each request.
+      expect(Math.abs(billing[0] - billing[1])).toBeLessThan(offered.chargeNow ? 60_000 : 1);
+      const stripe = [...t.fake.subscriptions.values()].find((row) => row.metadata.subscriptionId === subscription.id);
+      expect(stripe?.firstChargeAt === null).toBe(offered.chargeNow);
+    }
+  });
+});
+
+describe('what the payment page showed (D120)', () => {
+  it('is refused, holding and charging nothing, when the first visit, the price or the charge is different by then', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const answer = await call(t, 'POST', '/subscriptions/quote', {
+      cookie: customer,
+      body: { planId, size: 'M', preferredDays: [], timeWindow: 'morning', postcode: '10115', withAddon: true },
+    });
+    const { days, firstVisitOn, chargeNow, priceCents } = answer.json();
+    const expected = { firstVisitOn, chargeNow, priceCents };
+    for (const different of [{ firstVisitOn: plusDays(firstVisitOn, -1) }, { chargeNow: !chargeNow }, { priceCents: priceCents - 1 }]) {
+      const refused = await subscribe({ days, expected: { ...expected, ...different } });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toEqual({ error: 'quote_changed' });
+    }
+    expect((await subscribe({ days, expected: { firstVisitOn } })).statusCode).toBe(400);
+    expect((await t.pool.query('SELECT 1 FROM subscriptions')).rowCount).toBe(0);
+    expect((await t.pool.query('SELECT 1 FROM subscription_visits')).rowCount).toBe(0);
+    expect(t.fake.subscriptions.size).toBe(0);
+    expect((await subscribe({ days, expected })).statusCode).toBe(201);
   });
 });
 

@@ -90,7 +90,7 @@ function Button({
 }
 
 /**
- * The Apple Pay or Google Pay button for Review & pay (D73) and the Plan builder (D90). For a booking the amount
+ * The Apple Pay or Google Pay button for Review & pay (D73) and a plan's payment page (D120). For a booking the amount
  * is reserved on the card the customer picks in their wallet, and only taken 24 hours after the job; for a plan
  * the first month is paid, or only the card set up when billing starts on the first visit day (D91), and the card
  * is kept for the monthly charges.

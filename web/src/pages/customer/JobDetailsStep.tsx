@@ -30,7 +30,7 @@ export interface Details {
 export const EMPTY_DETAILS: Details = { address: '', postcode: '', size: 'M', notes: '', photos: [] };
 
 /** Garden trades measure in square metres; other trades in how big the job is. */
-export function sizeGroup(category: Category): 'garden' | 'job' {
+export function sizeGroup(category: Pick<Category, 'icon'>): 'garden' | 'job' {
   return category.icon === 'leaf' || category.icon === 'sun' ? 'garden' : 'job';
 }
 

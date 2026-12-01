@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext';
 import { ApiError, suspensionOf, type Suspension } from '../api/client';
 import type { User } from '../api/types';
 import { setAppLanguage } from '../i18n';
+import { clearDraft } from '../lib/planDraft';
 
 type AuthState =
   | { status: 'loading' }
@@ -56,6 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (accountLanguage) void setAppLanguage(accountLanguage);
   }, [accountLanguage]);
+
+  // Nobody who signs in next on this device finds the plan this account was building (D120).
+  const signedOut = state.status === 'signedOut' || state.status === 'suspended';
+  useEffect(() => {
+    if (signedOut) clearDraft();
+  }, [signedOut]);
 
   // Any request that finds the account suspended, also signing in or in the middle of a session (D87).
   useEffect(() => api.onSuspended((suspension) => setState({ status: 'suspended', suspension })), [api]);

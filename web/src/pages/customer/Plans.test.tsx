@@ -1,11 +1,17 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
-import type { PublicPlan, SavedAddress, Subscription, SubscriptionPause, SubscriptionVisit } from '../../api/types';
-import { fakeApi, renderAt, users } from '../../test/harness';
+import type { PlanQuote, PublicPlan, SavedAddress, Subscription, SubscriptionPause, SubscriptionVisit } from '../../api/types';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { ApiProvider } from '../../api/ApiContext';
+import { createApi } from '../../api/client';
+import { MarketProvider } from '../../api/MarketContext';
+import { AppRoutes } from '../../App';
+import { AuthProvider } from '../../auth/AuthContext';
+import { BASE, config, fakeApi, renderAt, users } from '../../test/harness';
 import { dayName } from '../../lib/format';
-import { addDays, firstChargeDay, firstVisitDay, isoWeekday, todayIn } from '../../lib/plans';
+import { loadDraft, parseDraft, saveDraft, type PlanDraft } from '../../lib/planDraft';
 
 /** Stripe.js stands in for the browser's card form: what was confirmed, a payment or only a card set-up (D91). */
 const stripe = vi.hoisted(() => ({
@@ -29,6 +35,8 @@ vi.mock('@stripe/react-stripe-js', () => ({
 beforeEach(() => {
   stripe.confirmPayment.mockClear();
   stripe.confirmSetup.mockClear();
+  stripe.handleNextAction.mockClear();
+  window.sessionStorage.clear();
 });
 
 const user = () => userEvent.setup();
@@ -218,45 +226,14 @@ describe('Plans page (D90)', () => {
     expect(screen.queryByRole('link', { name: /My plan/ })).not.toBeInTheDocument();
   });
 
-  it('switches to a side-by-side table, one column per plan, in a sideways scrolling region', async () => {
+  it('has no side-by-side view and no switch: only the cards (D120)', async () => {
     plansApi();
     renderAt('/plans');
-    const all = await screen.findByRole('button', { name: 'All plans' });
-    const compare = screen.getByRole('button', { name: 'Compare side by side' });
-    expect(all).toHaveAttribute('aria-pressed', 'true');
-    expect(compare).toHaveAttribute('aria-pressed', 'false');
-    await user().click(compare);
-    expect(compare).toHaveAttribute('aria-pressed', 'true');
-
-    const region = screen.getByRole('region', { name: 'All plans side by side' });
-    expect(region).toHaveAttribute('tabindex', '0');
-    expect(region).toHaveClass('table-scroll');
-    const table = within(region).getByRole('table', { name: 'All plans side by side' });
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Lawn care', 'Home cleaning']);
-    expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
-      'From',
-      'How often',
-      'Season',
-      'Each visit',
-      'Extras',
-      'Minimum term',
-      'Holiday pause',
-    ]);
-    const row = (name: string) => within(table).getByRole('rowheader', { name }).closest('tr') as HTMLElement;
-    expect(within(row('From')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['from €41.65/mo', 'from €58.65/mo']);
-    expect(within(row('Season')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['All year', 'April – October']);
-    expect(within(row('Extras')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Hedge trimming (+€15/mo)', 'No extras']);
-    expect(within(row('Minimum term')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['3 months', '1 month']);
-    expect(within(row('Holiday pause')).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      "up to 4 weeks a year, 7 days' notice",
-      'not allowed',
-    ]);
-    expect(within(table).getByRole('link', { name: 'Choose lawn care' })).toHaveAttribute('href', '/plans/plan-lawn');
-    expect(within(table).getByRole('link', { name: 'Choose home cleaning' })).toHaveAttribute('href', '/plans/plan-clean');
-    expect(screen.getByText('Swipe sideways to see every plan.')).toBeInTheDocument();
-
-    await user().click(all);
+    await screen.findByRole('heading', { name: 'Lawn care' });
+    expect(screen.queryByText(/side by side/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All plans' })).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^Choose/ })).toHaveLength(2);
   });
 
   it("lists what every plan includes, with each plan's own term and pause rules where they differ", async () => {
@@ -287,7 +264,7 @@ describe('Plans page (D90)', () => {
     expect(card).toHaveTextContent('€64/month');
     expect(within(card).getByText('Active')).toBeInTheDocument();
     const section = screen.getByRole('region', { name: 'My plan' });
-    expect(section.compareDocumentPosition(screen.getByRole('button', { name: 'All plans' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(screen.getByRole('heading', { name: 'Home cleaning' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says Ending and Paused on the My plan card', async () => {
@@ -302,108 +279,394 @@ describe('Plans page (D90)', () => {
   });
 });
 
-describe('Plan builder (D90)', () => {
-  function builderApi(plans: PublicPlan[] = [lawn, cleaning]) {
-    const api = fakeApi(users.customer);
-    api.on('GET /plans', { body: { plans } });
-    api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
-    api.on('GET /addresses', { body: { addresses: [address], max: 10 } });
-    return api;
-  }
+/** Both plans all year, so the tests do not depend on the season they run in. */
+const homeAllYear: PublicPlan = { ...cleaning, seasonal: false, seasonFrom: null, seasonTo: null };
 
-  /** The first day the server plans for a start and days, worked out here independently of the page. */
-  function expectedFirst(start: number, days: number[]): string {
-    const today = todayIn('Europe/Berlin');
-    for (let offset = 1 + start; offset <= 28; offset += 1) {
-      const day = new Date(Date.parse(`${today}T12:00:00Z`) + offset * DAY);
-      const weekday = ((day.getUTCDay() + 6) % 7) + 1;
-      if (days.includes(weekday)) return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(day).replace(',', '');
-    }
-    throw new Error('no day');
-  }
+const quoted: PlanQuote = {
+  days: [2, 4],
+  firstVisitOn: '2030-06-04',
+  chargeNow: false,
+  billingStartsAt: '2030-06-03T22:00:00.000Z',
+  priceCents: 13407,
+  preferredDaysMet: true,
+};
 
-  it('updates the price straight away, keeps Subscribe off until the days and terms, and shows the summary after', async () => {
+const draftOf = (overrides: Partial<PlanDraft> = {}): PlanDraft => ({
+  planId: 'plan-lawn',
+  frequency: 'twice_weekly',
+  size: 'L',
+  withAddon: true,
+  days: [2, 4],
+  timeWindow: 'afternoon',
+  start: 'in_2_weeks',
+  address: '12 Linden Street',
+  postcode: '10115',
+  notes: 'Gate code 12',
+  ready: true,
+  ...overrides,
+});
+
+function builderApi(plans: PublicPlan[] = [lawn, homeAllYear]) {
+  const api = fakeApi(users.customer);
+  api.on('GET /plans', { body: { plans } });
+  api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
+  api.on('GET /addresses', { body: { addresses: [address], max: 10 } });
+  api.on('POST /subscriptions/quote', { body: quoted });
+  return api;
+}
+
+/** The app with its router in hand, for the browser's Back and Forward. */
+function renderWithRouter(...paths: string[]) {
+  const router = createMemoryRouter([{ path: '*', element: <AppRoutes site="app" /> }], { initialEntries: paths, initialIndex: paths.length - 1 });
+  const view = render(
+    <ApiProvider api={createApi(BASE)} config={config}>
+      <AuthProvider>
+        <MarketProvider>
+          <RouterProvider router={router} />
+        </MarketProvider>
+      </AuthProvider>
+    </ApiProvider>,
+  );
+  return { router, ...view };
+}
+
+const price = () => screen.getByRole('region', { name: 'Your monthly price' });
+const picker = () => screen.findByRole('combobox', { name: 'Plan' });
+const ticked = () =>
+  within(screen.getByRole('group', { name: 'Preferred days (optional)' }))
+    .queryAllByRole('checkbox', { checked: true })
+    .map((c) => c.closest('label')?.textContent);
+const toPayment = async () => user().click(await screen.findByRole('button', { name: 'Continue to payment' }));
+const agree = async () => user().click(await screen.findByRole('checkbox', { name: 'I agree to the subscription terms' }));
+
+describe('Plan builder (D90, D120)', () => {
+  it('updates the price straight away and only has the configuration: no payment, terms or first visit', async () => {
     const api = builderApi();
-    const created = subscription({
-      frequency: 'twice_weekly',
-      days: [2, 4],
-      priceCents: 13407,
-      status: 'active',
-      nextVisitAt: '2026-12-01T07:00:00.000Z',
-      minTermEndsAt: '2027-03-01T10:00:00.000Z',
-      billingStartsAt: future(14),
-      startedAt: null,
-    });
-    api.on('POST /subscriptions', { status: 201, body: { subscription: created, payment: null } });
-    api.on('GET /subscriptions/sub-1', { body: { subscription: created } });
     renderAt('/plans/plan-lawn');
-
-    const summary = await screen.findByRole('region', { name: 'Your monthly price' });
-    expect(within(summary).getByText('€49')).toBeInTheDocument();
-    expect(summary).toHaveTextContent('about€11.40per visit');
-    expect(summary).toHaveTextContent('About 4.3 visits a month with one regular pro');
-    expect(summary).toHaveTextContent('Skip up to 2 visits a month; a skipped visit is still part of the monthly price');
-    expect(summary).toHaveTextContent("Minimum term: 3 months, then cancel with 30 days' notice");
-    expect(summary).toHaveTextContent("Pause up to 4 weeks a year, with 7 days' notice");
-
-    // How often: four choices, as radio buttons; the price follows at once.
+    await picker();
+    expect(within(price()).getByText('€49')).toBeInTheDocument();
+    expect(price()).toHaveTextContent('about€11.40per visit');
+    expect(price()).toHaveTextContent('About 4.3 visits a month with one regular pro');
     const often = screen.getByRole('group', { name: 'How often' });
     expect(within(often).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Every 2 weeks', '1× a week', '2× a week', '3× a week']);
-    expect(within(often).getByRole('radio', { name: '1× a week' })).toBeChecked();
     await user().click(within(often).getByRole('radio', { name: '2× a week' }));
-    expect(within(summary).getByText('€88.20')).toBeInTheDocument();
-    expect(summary).toHaveTextContent('about€10.14per visit');
-    expect(summary).toHaveTextContent('About 8.7 visits a month');
+    expect(within(price()).getByText('€88.20')).toBeInTheDocument();
     await user().click(screen.getByRole('radio', { name: 'Large' }));
-    expect(within(summary).getByText('€119.07')).toBeInTheDocument();
-    const extra = screen.getByRole('checkbox', { name: /Hedge trimming/ });
-    expect(extra.closest('label')).toHaveTextContent('+€15/mo');
-    await user().click(extra);
-    expect(within(summary).getByText('€134.07')).toBeInTheDocument();
+    expect(within(price()).getByText('€119.07')).toBeInTheDocument();
+    await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
+    expect(within(price()).getByText('€134.07')).toBeInTheDocument();
 
-    // Days must match how often: two for twice a week.
-    expect(screen.getByRole('group', { name: 'Preferred days (pick 2)' })).toBeInTheDocument();
-    const subscribe = screen.getByRole('button', { name: 'Pick 2 more days' });
-    expect(subscribe).toBeDisabled();
-    expect(screen.getByText('Pick your days to see the first visit.')).toBeInTheDocument();
-    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
-    expect(subscribe).toHaveAccessibleName('Pick 1 more day');
-    await user().click(screen.getByRole('checkbox', { name: 'Thu' }));
-    expect(subscribe).toHaveAccessibleName('Accept the terms to subscribe');
-    expect(subscribe).toBeDisabled();
-
-    // Start, and the first visit's date for it.
     expect(screen.getByRole('radio', { name: 'As soon as possible' })).toBeChecked();
-    expect(screen.getByText(`First visit ${expectedFirst(0, [2, 4])}, morning`)).toBeInTheDocument();
     await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
-    expect(screen.getByText(`First visit ${expectedFirst(14, [2, 4])}, morning`)).toBeInTheDocument();
-    await user().click(screen.getByRole('radio', { name: 'Afternoon' }));
-    expect(screen.getByText(`First visit ${expectedFirst(14, [2, 4])}, afternoon`)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'In 2 weeks' })).toBeChecked();
+    expect(screen.queryByText(/First visit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pick your days/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Pay with' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /I agree/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your card is/)).not.toBeInTheDocument();
+    expect(api.calls).not.toContain('GET /payment-methods');
+    expect(api.calls).not.toContain('POST /subscriptions/quote');
+  });
 
-    // The terms open from their link; ticking the box allows Subscribe.
+  it('takes none, one or many preferred days, each ticked and unticked, and keeps them when how often changes', async () => {
+    builderApi();
+    renderAt('/plans/plan-lawn');
+    await picker();
+    expect(ticked()).toEqual([]);
+    expect(screen.getByText('No preference? We pick days when a pro is free.')).toBeInTheDocument();
+    for (const day of ['Wed', 'Mon', 'Fri', 'Sun']) await user().click(screen.getByRole('checkbox', { name: day }));
+    expect(ticked()).toEqual(['Mon', 'Wed', 'Fri', 'Sun']);
+    expect(screen.getByText('Your pro comes on 1 of these days each week.')).toBeInTheDocument();
+    expect(within(price()).getByText('€49')).toBeInTheDocument();
+    await user().click(screen.getByRole('checkbox', { name: 'Wed' }));
+    expect(ticked()).toEqual(['Mon', 'Fri', 'Sun']);
+    await user().click(screen.getByRole('radio', { name: 'Every 2 weeks' }));
+    await user().click(screen.getByRole('radio', { name: '3× a week' }));
+    expect(ticked()).toEqual(['Mon', 'Fri', 'Sun']);
+    for (const day of ['Mon', 'Fri', 'Sun']) await user().click(screen.getByRole('checkbox', { name: day }));
+    expect(ticked()).toEqual([]);
+  });
+
+  it('switches the plan in the dropdown with the mouse: price and options follow, the rest stays', async () => {
+    builderApi();
+    const { router } = renderWithRouter('/plans', '/plans/plan-lawn');
+    const combobox = await picker();
+    expect(combobox).toHaveTextContent('Lawn care');
+    expect(combobox).toHaveTextContent('from €41.65/mo');
+    expect(combobox).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await user().click(screen.getByRole('radio', { name: 'Small' }));
+    await user().click(screen.getByRole('radio', { name: '3× a week' }));
+    await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
+    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
+    await user().click(screen.getByRole('radio', { name: 'Afternoon' }));
+    await user().click(screen.getByRole('radio', { name: 'Next week' }));
+    await user().type(screen.getByLabelText('Notes for the pro'), 'Dog');
+
+    await user().click(combobox);
+    const options = within(screen.getByRole('listbox', { name: 'Plan' })).getAllByRole('option');
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(options[1]).toHaveTextContent('Home cleaning');
+    expect(options[1]).toHaveTextContent('from €58.65/mo');
+    await user().click(options[1] as HTMLElement);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveTextContent('Home cleaning'));
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveFocus();
+    expect(router.state.location.pathname).toBe('/plans/plan-clean');
+    // Its own frequency, no extra; small every 2 weeks.
+    expect(screen.getByRole('radio', { name: 'Every 2 weeks' })).toBeChecked();
+    expect(within(price()).getByText('€58.65')).toBeInTheDocument();
+    expect(screen.getByText('Included every visit: Kitchen · Bathrooms')).toBeInTheDocument();
+    expect(screen.getByText('No extras')).toBeInTheDocument();
+    expect(ticked()).toEqual(['Tue']);
+    expect(screen.getByRole('radio', { name: 'Afternoon' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Next week' })).toBeChecked();
+    expect(screen.getByLabelText('Notes for the pro')).toHaveValue('Dog');
+    // Back to Lawn care: not the frequency and extra it had before.
+    await user().click(screen.getByRole('combobox', { name: 'Plan' }));
+    await user().click(screen.getByRole('option', { name: /Lawn care/ }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: '1× a week' })).toBeChecked());
+    expect(screen.getByRole('checkbox', { name: /Hedge trimming/ })).not.toBeChecked();
+    // Switching replaces the page, so Back still leads to Plans.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/plans');
+  });
+
+  it('works by keyboard: arrows, Home, End, typing, Enter, Space and Esc, and closes with a click outside', async () => {
+    const third: PublicPlan = { ...lawn, id: 'plan-hedge', name: 'Hedge care' };
+    builderApi([lawn, homeAllYear, third]);
+    renderAt('/plans/plan-lawn');
+    const combobox = await picker();
+    const marked = () => document.getElementById(combobox.getAttribute('aria-activedescendant') ?? '')?.textContent;
+    combobox.focus();
+    const press = (key: string) => fireEvent.keyDown(screen.getByRole('combobox', { name: 'Plan' }), { key });
+    press('ArrowDown');
+    expect(combobox).toHaveAttribute('aria-expanded', 'true');
+    expect(marked()).toContain('Lawn care');
+    press('ArrowDown');
+    expect(marked()).toContain('Home cleaning');
+    press('End');
+    expect(marked()).toContain('Hedge care');
+    press('ArrowDown');
+    expect(marked()).toContain('Hedge care');
+    press('Home');
+    expect(marked()).toContain('Lawn care');
+    press('h');
+    press('e');
+    expect(marked()).toContain('Hedge care');
+    // Esc closes without picking.
+    press('Escape');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(combobox).toHaveTextContent('Lawn care');
+    expect(combobox).toHaveFocus();
+    press(' ');
+    press('ArrowDown');
+    press('Enter');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveTextContent('Home cleaning'));
+    expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveFocus();
+    press('Enter');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('explains the sizes in a pop-up, for gardens and for homes, and keeps everything chosen', async () => {
+    builderApi();
+    renderAt('/plans/plan-lawn');
+    await picker();
+    await user().click(screen.getByRole('radio', { name: 'Large' }));
+    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
+    const help = screen.getByRole('button', { name: 'Which size should I choose?' });
+    await user().click(help);
+    let sheet = await screen.findByRole('dialog', { name: 'Which size should I choose?' });
+    expect(sheet).toHaveTextContent('Smallunder 100 m²Medium100 to 400 m²Largeover 400 m²');
+    expect(sheet).toHaveTextContent('Multiply the length by the width');
+    expect(sheet).toHaveTextContent('choose the larger one');
+    expect(sheet).toHaveTextContent('What if I choose the wrong size?');
+    expect(sheet).toHaveTextContent('Your monthly price never changes by itself.');
+    await user().click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+    expect(screen.getByRole('radio', { name: 'Large' })).toBeChecked();
+    expect(ticked()).toEqual(['Tue']);
+
+    await user().click(screen.getByRole('combobox', { name: 'Plan' }));
+    await user().click(screen.getByRole('option', { name: /Home cleaning/ }));
+    await user().click(await screen.findByRole('button', { name: 'Which size should I choose?' }));
+    sheet = await screen.findByRole('dialog', { name: 'Which size should I choose?' });
+    expect(sheet).toHaveTextContent('Smallup to 50 m²Medium51 to 100 m²Largeover 100 m²');
+    expect(sheet).toHaveTextContent('living area');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('radio', { name: 'Large' })).toBeChecked();
+  });
+
+  it('shows what is missing before going on, with the cursor in the first field', async () => {
+    const api = builderApi();
+    api.on('GET /addresses', { body: { addresses: [], max: 10 } });
+    const { router } = renderWithRouter('/plans/plan-lawn');
+    await picker();
+    const next = screen.getByRole('button', { name: 'Continue to payment' });
+    expect(next).toBeEnabled();
+    await user().click(next);
+    expect(screen.getByText('Enter the street and house number where the job is.')).toBeInTheDocument();
+    expect(screen.getByText('Choose your postcode.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Street and house number')).toHaveFocus();
+    expect(router.state.location.pathname).toBe('/plans/plan-lawn');
+    expect(api.calls).not.toContain('POST /subscriptions/quote');
+    await user().type(screen.getByLabelText('Street and house number'), '5 Oak Road');
+    await user().selectOptions(screen.getByLabelText('Postcode'), '10115');
+    await user().click(next);
+    expect(await screen.findByRole('heading', { name: 'Payment' })).toBeInTheDocument();
+  });
+
+  it('cannot go on out of season', async () => {
+    const month = new Date().getMonth() + 1;
+    const other = ((month + 5) % 12) + 1;
+    builderApi([{ ...lawn, seasonal: true, seasonFrom: other, seasonTo: other }]);
+    renderAt('/plans/plan-lawn');
+    expect(await screen.findByRole('button', { name: 'Continue to payment' })).toBeDisabled();
+  });
+
+  it('keeps everything through a reload, for the same account only', async () => {
+    builderApi();
+    const first = renderAt('/plans/plan-lawn');
+    await picker();
+    await user().click(screen.getByRole('radio', { name: 'Small' }));
+    await user().click(screen.getByRole('checkbox', { name: 'Fri' }));
+    await user().type(screen.getByLabelText('Notes for the pro'), 'Dog');
+    first.unmount();
+    const second = renderAt('/plans/plan-lawn');
+    await picker();
+    expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
+    expect(ticked()).toEqual(['Fri']);
+    expect(screen.getByLabelText('Notes for the pro')).toHaveValue('Dog');
+    second.unmount();
+
+    // Nothing about paying or the terms is kept.
+    expect(window.sessionStorage.getItem('misk.planDraft')).not.toMatch(/payment|terms|card|agree/i);
+    saveDraft('someone-else', draftOf({ notes: 'Their gate code' }));
+    renderAt('/plans/plan-lawn');
+    await picker();
+    expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
+    expect(screen.getByLabelText('Notes for the pro')).toHaveValue('');
+    expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull();
+  });
+
+  it('is forgotten on signing out', async () => {
+    saveDraft('u-customer', draftOf());
+    fakeApi(null);
+    renderAt('/plans/plan-lawn');
+    await waitFor(() => expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull());
+  });
+
+  it('reads only a draft it could have written, and works without storage', async () => {
+    const good = draftOf();
+    expect(parseDraft(good)).toEqual(good);
+    for (const bad of [
+      null,
+      'x',
+      {},
+      { ...good, size: 'XL' },
+      { ...good, frequency: 'daily' },
+      { ...good, days: [8] },
+      { ...good, days: [1, 1] },
+      { ...good, days: 'Mon' },
+      { ...good, start: 'now' },
+      { ...good, timeWindow: 'night' },
+      { ...good, address: 'x'.repeat(201) },
+      { ...good, withAddon: 1 },
+      { ...good, ready: 'yes' },
+    ]) {
+      expect(parseDraft(bad)).toBeNull();
+    }
+    expect(parseDraft({ ...good, acceptTerms: true, paymentMethod: { type: 'card' } })).toEqual(good);
+    window.sessionStorage.setItem('misk.planDraft', '{broken');
+    expect(loadDraft('u-customer')).toBeNull();
+
+    const broken = () => {
+      throw new Error('denied');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: broken, setItem: broken, removeItem: broken });
+    builderApi();
+    renderAt('/plans/plan-lawn');
+    await picker();
+    await user().click(screen.getByRole('radio', { name: 'Small' }));
+    await toPayment();
+    await user().click(await screen.findByRole('button', { name: 'Edit plan' }));
+    expect(await screen.findByRole('radio', { name: 'Small' })).toBeChecked();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('Plan payment page (D120)', () => {
+  const summary = () => screen.findByRole('region', { name: 'Lawn care' });
+  const created = subscription({
+    frequency: 'twice_weekly',
+    days: [2, 4],
+    priceCents: 13407,
+    nextVisitAt: '2030-06-04T11:00:00.000Z',
+    minTermEndsAt: '2030-09-03T10:00:00.000Z',
+    billingStartsAt: quoted.billingStartsAt,
+    startedAt: null,
+  });
+
+  it("shows the plan with the server's days, price and first charge, takes the terms, and subscribes to exactly that", async () => {
+    const api = builderApi();
+    api.on('POST /subscriptions', { status: 201, body: { subscription: created, payment: null } });
+    const { router } = renderWithRouter('/plans', '/plans/plan-lawn');
+    await picker();
+    await user().click(screen.getByRole('radio', { name: '2× a week' }));
+    await user().click(screen.getByRole('radio', { name: 'Large' }));
+    await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
+    for (const day of ['Tue', 'Thu', 'Sat']) await user().click(screen.getByRole('checkbox', { name: day }));
+    await user().click(screen.getByRole('radio', { name: 'Afternoon' }));
+    await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
+    await user().type(screen.getByLabelText('Notes for the pro'), 'Dog');
+    await toPayment();
+
+    const card = await summary();
+    expect(router.state.location.pathname).toBe('/plans/plan-lawn/payment');
+    expect(api.bodies['POST /subscriptions/quote']).toEqual({
+      planId: 'plan-lawn',
+      frequency: 'twice_weekly',
+      size: 'L',
+      preferredDays: [2, 4, 6],
+      timeWindow: 'afternoon',
+      start: 'in_2_weeks',
+      postcode: '10115',
+      withAddon: true,
+    });
+    for (const line of [
+      'How often2× a week',
+      'SizeLarge',
+      'ExtrasHedge trimming',
+      'Visit daysTue & Thu',
+      'Time of dayAfternoon',
+      'First visitTue 4 Jun',
+      'Address12 Linden Street, 10115',
+      'Price a month€134.07',
+      'Price per visitabout €15.41',
+      'First chargeTue 4 Jun',
+      'Minimum term3 months',
+      'Your card is charged on Tue 4 Jun, then every month on that date.',
+    ]) {
+      expect(card).toHaveTextContent(line);
+    }
+    expect(card).not.toHaveTextContent('Not all of your preferred days');
+    const steps = screen.getByRole('list', { name: 'Steps to subscribe' });
+    expect(within(steps).getByText('Payment')).toHaveAttribute('aria-current', 'step');
+    const pay = screen.getByRole('group', { name: 'Pay with' });
+    for (const way of [/Apple Pay/, /Google Pay/]) expect(within(pay).getByRole('radio', { name: way })).toBeInTheDocument();
+    expect(within(pay).getByRole('radio', { name: /Another card/ })).toBeChecked();
+
+    expect(screen.getByRole('button', { name: 'Accept the terms to subscribe' })).toBeDisabled();
     await user().click(screen.getByRole('button', { name: 'subscription terms' }));
     const terms = await screen.findByRole('dialog', { name: 'Subscription terms' });
     expect(terms).toHaveTextContent("Minimum term: 3 months, then cancel with 30 days' notice");
     expect(terms).toHaveTextContent('A skipped visit is still part of the monthly price: nothing is refunded.');
-    expect(terms).toHaveTextContent('Nothing is charged when you subscribe: your card is first charged on the day of your first visit');
     await user().click(within(terms).getByRole('button', { name: 'Close' }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
-    expect(subscribe).toBeEnabled();
-    // Starting in 2 weeks, the card is first charged on the first visit day (D91).
-    const firstDay = expectedFirst(14, [2, 4]);
-    expect(subscribe).toHaveAccessibleName(`Subscribe — first charge on ${firstDay}`);
-    expect(summary).toHaveTextContent(`Your card is charged on ${firstDay}, then every month on that date.`);
-    expect(summary).not.toHaveTextContent('when you subscribe');
-
-    // Payment: card, Apple Pay and Google Pay; the selected address filled in where.
-    const pay = screen.getByRole('group', { name: 'Pay with' });
-    expect(within(pay).getByRole('radio', { name: /Apple Pay/ })).toBeInTheDocument();
-    expect(within(pay).getByRole('radio', { name: /Google Pay/ })).toBeInTheDocument();
-    expect(within(pay).getByRole('radio', { name: /Another card/ })).toBeChecked();
-    expect(screen.getByLabelText('Street and house number')).toHaveValue('12 Linden Street');
-    expect(screen.getByLabelText('Postcode')).toHaveValue('10115');
-
-    await user().click(subscribe);
+    await agree();
+    await user().click(screen.getByRole('button', { name: 'Subscribe — first charge on Tue 4 Jun' }));
     expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
     expect(api.bodies['POST /subscriptions']).toEqual({
       planId: 'plan-lawn',
@@ -414,158 +677,316 @@ describe('Plan builder (D90)', () => {
       start: 'in_2_weeks',
       address: '12 Linden Street',
       postcode: '10115',
-      notes: '',
+      notes: 'Dog',
       withAddon: true,
       paymentMethod: { type: 'new_card' },
+      expected: { firstVisitOn: quoted.firstVisitOn, chargeNow: quoted.chargeNow, priceCents: quoted.priceCents },
       acceptTerms: true,
     });
     const done = screen.getByLabelText('Your new plan');
-    expect(done).toHaveTextContent('First visitTue 1 Dec, morning');
+    expect(done).toHaveTextContent('First visitTue 4 Jun, morning');
     expect(done).toHaveTextContent('Your proDaniel');
     expect(done).toHaveTextContent('Billing€134.07 monthly · Card');
-    expect(done).toHaveTextContent(`First charge${dayName(created.billingStartsAt ?? '', 'Europe/Berlin')}`);
-    expect(done).toHaveTextContent('Minimum termUntil 1 Mar 2027');
-    await user().click(screen.getByRole('button', { name: 'See my visits' }));
+    expect(done).toHaveTextContent(`First charge${dayName(quoted.billingStartsAt, 'Europe/Berlin')}`);
+    // The choices are forgotten, and neither Back nor Forward reaches a form that could subscribe again.
+    expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/plans');
+    await act(() => router.navigate(-1));
+    expect(await picker()).toBeInTheDocument();
+    expect(ticked()).toEqual([]);
+    await act(() => router.navigate(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/plans/plan-lawn'));
+    expect(api.calls.filter((c) => c === 'POST /subscriptions')).toHaveLength(1);
+  });
+
+  it('opens My plan from the summary', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    api.on('POST /subscriptions', { status: 201, body: { subscription: created, payment: null } });
+    api.on('GET /subscriptions/sub-1', { body: { subscription: created } });
+    renderAt('/plans/plan-lawn/payment');
+    await agree();
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    await user().click(await screen.findByRole('button', { name: 'See my visits' }));
     expect(await screen.findByRole('heading', { name: 'My plan' })).toBeInTheDocument();
   });
 
-  it('keeps the number of days to how often: three for three times a week, one when going back to once', async () => {
-    builderApi();
-    renderAt('/plans/plan-lawn');
-    await user().click(await screen.findByRole('radio', { name: '3× a week' }));
-    for (const day of ['Mon', 'Wed', 'Fri']) await user().click(screen.getByRole('checkbox', { name: day }));
-    expect(screen.getByRole('button', { name: 'Accept the terms to subscribe' })).toBeDisabled();
-    // A fourth day replaces the oldest choice.
-    await user().click(screen.getByRole('checkbox', { name: 'Sat' }));
-    expect(screen.getAllByRole('checkbox', { checked: true }).map((c) => c.closest('label')?.textContent)).toEqual(['Wed', 'Fri', 'Sat']);
-    await user().click(screen.getByRole('radio', { name: '1× a week' }));
-    expect(screen.getByRole('group', { name: 'Preferred day (pick 1)' })).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox', { checked: true }).map((c) => c.closest('label')?.textContent)).toEqual(['Wed']);
+  it('charges today when the first visit is tomorrow, at the price the server answers', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    api.on('POST /subscriptions/quote', { body: { ...quoted, chargeNow: true, priceCents: 14000 } });
+    renderAt('/plans/plan-lawn/payment');
+    const card = await summary();
+    expect(card).toHaveTextContent('First chargeToday');
+    expect(card).toHaveTextContent('Your card is charged today, as your first visit is tomorrow, then every month on that date.');
+    expect(card).toHaveTextContent('Price a month€140');
+    await agree();
+    expect(screen.getByRole('button', { name: 'Subscribe · €140/month' })).toBeEnabled();
   });
 
-  it('changes the plan at the top', async () => {
-    builderApi();
-    renderAt('/plans/plan-lawn');
-    const plans = await screen.findByRole('group', { name: 'Plan' });
-    expect(within(plans).getByRole('radio', { name: /Lawn care/ })).toBeChecked();
-    await user().click(within(plans).getByRole('radio', { name: /Home cleaning/ }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Home cleaning/ })).toBeChecked());
-    const summary = screen.getByRole('region', { name: 'Your monthly price' });
-    expect(within(summary).getByText('€69')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Every 2 weeks' })).toBeChecked();
-    expect(screen.getByText('Included every visit: Kitchen · Bathrooms')).toBeInTheDocument();
-    expect(screen.getByText('No extras')).toBeInTheDocument();
+  it('says so when the preferred days are not free, before paying', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf({ days: [1, 5] }));
+    api.on('POST /subscriptions/quote', { body: { ...quoted, preferredDaysMet: false } });
+    renderAt('/plans/plan-lawn/payment');
+    expect(await summary()).toHaveTextContent('Not all of your preferred days are free. Your pro can come on these days instead.');
   });
+
+  it('keeps every choice when going back to edit the plan, also with Back and Forward, and the way to pay', async () => {
+    builderApi();
+    const { router } = renderWithRouter('/plans', '/plans/plan-lawn');
+    await picker();
+    await user().click(screen.getByRole('radio', { name: 'Small' }));
+    for (const day of ['Mon', 'Fri']) await user().click(screen.getByRole('checkbox', { name: day }));
+    await user().clear(screen.getByLabelText('Street and house number'));
+    await user().type(screen.getByLabelText('Street and house number'), '5 Oak Road');
+    await toPayment();
+    await user().click(await screen.findByRole('radio', { name: /Google Pay/ }));
+    const same = () => {
+      expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
+      expect(ticked()).toEqual(['Mon', 'Fri']);
+      expect(screen.getByLabelText('Street and house number')).toHaveValue('5 Oak Road');
+      expect(screen.getByLabelText('Postcode')).toHaveValue('10115');
+    };
+    await user().click(screen.getByRole('button', { name: 'Edit plan' }));
+    await picker();
+    same();
+    await act(() => router.navigate(1));
+    expect(await screen.findByRole('radio', { name: /Google Pay/ })).toBeChecked();
+    await user().click(screen.getByRole('button', { name: 'Back' }));
+    await picker();
+    same();
+    // Edit went back in the history rather than adding to it.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/plans');
+  });
+
+  it('survives a reload on the payment page, with the terms to accept again', async () => {
+    builderApi();
+    saveDraft('u-customer', draftOf());
+    renderAt('/plans/plan-lawn/payment');
+    expect(await summary()).toHaveTextContent('Visit daysTue & Thu');
+    expect(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' })).not.toBeChecked();
+  });
+
+  for (const [name, draft, owner] of [
+    ['without a draft', null, 'u-customer'],
+    ['with a draft that never went on to payment', draftOf({ ready: false }), 'u-customer'],
+    ['without an address', draftOf({ address: ' ' }), 'u-customer'],
+    ['with a postcode no longer served', draftOf({ postcode: '99999' }), 'u-customer'],
+    ['with a draft of another plan', draftOf({ planId: 'plan-clean' }), 'u-customer'],
+    ["with another account's draft", draftOf(), 'someone-else'],
+  ] as const) {
+    it(`sends a direct visit ${name} to the builder`, async () => {
+      const api = builderApi();
+      if (draft) saveDraft(owner, draft);
+      const { router } = renderWithRouter('/plans/plan-lawn/payment');
+      await picker();
+      expect(router.state.location.pathname).toBe('/plans/plan-lawn');
+      expect(api.calls).not.toContain('POST /subscriptions/quote');
+    });
+  }
+
+  it('shows a quote that could not be loaded, and tries again', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    api.on('POST /subscriptions/quote', { status: 500, body: { error: 'internal' } });
+    renderAt('/plans/plan-lawn/payment');
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    api.on('POST /subscriptions/quote', { body: quoted });
+    await user().click(retry);
+    expect(await summary()).toHaveTextContent('Visit daysTue & Thu');
+  });
+
+  it('says when no pro is free or the season ends first, with the way back to the plan', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    api.on('POST /subscriptions/quote', { status: 409, body: { error: 'no_pro_available' } });
+    const first = renderAt('/plans/plan-lawn/payment');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pro near you is free for this plan then.');
+    expect(screen.queryByRole('group', { name: 'Pay with' })).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Back to your plan' }));
+    await picker();
+    expect(ticked()).toEqual(['Tue', 'Thu']);
+    first.unmount();
+    api.on('POST /subscriptions/quote', { status: 409, body: { error: 'off_season' } });
+    renderAt('/plans/plan-lawn/payment');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose another start.');
+  });
+
+  it('fetches new days when they were taken meanwhile, and never subscribes to them by itself', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    renderAt('/plans/plan-lawn/payment');
+    await agree();
+    api.on('POST /subscriptions', { status: 409, body: { error: 'no_pro_available' } });
+    api.on('POST /subscriptions/quote', { body: { ...quoted, days: [3, 6], preferredDaysMet: false } });
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    expect(await screen.findByText('Those days were taken just now. Please check the new days before you subscribe.')).toBeInTheDocument();
+    expect(await summary()).toHaveTextContent('Visit daysWed & Sat');
+    expect(api.calls.filter((c) => c === 'POST /subscriptions')).toHaveLength(1);
+    expect(api.calls.filter((c) => c === 'POST /subscriptions/quote')).toHaveLength(2);
+    // The terms are asked for again, then the new days are sent.
+    expect(screen.getByRole('button', { name: 'Accept the terms to subscribe' })).toBeDisabled();
+    api.on('POST /subscriptions', { status: 201, body: { subscription: created, payment: null } });
+    await agree();
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    await screen.findByRole('heading', { name: 'Lawn care is active' });
+    expect(api.bodies['POST /subscriptions']).toMatchObject({ days: [3, 6] });
+  });
+
+  it('shows the new price and dates when they changed while the page was open, and asks for the terms again', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    renderAt('/plans/plan-lawn/payment');
+    await agree();
+    api.on('POST /subscriptions', { status: 409, body: { error: 'quote_changed' } });
+    api.on('POST /subscriptions/quote', { body: { ...quoted, priceCents: 12345 } });
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    expect(await screen.findByText('The price or the dates have changed. Please check them before you subscribe.')).toBeInTheDocument();
+    expect(api.bodies['POST /subscriptions']).toMatchObject({
+      expected: { firstVisitOn: quoted.firstVisitOn, chargeNow: quoted.chargeNow, priceCents: quoted.priceCents },
+    });
+    expect(await summary()).toHaveTextContent('€123.45');
+    expect(screen.getByRole('button', { name: 'Accept the terms to subscribe' })).toBeDisabled();
+    expect(api.calls.filter((c) => c === 'POST /subscriptions')).toHaveLength(1);
+  });
+
+  it('subscribes once on a double click', async () => {
+    const api = builderApi();
+    saveDraft('u-customer', draftOf());
+    let finish: () => void = () => undefined;
+    api.on('POST /subscriptions', () => new Promise((resolve) => (finish = () => resolve({ status: 201, body: { subscription: created, payment: null } }))));
+    renderAt('/plans/plan-lawn/payment');
+    await agree();
+    const form = screen.getByRole('button', { name: /^Subscribe/ }).closest('form') as HTMLFormElement;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(api.calls).toContain('POST /subscriptions'));
+    act(() => finish());
+    expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
+    expect(api.calls.filter((c) => c === 'POST /subscriptions')).toHaveLength(1);
+  });
+
+  it('shows My plan when the customer went back while the plan was being made', async () => {
+    const api = builderApi();
+    api.on('GET /subscriptions/sub-1', { body: { subscription: created } });
+    let finish: () => void = () => undefined;
+    api.on('POST /subscriptions', () => new Promise((resolve) => (finish = () => resolve({ status: 201, body: { subscription: created, payment: null } }))));
+    const { router } = renderWithRouter('/plans/plan-lawn');
+    await picker();
+    await toPayment();
+    await agree();
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    await waitFor(() => expect(api.calls).toContain('POST /subscriptions'));
+    await act(() => router.navigate(-1));
+    act(() => finish());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/my-plans/sub-1'));
+    expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull();
+  });
+
+  const visa = { id: 'pm_card_visa', brand: 'visa', last4: '4242', expMonth: 8, expYear: 2030 };
 
   it('pays with a saved card and says so on the summary', async () => {
     const api = builderApi();
-    api.on('GET /payment-methods', {
-      body: { cards: [{ id: 'pm_card_visa', brand: 'visa', last4: '4242', expMonth: 8, expYear: 2030 }], cardsAvailable: true, last: null, publishableKey: null },
-    });
+    saveDraft('u-customer', draftOf());
+    api.on('GET /payment-methods', { body: { cards: [visa], cardsAvailable: true, last: null, publishableKey: null } });
     api.on('POST /subscriptions', { status: 201, body: { subscription: subscription(), payment: null } });
-    api.on('GET /subscriptions/sub-1', { body: { subscription: subscription() } });
-    renderAt('/plans/plan-lawn');
+    renderAt('/plans/plan-lawn/payment');
     expect(await screen.findByRole('radio', { name: /Visa •••• 4242/ })).toBeChecked();
-    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
+    await agree();
     await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
     expect(await screen.findByText('€64 monthly · Visa •••• 4242')).toBeInTheDocument();
     expect(api.bodies['POST /subscriptions']).toMatchObject({ paymentMethod: { type: 'card', cardId: 'pm_card_visa' }, acceptTerms: true });
   });
 
-  it('shows what is wrong with the address before sending anything', async () => {
+  it('confirms a saved card with the bank, then asks the server to check it (D91)', async () => {
     const api = builderApi();
-    api.on('GET /addresses', { body: { addresses: [], max: 10 } });
-    renderAt('/plans/plan-lawn');
-    await user().click(await screen.findByRole('checkbox', { name: 'Tue' }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
-    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
-    expect(screen.getByText('Enter the street and house number where the job is.')).toBeInTheDocument();
-    expect(screen.getByText('Choose your postcode.')).toBeInTheDocument();
-    expect(api.calls).not.toContain('POST /subscriptions');
-  });
-
-  it('agrees with the server rule for the first visit day', () => {
-    const today = '2026-11-23'; // a Monday
-    const season = { seasonal: false, seasonFrom: null, seasonTo: null };
-    expect(firstVisitDay(today, 'asap', [1], season)).toBe('2026-11-30');
-    expect(firstVisitDay(today, 'asap', [2, 4], season)).toBe('2026-11-24');
-    expect(firstVisitDay(today, 'next_week', [2], season)).toBe('2026-12-01');
-    expect(firstVisitDay(today, 'in_2_weeks', [3], season)).toBe('2026-12-09');
-    expect(firstVisitDay(today, 'asap', [], season)).toBeNull();
-    // A seasonal plan from April finds no day in the 4 planning weeks of November.
-    expect(firstVisitDay(today, 'asap', [2], { seasonal: true, seasonFrom: 4, seasonTo: 10 })).toBeNull();
-  });
-
-  it('charges the card on the first visit day, or today when the first visit is tomorrow (D91)', () => {
-    const today = '2026-11-23'; // a Monday
-    expect(firstChargeDay(today, '2026-11-24')).toBe('2026-11-23');
-    expect(firstChargeDay(today, '2026-11-25')).toBe('2026-11-25');
-    expect(firstChargeDay(today, '2026-12-02')).toBe('2026-12-02');
-  });
-
-  /** The builder's weekday checkbox for a calendar day, e.g. "Tue". */
-  const weekdayLabel = (day: string) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][isoWeekday(day) - 1] ?? '';
-  const shortDay = (day: string) => dayName(`${day}T12:00:00Z`, 'UTC');
-
-  it('says when the card is first charged: today when the first visit is tomorrow, else on the first visit day (D91)', async () => {
-    builderApi();
-    renderAt('/plans/plan-lawn');
-    const tomorrow = addDays(todayIn('Europe/Berlin'), 1);
-    await user().click(await screen.findByRole('checkbox', { name: weekdayLabel(tomorrow) }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
-    const summary = screen.getByRole('region', { name: 'Your monthly price' });
-    expect(summary).toHaveTextContent('Your card is charged today, as your first visit is tomorrow, then every month on that date.');
-    expect(screen.getByRole('button', { name: 'Subscribe · €49/month' })).toBeEnabled();
-
-    await user().click(screen.getByRole('radio', { name: 'Next week' }));
-    const first = addDays(tomorrow, 7);
-    expect(summary).toHaveTextContent(`Your card is charged on ${shortDay(first)}, then every month on that date.`);
-    expect(screen.getByRole('button', { name: `Subscribe — first charge on ${shortDay(first)}` })).toBeEnabled();
-  });
-
-  it('only sets up a new card, without paying, when the first charge is on the first visit day (D91)', async () => {
-    const api = builderApi();
-    const waiting = subscription({ status: 'awaiting_payment', startedAt: null, billingStartsAt: '2026-12-01T23:00:00.000Z', visits: [] });
-    const started = subscription({ status: 'active', startedAt: null, billingStartsAt: '2026-12-01T23:00:00.000Z' });
+    saveDraft('u-customer', draftOf());
+    api.on('GET /payment-methods', { body: { cards: [visa], cardsAvailable: true, last: null, publishableKey: 'pk_test_1' } });
+    const waiting = subscription({ status: 'awaiting_payment', visits: [] });
     api.on('POST /subscriptions', {
       status: 201,
       body: { subscription: waiting, payment: { clientSecret: 'seti_1_secret', publishableKey: 'pk_test_1', confirm: 'setup' } },
     });
-    api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: started } });
-    renderAt('/plans/plan-lawn');
-    await user().click(await screen.findByRole('checkbox', { name: 'Tue' }));
-    await user().click(screen.getByRole('radio', { name: 'Next week' }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
-    await user().click(screen.getByRole('button', { name: /^Subscribe — first charge on/ }));
-
-    // The card form saves the card and says when it is first charged; nothing is paid now.
-    const save = await screen.findByRole('button', { name: 'Save my card — first charge on Wed 2 Dec' });
-    await user().click(save);
+    api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: subscription() } });
+    renderAt('/plans/plan-lawn/payment');
+    await agree();
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
     expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
-    expect(stripe.confirmSetup).toHaveBeenCalledTimes(1);
-    expect(stripe.confirmPayment).not.toHaveBeenCalled();
+    expect(stripe.handleNextAction).toHaveBeenCalledTimes(1);
     expect(api.calls).toContain('POST /subscriptions/sub-1/payment/check');
   });
 
-  it('sets up the wallet card instead of paying when the first charge is later (D91)', async () => {
+  for (const confirm of ['setup', 'payment'] as const) {
+    it(`${confirm === 'setup' ? 'only sets up' : 'pays with'} a new card when the first charge is ${confirm === 'setup' ? 'later' : 'today'} (D91)`, async () => {
+      const api = builderApi();
+      saveDraft('u-customer', draftOf());
+      api.on('POST /subscriptions/quote', { body: { ...quoted, chargeNow: confirm === 'payment' } });
+      const waiting = subscription({ status: 'awaiting_payment', startedAt: null, billingStartsAt: quoted.billingStartsAt, visits: [] });
+      api.on('POST /subscriptions', {
+        status: 201,
+        body: { subscription: waiting, payment: { clientSecret: 'secret_1', publishableKey: 'pk_test_1', confirm } },
+      });
+      api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: subscription() } });
+      renderAt('/plans/plan-lawn/payment');
+      await agree();
+      await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+      await user().click(await screen.findByRole('button', { name: confirm === 'setup' ? 'Save my card — first charge on Tue 4 Jun' : /€64\/month/ }));
+      expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
+      expect(stripe.confirmSetup).toHaveBeenCalledTimes(confirm === 'setup' ? 1 : 0);
+      expect(stripe.confirmPayment).toHaveBeenCalledTimes(confirm === 'setup' ? 0 : 1);
+    });
+
+    it(`${confirm === 'setup' ? 'sets up' : 'pays with'} the wallet card as the first charge needs (D91)`, async () => {
+      const api = builderApi();
+      saveDraft('u-customer', draftOf());
+      api.on('POST /subscriptions/quote', { body: { ...quoted, chargeNow: confirm === 'payment' } });
+      api.on('GET /payment-methods', { body: { cards: [], cardsAvailable: true, last: null, publishableKey: 'pk_test_1' } });
+      const waiting = subscription({ status: 'awaiting_payment', startedAt: null, visits: [] });
+      api.on('POST /subscriptions', {
+        status: 201,
+        body: { subscription: waiting, payment: { clientSecret: 'secret_1', publishableKey: 'pk_test_1', confirm } },
+      });
+      api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: subscription() } });
+      renderAt('/plans/plan-lawn/payment');
+      await user().click(await screen.findByRole('radio', { name: /Apple Pay/ }));
+      expect(screen.queryByRole('button', { name: 'Pay with wallet' })).not.toBeInTheDocument();
+      await agree();
+      await user().click(screen.getByRole('button', { name: 'Pay with wallet' }));
+      expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
+      expect(api.bodies['POST /subscriptions']).toMatchObject({ paymentMethod: { type: 'apple_pay' } });
+      const [used, other] = confirm === 'setup' ? [stripe.confirmSetup, stripe.confirmPayment] : [stripe.confirmPayment, stripe.confirmSetup];
+      expect(used).toHaveBeenCalledWith(expect.objectContaining({ clientSecret: 'secret_1' }));
+      expect(other).not.toHaveBeenCalled();
+    });
+  }
+
+  it('goes on with the same plan when the wallet failed after it was made', async () => {
     const api = builderApi();
+    saveDraft('u-customer', draftOf());
     api.on('GET /payment-methods', { body: { cards: [], cardsAvailable: true, last: null, publishableKey: 'pk_test_1' } });
-    const waiting = subscription({ status: 'awaiting_payment', startedAt: null, billingStartsAt: '2026-12-01T23:00:00.000Z', visits: [] });
+    const waiting = subscription({ status: 'awaiting_payment', startedAt: null, visits: [] });
     api.on('POST /subscriptions', {
       status: 201,
-      body: { subscription: waiting, payment: { clientSecret: 'seti_1_secret', publishableKey: 'pk_test_1', confirm: 'setup' } },
+      body: { subscription: waiting, payment: { clientSecret: 'secret_1', publishableKey: 'pk_test_1', confirm: 'setup' } },
     });
-    api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: subscription({ startedAt: null }) } });
-    renderAt('/plans/plan-lawn');
+    api.on('POST /subscriptions/sub-1/payment/check', { body: { subscription: subscription() } });
+    stripe.confirmSetup.mockImplementationOnce(async () => ({ error: { message: 'Your card was declined.' } }));
+    renderAt('/plans/plan-lawn/payment');
     await user().click(await screen.findByRole('radio', { name: /Apple Pay/ }));
-    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
-    await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
-    await user().click(screen.getByRole('checkbox', { name: 'I agree to the subscription terms' }));
+    await agree();
     await user().click(screen.getByRole('button', { name: 'Pay with wallet' }));
+    expect(await screen.findByText('Your card was declined.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument();
+    await user().click(screen.getByRole('radio', { name: /Another card/ }));
+    await user().click(screen.getByRole('button', { name: /^Subscribe/ }));
+    await user().click(await screen.findByRole('button', { name: /^Save my card/ }));
     expect(await screen.findByRole('heading', { name: 'Lawn care is active' })).toBeInTheDocument();
-    expect(stripe.confirmSetup).toHaveBeenCalledWith(expect.objectContaining({ clientSecret: 'seti_1_secret' }));
-    expect(stripe.confirmPayment).not.toHaveBeenCalled();
+    expect(api.calls.filter((c) => c === 'POST /subscriptions')).toHaveLength(1);
   });
 });
 

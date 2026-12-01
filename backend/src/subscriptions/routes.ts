@@ -33,10 +33,10 @@ import {
   BILLING_START,
   billingStart,
   chooseRegularPro,
-  dayAnchor,
   dropUnpaidSubscription,
   firstVisitDay,
   monthlyPrice,
+  newPlanPattern,
   plannedStarts,
   planVisits,
   recordPaidMonth,
@@ -47,6 +47,7 @@ import {
   type SubscriptionRow,
   type TimeWindow,
 } from './service.js';
+import { resolveDays } from './quote.js';
 import { MAX_SKIPS_PER_MONTH, skipVisit, undoSkip } from './skips.js';
 
 interface PlanRow {
@@ -69,24 +70,45 @@ interface PlanRow {
   stripeProductId: string | null;
 }
 
-interface SubscribeBody {
+/** What the Plan builder chooses, for the price and days (D120) and for subscribing. */
+interface PlanChoiceBody {
   planId: string;
   /** How often the pro comes; the plan's own frequency when left out (D90). */
   frequency?: Frequency;
   size: PlanSize;
-  days: number[];
   timeWindow: TimeWindow;
   /** When the first visit is (D90); as soon as possible when left out. */
   start?: StartOption;
-  address: string;
   postcode: string;
-  notes?: string;
   withAddon: boolean;
+}
+
+interface QuoteBody extends PlanChoiceBody {
+  /** Any number of weekdays the customer would like; none is fine (D120). */
+  preferredDays: number[];
+}
+
+interface SubscribeBody extends PlanChoiceBody {
+  days: number[];
+  address: string;
+  notes?: string;
   /** How the first month is paid (D90); without it, a new card in the browser. */
   paymentMethod?: { type: PaymentChoice; cardId?: string };
+  /** What the payment page showed (D120): subscribing is refused when it is no longer so. Left out, nothing is compared. */
+  expected?: { firstVisitOn: string; chargeNow: boolean; priceCents: number };
   /** The customer ticked "I agree to the subscription terms" (D90). */
   acceptTerms: true;
 }
+
+const PLAN_CHOICE_PROPERTIES = {
+  planId: { type: 'string', format: 'uuid' },
+  frequency: { type: 'string', enum: FREQUENCIES },
+  size: { type: 'string', enum: ['S', 'M', 'L'] },
+  timeWindow: { type: 'string', enum: ['morning', 'afternoon'] },
+  start: { type: 'string', enum: Object.keys(START_OFFSET_DAYS) },
+  postcode: { type: 'string', minLength: 2, maxLength: POSTCODE_INPUT_MAX_LENGTH },
+  withAddon: { type: 'boolean' },
+} as const;
 
 /**
  * When a cancelled plan ends (D90): its minimum term's end, or 30 days' notice from now if that is later. The
@@ -175,6 +197,76 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
     };
   }
 
+  /**
+   * The plan, how often and the postcode a customer chose, checked the same for the price and days (D120) and for
+   * subscribing; only subscribing names the exact days.
+   */
+  async function checkPlanChoice(body: PlanChoiceBody, days?: number[]): Promise<{ plan: PlanRow; frequency: Frequency; postcode: string }> {
+    const plan = await publishedPlan(body.planId);
+    const frequency = body.frequency ?? plan.frequency;
+    // One day a week for every 2 weeks and once a week, two for twice and three for three times a week.
+    if (days && days.length !== DAYS_PER_WEEK[frequency]) {
+      throw badRequest('wrong_number_of_days');
+    }
+    if (body.withAddon && !plan.addonName) {
+      throw badRequest('plan_has_no_extra');
+    }
+    const postcode = normalizePostcode(body.postcode);
+    const served = await pool.query('SELECT 1 FROM postcodes WHERE code = $1 AND active', [postcode]);
+    if (!served.rowCount) {
+      throw badRequest('postcode_not_served');
+    }
+    if (plan.seasonal) {
+      const month = await pool.query<{ m: number }>('SELECT extract(month FROM now() AT TIME ZONE $1)::int AS m', [config.timezone]);
+      const now = month.rows[0]?.m ?? 1;
+      if (now < (plan.seasonFrom ?? 1) || now > (plan.seasonTo ?? 12)) {
+        throw conflict('off_season');
+      }
+    }
+    return { plan, frequency, postcode };
+  }
+
+  // What the payment page shows before paying (D120): the days the plan gets, its first visit, price and first
+  // charge. Nothing is written or held, and nothing says which pro it would be: subscribing checks everything again.
+  app.post<{ Body: QuoteBody }>(
+    '/subscriptions/quote',
+    {
+      preHandler: guards.customer,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['planId', 'size', 'preferredDays', 'timeWindow', 'postcode', 'withAddon'],
+          additionalProperties: false,
+          properties: {
+            ...PLAN_CHOICE_PROPERTIES,
+            preferredDays: { type: 'array', maxItems: 7, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 7 } },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { preferredDays, timeWindow, start, size, withAddon } = request.body;
+      const { plan, frequency, postcode } = await checkPlanChoice(request.body);
+      const resolved = await resolveDays(
+        pool,
+        { plan, frequency, preferredDays, timeWindow, start: start ?? 'asap', postcode, customerId: currentUser(request).id },
+        config.timezone,
+      );
+      if (typeof resolved === 'string') {
+        throw conflict(resolved);
+      }
+      const billing = await billingStart(pool, resolved.firstVisitOn, config.timezone);
+      return {
+        days: resolved.days,
+        firstVisitOn: resolved.firstVisitOn,
+        chargeNow: billing.chargeNow,
+        billingStartsAt: billing.at,
+        priceCents: monthlyPrice(plan, { frequency, size, withAddon }),
+        preferredDaysMet: resolved.preferredDaysMet,
+      };
+    },
+  );
+
   app.post<{ Body: SubscribeBody }>(
     '/subscriptions',
     {
@@ -185,16 +277,10 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
           required: ['planId', 'size', 'days', 'timeWindow', 'address', 'postcode', 'withAddon', 'acceptTerms'],
           additionalProperties: false,
           properties: {
-            planId: { type: 'string', format: 'uuid' },
-            frequency: { type: 'string', enum: FREQUENCIES },
-            size: { type: 'string', enum: ['S', 'M', 'L'] },
+            ...PLAN_CHOICE_PROPERTIES,
             days: { type: 'array', minItems: 1, maxItems: 3, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 7 } },
-            timeWindow: { type: 'string', enum: ['morning', 'afternoon'] },
-            start: { type: 'string', enum: Object.keys(START_OFFSET_DAYS) },
             address: { type: 'string', minLength: 3, maxLength: 200, pattern: '\\S' },
-            postcode: { type: 'string', minLength: 2, maxLength: POSTCODE_INPUT_MAX_LENGTH },
             notes: { type: 'string', maxLength: 1000 },
-            withAddon: { type: 'boolean' },
             paymentMethod: {
               type: 'object',
               required: ['type'],
@@ -202,6 +288,16 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
               properties: {
                 type: { type: 'string', enum: PAYMENT_CHOICES },
                 cardId: { type: 'string', minLength: 1, maxLength: 255 },
+              },
+            },
+            expected: {
+              type: 'object',
+              required: ['firstVisitOn', 'chargeNow', 'priceCents'],
+              additionalProperties: false,
+              properties: {
+                firstVisitOn: { type: 'string', format: 'date' },
+                chargeNow: { type: 'boolean' },
+                priceCents: { type: 'integer', minimum: 0 },
               },
             },
             // Ticking "I agree to the subscription terms" is required; anything but true is refused.
@@ -213,27 +309,7 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
     async (request, reply) => {
       const customer = currentUser(request);
       const body = request.body;
-      const plan = await publishedPlan(body.planId);
-      const frequency = body.frequency ?? plan.frequency;
-      // One day a week for every 2 weeks and once a week, two for twice and three for three times a week.
-      if (body.days.length !== DAYS_PER_WEEK[frequency]) {
-        throw badRequest('wrong_number_of_days');
-      }
-      if (body.withAddon && !plan.addonName) {
-        throw badRequest('plan_has_no_extra');
-      }
-      const postcode = normalizePostcode(body.postcode);
-      const served = await pool.query('SELECT 1 FROM postcodes WHERE code = $1 AND active', [postcode]);
-      if (!served.rowCount) {
-        throw badRequest('postcode_not_served');
-      }
-      if (plan.seasonal) {
-        const month = await pool.query<{ m: number }>('SELECT extract(month FROM now() AT TIME ZONE $1)::int AS m', [config.timezone]);
-        const now = month.rows[0]?.m ?? 1;
-        if (now < (plan.seasonFrom ?? 1) || now > (plan.seasonTo ?? 12)) {
-          throw conflict('off_season');
-        }
-      }
+      const { plan, frequency, postcode } = await checkPlanChoice(body, body.days);
       // A saved card must be one of this customer's cards, checked before anything is held (as in D73).
       const choice: PaymentChoice = body.paymentMethod?.type ?? 'new_card';
       const cardId = choice === 'card' ? (body.paymentMethod?.cardId ?? null) : null;
@@ -269,17 +345,16 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
         }
         // Billing starts on the first visit day (D91), or now when that day begins within 24 hours.
         const billing = await billingStart(client, firstDay, config.timezone);
-        const pattern = {
-          days,
-          frequency,
-          timeWindow: body.timeWindow,
-          visitMinutes: plan.visitMinutes,
-          ...seasonRule,
-          // Every-2-weeks plans visit in the first visit's week, then every other week.
-          anchor: dayAnchor(firstDay),
-          until: null,
-          from: firstDay,
-        };
+        // Never charges another amount, or on another day, than the customer was shown (D120): e.g. the page was open
+        // past midnight, or the team changed the price.
+        const { expected } = body;
+        if (
+          expected &&
+          (expected.firstVisitOn !== firstDay || expected.chargeNow !== billing.chargeNow || expected.priceCents !== priceCents)
+        ) {
+          throw conflict('quote_changed');
+        }
+        const pattern = newPlanPattern({ plan, days, frequency, timeWindow: body.timeWindow, firstDay });
         const starts = await plannedStarts(client, pattern, config.timezone);
         const proId = await chooseRegularPro(client, {
           categoryId: plan.categoryId,

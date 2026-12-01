@@ -1178,6 +1178,19 @@ export interface PublicPlan extends Plan {
   fromCents: number;
 }
 
+/** What `POST /subscriptions/quote` answers (D120): the days a new plan gets, and what it costs from when. */
+export interface PlanQuote {
+  days: number[];
+  /** The first visit's day, 'YYYY-MM-DD'. */
+  firstVisitOn: string;
+  /** The first month is charged on subscribing, as the first visit is tomorrow (D91). */
+  chargeNow: boolean;
+  billingStartsAt: string;
+  priceCents: number;
+  /** As many of the preferred days as the plan has visits a week, or all of them. */
+  preferredDaysMet: boolean;
+}
+
 /** When the first visit of a new plan is (D90). */
 export type PlanStart = 'asap' | 'next_week' | 'in_2_weeks';
 
