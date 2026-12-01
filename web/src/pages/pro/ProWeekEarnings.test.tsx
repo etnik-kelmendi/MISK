@@ -98,7 +98,6 @@ describe('My week (D99)', () => {
     api.on('GET /pro/jobs', { body: { jobs: [jobAt('j1', now, 4797)] } });
     api.on('GET /pro/visits', { body: { visits: [visitAt('v1', now, 3500), visitAt('v2', new Date(now.getTime() + 2 * DAY), 3500)] } });
     api.on('GET /pro/plans', { body: { plans: [] } });
-    api.on('GET /pro/earnings/summary', { body: { summary } });
     api.on('GET /pro/availability', { body: { availability: current.availability } });
     api.on('PUT /pro/online', { body: { online: false, availability: { ...availability, onlineNow: false } } });
     return { api, now };
@@ -144,7 +143,7 @@ describe('My week (D99)', () => {
     expect(screen.getByText('Day off')).toBeInTheDocument();
   });
 
-  it('marks a day off set in Availability, shows the holiday banner, and links the Availability and payout cards', async () => {
+  it('marks a day off set in Availability and shows the holiday banner, which says where Availability is (D122)', async () => {
     const now = new Date();
     const off = new Date(now.getTime() + 3 * DAY);
     weekApi({
@@ -154,29 +153,50 @@ describe('My week (D99)', () => {
         workingDays: [1, 2, 3, 4, 5],
         daysOff: [{ id: 'd1', day: dayKeyOf(off) }],
         holidays: [{ id: 'h1', startsOn: '2026-12-20', endsOn: '2026-12-24' }],
+        visitsOnDaysOff: [
+          {
+            id: 'v9',
+            startsAt: '2026-12-21T09:00:00.000Z',
+            planName: 'Lawn care',
+            customerName: 'Sara',
+            address: '12 Linden Street',
+            teamAsked: false,
+          },
+        ],
       },
     });
     renderAt('/pro/week');
     expect(await screen.findByText('Holiday: 20 Dec 2026 – 24 Dec 2026.')).toBeInTheDocument();
-    expect(screen.getByText(/No new offers then\./)).toBeInTheDocument();
-
-    const card = screen.getByRole('link', { name: /Availability/ });
-    expect(card).toHaveAttribute('href', '/pro/availability');
-    expect(card).toHaveTextContent('Mon, Tue, Wed, Thu, Fri · 08:00–18:00 · 1 day off');
-
-    const payout = await screen.findByRole('link', { name: /Next payout/ });
-    expect(payout).toHaveAttribute('href', '/pro/earnings');
-    expect(payout).toHaveTextContent('Next payout: 27 Nov 2026');
-    expect(payout).toHaveTextContent('€120 ready · €45.50 pending · to •••• 3000');
+    expect(screen.getByText(/No new offers then./)).toBeInTheDocument();
+    expect(screen.getByText(/open Availability in Profile to move them/)).toBeInTheDocument();
 
     await user().click(await screen.findByRole('button', { name: dayNameOf(off) }));
     const heading = screen.getByRole('heading', { name: new RegExp(`^${dayNameOf(off)} · 0 jobs`) });
     expect(within(heading).getByText('Day off')).toBeInTheDocument();
+  });
 
-    // The Availability page opened from the card goes back to My week.
-    await user().click(card);
-    const back = await screen.findByRole('link', { name: 'Back' });
-    expect(back).toHaveAttribute('href', '/pro/week');
+  it('has no Availability card and no payout card, and never asks for the earnings summary (D122)', async () => {
+    const { api } = weekApi();
+    renderAt('/pro/week');
+    expect(await screen.findByRole('heading', { name: 'Earnings by day' })).toBeInTheDocument();
+    await waitFor(() => expect(api.calls).toContain('GET /pro/plans'));
+    expect(screen.queryByRole('link', { name: /Availability/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Next payout/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ready · /)).not.toBeInTheDocument();
+    expect(document.querySelector('.body a[href="/pro/availability"], .body a[href="/pro/earnings"]')).toBeNull();
+    // Earnings is a tab of the pro app, not a card on this page.
+    expect(api.calls).not.toContain('GET /pro/earnings/summary');
+    expect(api.calls).not.toContain('GET /pro/availability');
+  });
+
+  it('keeps the Availability page in the Profile, and its back arrow always returns there (D122)', async () => {
+    const { api } = weekApi();
+    renderAt('/pro/profile');
+    await user().click(await screen.findByRole('link', { name: /Availability/ }));
+    expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', '/pro/profile');
+    expect(api.calls).toContain('GET /pro/availability');
+    await user().click(screen.getByRole('link', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Daniel' })).toBeInTheDocument();
   });
 
   it('counts the 7 days on the calendar, so a clock change neither skips nor repeats a day', () => {
@@ -291,7 +311,7 @@ describe('Availability (D99)', () => {
     expect(await screen.findByText('MISK is finding a stand-in')).toBeInTheDocument();
   });
 
-  it('goes back to the Profile when not opened from My week', async () => {
+  it('goes back to the Profile', async () => {
     availabilityApi();
     renderAt('/pro/availability');
     expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', '/pro/profile');

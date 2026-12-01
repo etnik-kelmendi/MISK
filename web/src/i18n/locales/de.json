@@ -974,7 +974,7 @@
     "recurring": "Regelmäßige Besuche",
     "holiday": "Urlaub: {{range}}.",
     "holidayText": "Dann gibt es keine neuen Anfragen.",
-    "holidayVisits": "Plan-Besuche an diesen Tagen brauchen dich: Öffne Verfügbarkeit, um sie zu verschieben oder an einen anderen Profi abzugeben.",
+    "holidayVisits": "Plan-Besuche an diesen Tagen brauchen dich: Öffne im Profil die Verfügbarkeit, um sie zu verschieben oder an einen anderen Profi abzugeben.",
     "byDay": "Verdienst pro Tag",
     "tapDay": "Tippe auf einen Tag",
     "today": "Heute",
@@ -984,15 +984,7 @@
     "jobsList": "Aufträge am {{day}}",
     "dayOff": "Freier Tag",
     "plan": "Plan",
-    "oneOff": "Einmalig",
-    "availability": "Verfügbarkeit",
-    "noWorkingDays": "Keine Arbeitstage",
-    "daysOff_one": "{{count}} freier Tag",
-    "daysOff_other": "{{count}} freie Tage",
-    "edit": "Bearbeiten",
-    "nextPayout": "Nächste Auszahlung: {{date}}",
-    "payoutLine": "{{ready}} bereit · {{pending}} ausstehend",
-    "payoutTo": "an •••• {{last4}}"
+    "oneOff": "Einmalig"
   },
   "payouts": {
     "title": "Auszahlungen",
@@ -3108,6 +3100,7 @@
     "more_one": "und 1 weitere neue Nachricht",
     "more_other": "und {{count}} weitere neue Nachrichten",
     "open": "Nachrichten öffnen",
+    "viewRequest": "Auftragsanfrage ansehen",
     "dismiss": "Neue Nachricht schließen",
     "newFromTeam": "Neue Nachricht vom MISK-Team",
     "fromTeam": "Vom MISK-Team"

@@ -104,4 +104,20 @@ describe('sending with the pro switches', () => {
     await sent('visit_skipped');
     expect(await pushed()).toEqual([{ title: 'MISK', body: 'A visit_skipped message' }]);
   });
+
+  it('marks only a new job request push as a request, for an open app to answer (D122)', async () => {
+    const link = '/pro';
+    const channels = { push: true, sms: false, email: false };
+    await t.pool.query('DELETE FROM notifications');
+    await enqueue(t.pool, proId, 'job_offer', 'New request', { link, channels });
+    expect(await pushed()).toEqual([{ title: 'MISK', body: 'New request', url: '/pro', offer: { sound: true, request: true, to: proId } }]);
+    // A job the team gave the pro leads to Messages (no link), so it is no request and is always shown.
+    await t.pool.query('DELETE FROM notifications');
+    await enqueue(t.pool, proId, 'job_offer', 'The team gave you a job', { channels });
+    expect(await pushed()).toEqual([{ title: 'MISK', body: 'The team gave you a job', offer: { sound: true } }]);
+    // The same link on another kind is no request either, and carries no offer at all.
+    await t.pool.query('DELETE FROM notifications');
+    await enqueue(t.pool, proId, 'visit_skipped', 'Skipped', { link, channels });
+    expect(await pushed()).toEqual([{ title: 'MISK', body: 'Skipped', url: '/pro' }]);
+  });
 });

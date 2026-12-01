@@ -974,7 +974,7 @@
     "recurring": "Recurring visits",
     "holiday": "Holiday: {{range}}.",
     "holidayText": "No new offers then.",
-    "holidayVisits": "Plan visits on those days need you: open Availability to move them or give them to another pro.",
+    "holidayVisits": "Plan visits on those days need you: open Availability in Profile to move them or give them to another pro.",
     "byDay": "Earnings by day",
     "tapDay": "Tap a day",
     "today": "Today",
@@ -984,15 +984,7 @@
     "jobsList": "Jobs on {{day}}",
     "dayOff": "Day off",
     "plan": "Plan",
-    "oneOff": "One-off",
-    "availability": "Availability",
-    "noWorkingDays": "No working days",
-    "daysOff_one": "{{count}} day off",
-    "daysOff_other": "{{count}} days off",
-    "edit": "Edit",
-    "nextPayout": "Next payout: {{date}}",
-    "payoutLine": "{{ready}} ready · {{pending}} pending",
-    "payoutTo": "to •••• {{last4}}"
+    "oneOff": "One-off"
   },
   "payouts": {
     "title": "Payouts",
@@ -3108,6 +3100,7 @@
     "more_one": "and 1 more new message",
     "more_other": "and {{count}} more new messages",
     "open": "Open messages",
+    "viewRequest": "View job request",
     "dismiss": "Close the new message",
     "newFromTeam": "New message from the MISK team",
     "fromTeam": "From the MISK team"

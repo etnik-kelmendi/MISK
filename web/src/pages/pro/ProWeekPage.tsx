@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
-import type { EarningsSummary, ProAvailability, ProProfile } from '../../api/types';
+import type { ProAvailability, ProProfile } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
@@ -12,10 +12,8 @@ import { dayKey, dayName, dayParts, euro, isoWeekday, longDate, time, zonedToIso
 import { loadSchedule, type ScheduleItem } from '../../lib/proSchedule';
 import { OnlineSwitch, saveOnline } from './OnlineSwitch';
 import { ProPlansSection } from './ProVisitPage';
-import { displayLocale } from '../../lib/locale';
 
 const DAY_MS = 24 * 3600 * 1000;
-const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** Counted in the week: everything except a visit the customer skipped (D90). */
 const counts = (item: ScheduleItem) => item.status !== 'skipped' && item.status !== 'cancelled';
@@ -40,63 +38,6 @@ export function nextSevenDays(start: Date, timezone: string): string[] {
     const key = addDays(first, i);
     return zonedToIso(key, '12:00', timezone) ?? `${key}T12:00:00.000Z`;
   });
-}
-
-/** "Mon, Tue, Wed" for the pro's working days, in the market's short weekday names. */
-function workingDaysText(days: number[], noDays: string): string {
-  if (days.length === 0) return noDays;
-  // 5 January 2026 was a Monday.
-  return WEEKDAYS.filter((day) => days.includes(day))
-    .map((day) => new Intl.DateTimeFormat(displayLocale(), { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + day, 12))))
-    .join(', ');
-}
-
-/** The Availability card (D99): working days, hours and days off, opening the Availability page. */
-function AvailabilityCard({ availability }: { availability: ProAvailability }) {
-  const { t } = useTranslation();
-  const summary = [
-    workingDaysText(availability.workingDays, t('week.noWorkingDays')),
-    `${availability.workStart}–${availability.workEnd}`,
-    ...(availability.daysOff.length ? [t('week.daysOff', { count: availability.daysOff.length })] : []),
-  ].join(' · ');
-  return (
-    // The back arrow of the Availability page returns here rather than to the Profile.
-    <Link to="/pro/availability" state={{ back: '/pro/week' }} className="card row link-card gap8">
-      <span className="tile-icon" aria-hidden="true">
-        <Icon name="clock" />
-      </span>
-      <span className="grow min0">
-        <span className="b small block">{t('week.availability')}</span>
-        <span className="tiny muted">{summary}</span>
-      </span>
-      <span className="mini-btn" aria-hidden="true">
-        {t('week.edit')}
-      </span>
-    </Link>
-  );
-}
-
-/** The payout card (D99): the next payout day, what is ready and pending, opening the Earnings page. */
-function PayoutCard() {
-  const { t } = useTranslation();
-  const api = useApi();
-  const load = useCallback(() => api.get<{ summary: EarningsSummary }>('/pro/earnings/summary'), [api]);
-  const { state } = useResource(load);
-  if (state.status !== 'ready') return null;
-  const { summary } = state.data;
-  return (
-    <Link to="/pro/earnings" className="card row link-card gap8">
-      <Icon name="card" />
-      <span className="grow min0">
-        <span className="b small block">{t('week.nextPayout', { date: longDate(summary.nextPayoutOn, 'UTC') })}</span>
-        <span className="tiny muted">
-          {t('week.payoutLine', { ready: euro(summary.readyCents), pending: euro(summary.pendingCents) })}
-          {summary.bankLast4 && ` · ${t('week.payoutTo', { last4: summary.bankLast4 })}`}
-        </span>
-      </span>
-      <Icon name="chevR" />
-    </Link>
-  );
 }
 
 /** One job or plan visit of the chosen day: plan visits have an orange edge, one-off jobs a green one. */
@@ -126,7 +67,7 @@ function DayItem({ item, timezone }: { item: ScheduleItem; timezone: string }) {
   );
 }
 
-/** My week (D86, D99): the next 7 days with their earnings, the chosen day's jobs, availability and payouts. */
+/** My week (D86, D122): the next 7 days with their earnings and the chosen day's jobs; availability and payouts have their own pages. */
 export function ProWeekPage() {
   const { t } = useTranslation();
   const api = useApi();
@@ -193,7 +134,6 @@ export function ProWeekPage() {
             </p>
           </div>
         ))}
-        {availability && <AvailabilityCard availability={availability} />}
         <ResourceState state={jobs.state} reload={jobs.reload}>
           {(items) => {
             const byDay = new Map<string, ScheduleItem[]>();
@@ -276,7 +216,6 @@ export function ProWeekPage() {
             );
           }}
         </ResourceState>
-        {current?.status === 'approved' && <PayoutCard />}
         {/* The plans in the pro's trades moved here from the Jobs page, which follows the design (D86). */}
         <ProPlansSection />
       </div>

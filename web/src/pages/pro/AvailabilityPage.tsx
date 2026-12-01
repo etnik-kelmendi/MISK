@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { HandOverResult, ProAvailability, VisitOnDayOff } from '../../api/types';
@@ -31,12 +31,6 @@ function dayLabel(day: string): string {
 }
 
 type Change = (next: ProAvailability) => void;
-
-/** Where the back arrow goes: My week when the page was opened from its Availability card, else the Profile. */
-function backPath(state: unknown): string {
-  const back = (state as { back?: unknown } | null)?.back;
-  return back === '/pro/week' ? '/pro/week' : '/pro/profile';
-}
 
 /** Seven buttons, Monday to Sunday, each switching a working day on or off; saved at once (D99). */
 function WorkingDays({ availability, onChange }: { availability: ProAvailability; onChange: Change }) {
@@ -580,7 +574,6 @@ function OnDaysOff({ availability, onChange, prompt }: { availability: ProAvaila
 export function AvailabilityPage() {
   const { t } = useTranslation();
   const api = useApi();
-  const location = useLocation();
   const load = useCallback(() => api.get<{ availability: ProAvailability }>('/pro/availability'), [api]);
   const { state, reload, update } = useResource(load);
   const [prompt, setPrompt] = useState(false);
@@ -596,7 +589,7 @@ export function AvailabilityPage() {
 
   return (
     <>
-      <AppHeader title={t('availability.title')} back={backPath(location.state)} />
+      <AppHeader title={t('availability.title')} back="/pro/profile" />
       <div className="body">
         <ResourceState state={state} reload={reload}>
           {({ availability }) => (

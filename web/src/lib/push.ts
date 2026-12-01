@@ -55,3 +55,30 @@ export async function turnPushOff(api: Api): Promise<PushState> {
   }
   return 'off';
 }
+
+/** What the service worker asks an open app before it shows a push about a new job request (D122). */
+export interface JobRequestMessage {
+  type: 'misk-job-request';
+  /** The id of the user the request is for. */
+  to: string;
+}
+
+/** What the app answers over the port that comes with the question: it shows the request, so no notification. */
+export interface JobRequestAnswer {
+  handled: true;
+}
+
+/** The "offer" part of a push payload (D100, D122), as the service worker receives it. */
+export interface PushOffer {
+  sound: boolean;
+  /** Only on a new job request, not on a job the team gave the pro. */
+  request?: true;
+  to?: string;
+}
+
+/** True when a message from the service worker is the question about a new job request, and well formed. */
+export function isJobRequestMessage(data: unknown): data is JobRequestMessage {
+  if (typeof data !== 'object' || data === null) return false;
+  const message = data as Record<string, unknown>;
+  return message.type === 'misk-job-request' && typeof message.to === 'string' && message.to !== '';
+}

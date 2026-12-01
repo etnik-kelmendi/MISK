@@ -236,6 +236,16 @@ interface OutboxRow {
   link: string | null;
   /** Only for a job offer: the pro's "Offer sound" choice (D100). */
   offer_sound: boolean | null;
+  kind: NotificationKind;
+  user_id: string;
+}
+
+/** Where a new job request leads: the Jobs page of the pro app, which shows it with its card (D122). */
+export const JOB_REQUEST_LINK = '/pro';
+
+/** A new job request, as opposed to a job the team gave a pro: the same kind, but it leads to the Jobs page. */
+export function isJobRequest(row: { kind: string; link: string | null }): boolean {
+  return row.kind === 'job_offer' && row.link === JOB_REQUEST_LINK;
 }
 
 /**
@@ -262,7 +272,8 @@ export async function dispatchOnce(pool: Pool, senders: Senders, log: FastifyBas
      SELECT c.id, c.channel, c.phone, c.email, c.subject, c.body, ps.endpoint, ps.p256dh, ps.auth, c.link,
        -- A job offer's push carries the pro's "Offer sound" choice (D100).
        CASE WHEN c.kind = 'job_offer' THEN COALESCE((SELECT np.enabled FROM user_notification_prefs np
-         WHERE np.user_id = c.user_id AND np.topic = 'offer_sound'), true) END AS offer_sound
+         WHERE np.user_id = c.user_id AND np.topic = 'offer_sound'), true) END AS offer_sound,
+       c.kind, c.user_id
      FROM claimed c LEFT JOIN push_subscriptions ps ON ps.id = c.push_subscription_id`,
     [MAX_ATTEMPTS, RETRY_AFTER_SECONDS, STUCK_AFTER_SECONDS, BATCH_SIZE],
   );
@@ -295,12 +306,17 @@ export async function dispatchOnce(pool: Pool, senders: Senders, log: FastifyBas
           await finish(row.id, 'not_configured');
           continue;
         }
-        await senders.push({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, {
-          title: 'MISK',
-          body: row.body,
-          ...(row.link ? { url: row.link } : {}),
-          ...(typeof row.offer_sound === 'boolean' ? { offer: { sound: row.offer_sound } } : {}),
-        });
+        await senders.push(
+          { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth },
+          {
+            title: 'MISK',
+            body: row.body,
+            ...(row.link ? { url: row.link } : {}),
+            ...(typeof row.offer_sound === 'boolean'
+              ? { offer: { sound: row.offer_sound, ...(isJobRequest(row) ? { request: true as const, to: row.user_id } : {}) } }
+              : {}),
+          },
+        );
         await finish(row.id, 'sent');
       } else {
         throw new Error(`Message has no ${row.channel} address`);

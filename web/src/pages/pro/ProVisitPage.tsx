@@ -110,7 +110,7 @@ export function ProPlansSection() {
   const load = useCallback(() => api.get<{ plans: ProPlan[] }>('/pro/plans'), [api]);
   const { state, reload } = useResource(load);
   return (
-    <section aria-labelledby="pro-plans-heading">
+    <section className="stack" aria-labelledby="pro-plans-heading">
       <h2 id="pro-plans-heading" className="h-sm">
         {t('proPlans.title')}
       </h2>

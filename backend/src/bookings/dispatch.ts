@@ -3,7 +3,7 @@ import { conflict, forbidden, notFound } from '../errors.js';
 import { isExclusionViolation } from '../http.js';
 import { proShareCents } from '../catalogue/pricing.js';
 import { formatDay, formatSlot, messages } from '../notifications/messages.js';
-import { enqueue } from '../notifications/outbox.js';
+import { enqueue, JOB_REQUEST_LINK } from '../notifications/outbox.js';
 import { performanceScoreSql } from '../pros/performance.js';
 import { onlineNowSql } from '../pros/working-hours.js';
 import { eligibleProFilter, SLOT_STEP_MINUTES } from './availability.js';
@@ -167,6 +167,8 @@ export async function offerNext(deps: BookingDeps, bookingId: string): Promise<'
       booking.flexible_window
         ? messages.flexibleJobOffer(booking.service_name, formatDay(booking.starts_at, deps.config.timezone), booking.flexible_window, earn)
         : messages.jobOffer(booking.service_name, when, earn),
+      // The Jobs page shows the request with its card; the app tells it from a job the team gave by this link (D122).
+      { link: JOB_REQUEST_LINK },
     );
     deps.log.info({ event: 'job_offered', bookingId, proId });
     return 'offered';

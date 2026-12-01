@@ -1395,6 +1395,431 @@ describe('messages', () => {
   });
 });
 
+/** An approved pro with everything the Jobs page needs. */
+const approvedPro: ProProfile = {
+  status: 'approved',
+  homePostcode: '10115',
+  radiusKm: 12,
+  workingDays: [1, 2, 3, 4, 5, 6, 7],
+  reviewNote: null,
+  payoutsEnabled: true,
+  hasPayoutAccount: true,
+  jobsPaused: false,
+  suspendedReason: null,
+  ratingAverage: 4.9,
+  ratingCount: 12,
+  trades: ['cat-garden'],
+  documents: { id: null, certificate: null, insurance: null, background: null },
+};
+
+describe('new job requests (D122)', () => {
+  const REQUEST = 'MISK: new job, Lawn mowing on Wed 11 Nov, 10:00. You earn €37.31. Open the app within 15 minutes to accept.';
+  const TEAM_JOB = 'MISK: the team gave you a job, Lawn mowing on Wed 11 Nov, 10:00. See the app for details.';
+  const row = (id: string, body: string, kind: string, link: string | null = null) => ({
+    id,
+    kind,
+    body,
+    link,
+    read: false,
+    createdAt: '2026-11-11T09:00:00.000Z',
+  });
+  const request = (id = 'r1') => row(id, REQUEST, 'job_offer', '/pro');
+  const teamJob = (id = 't1') => row(id, TEAM_JOB, 'job_offer');
+  const offer = (id: string, extra: object = {}) => ({
+    id,
+    bookingId: `b-${id}`,
+    expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    serviceName: 'Lawn mowing',
+    size: 'M',
+    startsAt: '2026-11-06T09:00:00.000Z',
+    endsAt: '2026-11-06T10:00:00.000Z',
+    address: '12 Linden Street',
+    postcode: '10115',
+    notes: '',
+    customerName: 'Sara',
+    distanceKm: 2.3,
+    photoIds: [],
+    earningsCents: 3731,
+    ...extra,
+  });
+
+  /** A signed-in pro whose inbox and offers are whatever the test sets in `state`. */
+  function proApi(initial: { messages?: ReturnType<typeof row>[]; offers?: object[] } = {}) {
+    const state = { messages: initial.messages ?? [], offers: initial.offers ?? [] };
+    const api = fakeApi(users.pro);
+    api.on('GET /pro/profile', { body: { profile: approvedPro } });
+    api.on('GET /pro/offers', () => ({ body: { offers: state.offers } }));
+    api.on('GET /pro/jobs', { body: { jobs: [] } });
+    api.on('GET /pro/visits', { body: { visits: [] } });
+    api.on('GET /pro/plans', { body: { plans: [] } });
+    api.on('GET /inbox', () => ({ body: { messages: state.messages, unread: state.messages.length } }));
+    api.on('POST /inbox/read', { status: 204 });
+    return { api, state };
+  }
+  const checkInbox = () => fireEvent(document, new Event('visibilitychange'));
+  const banner = () => screen.queryByRole('link', { name: /View job request/ });
+  const count = (api: { calls: string[] }, call: string) => api.calls.filter((c) => c === call).length;
+
+  it('shows a new job request at the top of the Week, Earnings and Profile pages, as a link to Jobs', async () => {
+    for (const path of ['/pro/week', '/pro/earnings', '/pro/profile']) {
+      proApi({ messages: [request()] });
+      const { unmount } = renderAt(path);
+      const link = await screen.findByRole('link', { name: /View job request/ });
+      expect(link).toHaveAttribute('href', '/pro');
+      expect(link).toHaveTextContent('New job, Lawn mowing on Wed 11 Nov, 10:00. You earn €37.31.');
+      expect(screen.queryByRole('link', { name: 'Open messages' })).not.toBeInTheDocument();
+      // The close button is separate from the link.
+      expect(within(link).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close the new message' })).toBeInTheDocument();
+      unmount();
+      sessionStorage.clear();
+    }
+  });
+
+  it('does not announce a request whose card was there before its message, after the pro left Jobs', async () => {
+    const { api, state } = proApi();
+    let showCard = () => {};
+    api.on('GET /pro/offers', () => new Promise((resolve) => (showCard = () => resolve({ body: { offers: [offer('o1')] } }))));
+    renderAt('/pro');
+    await waitFor(() => expect(count(api, 'GET /pro/offers')).toBe(1));
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(1));
+    // The card comes first; the app does not know the message yet.
+    state.messages = [request()];
+    act(() => showCard());
+    expect(await screen.findByRole('article', { name: 'New job request' })).toBeInTheDocument();
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(2));
+    const menu = screen.getByRole('navigation', { name: 'Pro menu' });
+    await waitFor(() => expect(within(menu).getByRole('link', { name: /Messages/ })).toHaveTextContent('1'));
+    await user().click(within(menu).getByRole('link', { name: 'Week' }));
+    expect(await screen.findByRole('heading', { name: 'My week' })).toBeInTheDocument();
+    // The next check, on another page, finds nothing to announce.
+    checkInbox();
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(3));
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('shows an open request on the Messages page too, but none that has run out, and no other message', async () => {
+    const { api, state } = proApi();
+    renderAt('/pro/messages');
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(1));
+    state.messages = [teamJob()];
+    checkInbox();
+    expect(await screen.findByText(/the team gave you a job/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open messages' })).not.toBeInTheDocument();
+    state.messages = [{ ...request('old'), createdAt: new Date(Date.now() - 20 * 60_000).toISOString() }, teamJob()];
+    checkInbox();
+    await waitFor(() => expect(count(api, 'POST /inbox/read')).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(banner()).not.toBeInTheDocument());
+    state.messages = [{ ...request('r2'), createdAt: new Date().toISOString() }, ...state.messages];
+    checkInbox();
+    expect(await screen.findByRole('link', { name: /View job request/ })).toHaveAttribute('href', '/pro');
+    await waitFor(() => expect(count(api, 'POST /inbox/read')).toBeGreaterThanOrEqual(3));
+    // Reading the messages does not take it away.
+    expect(banner()).toBeInTheDocument();
+  });
+
+  it('does not show it on the Jobs page, where the card is, and not after leaving it either', async () => {
+    const { api, state } = proApi({ offers: [offer('o1')] });
+    renderAt('/pro');
+    expect(await screen.findByRole('article', { name: 'New job request' })).toBeInTheDocument();
+    // Once on opening, once for the card.
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(2));
+
+    state.messages = [request()];
+    checkInbox();
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(3));
+    expect(banner()).not.toBeInTheDocument();
+
+    await user().click(within(screen.getByRole('navigation', { name: 'Pro menu' })).getByRole('link', { name: 'Week' }));
+    expect(await screen.findByRole('heading', { name: 'My week' })).toBeInTheDocument();
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('tolerates a slash after /pro', async () => {
+    const { api } = proApi({ messages: [request()] });
+    renderAt('/pro/');
+    await screen.findByRole('heading', { name: 'Jobs' });
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(1));
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('shows it on the page of a job, which is not the Jobs page', async () => {
+    const { api } = proApi({ messages: [request()] });
+    api.on('GET /pro/jobs/b1', { body: { job: { ...booking(), customer: { firstName: 'Sara' }, earningsCents: 3731 } } });
+    renderAt('/pro/jobs/b1');
+    expect(await screen.findByRole('link', { name: /View job request/ })).toBeInTheDocument();
+  });
+
+  it('keeps announcing a job the team gave the pro on the Jobs page, with a link to Messages', async () => {
+    const { api, state } = proApi();
+    renderAt('/pro');
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(1));
+    state.messages = [teamJob()];
+    checkInbox();
+    const open = await screen.findByRole('link', { name: 'Open messages' });
+    expect(open).toHaveAttribute('href', '/pro/messages');
+    expect(banner()).not.toBeInTheDocument();
+    expect(screen.getByText('New message')).toBeInTheDocument();
+  });
+
+  it('puts a request first when other messages came too, and keeps the others after it was opened', async () => {
+    const { state } = proApi({
+      messages: [teamJob(), row('c1', 'MISK: the Lawn mowing job was cancelled.', 'booking_cancelled'), request()],
+    });
+    renderAt('/pro/week');
+    const link = await screen.findByRole('link', { name: /View job request/ });
+    expect(link).toHaveTextContent('and 2 more new messages');
+    expect(state.messages).toHaveLength(3);
+
+    await user().click(link);
+    // The request is on the Jobs page, which does not announce it; the other two wait for the next page.
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    expect(banner()).not.toBeInTheDocument();
+    expect(await screen.findByText('New message')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open messages' })).toBeInTheDocument();
+    expect(screen.getByText('and 1 more new message')).toBeInTheDocument();
+    await user().click(within(screen.getByRole('navigation', { name: 'Pro menu' })).getByRole('link', { name: 'Week' }));
+    await screen.findByRole('heading', { name: 'My week' });
+    expect(banner()).not.toBeInTheDocument();
+    expect(screen.getByText(/The team gave you a job/)).toBeInTheDocument();
+    expect(screen.getByText('and 1 more new message')).toBeInTheDocument();
+  });
+
+  it('opens the Jobs page, not Messages, when the banner is clicked, and the request is gone from the banner', async () => {
+    proApi({ messages: [request()], offers: [offer('o1')] });
+    renderAt('/pro/earnings');
+    await user().click(await screen.findByRole('link', { name: /View job request/ }));
+    expect(await screen.findByRole('article', { name: 'New job request' })).toBeInTheDocument();
+    expect(banner()).not.toBeInTheDocument();
+    expect(screen.queryByText('New message')).not.toBeInTheDocument();
+    await user().click(within(screen.getByRole('navigation', { name: 'Pro menu' })).getByRole('link', { name: 'Profile' }));
+    await screen.findByRole('heading', { name: 'Daniel' });
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('shows the request in the customer app too, as a pro booking for themselves, with a link to Jobs', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /inbox', { body: { messages: [request()], unread: 1 } });
+    renderAt('/profile');
+    const link = await screen.findByRole('link', { name: /View job request/ });
+    expect(link).toHaveAttribute('href', '/pro');
+  });
+
+  it('keeps the banner link big enough to tap and the close button separate', async () => {
+    proApi({ messages: [request()] });
+    renderAt('/pro/week');
+    const link = await screen.findByRole('link', { name: /View job request/ });
+    expect(link).toHaveClass('nm-link');
+    expect(link.closest('.new-message')?.querySelector('button.iconbtn')).not.toBeNull();
+    expect(link.contains(screen.getByRole('button', { name: 'Close the new message' }))).toBe(false);
+  });
+
+  it('loads the new request on the Jobs page at once, keeping the cards and the start the pro picked', async () => {
+    const flexible = offer('o1', { flexibleWindow: 'morning', startOptions: ['2026-11-06T07:00:00.000Z', '2026-11-06T09:00:00.000Z'] });
+    const { api, state } = proApi({ offers: [flexible] });
+    renderAt('/pro');
+    const first = await screen.findByRole('article', { name: 'New job request' });
+    await user().click(within(first).getByRole('radio', { name: '10:00' }));
+    expect(within(first).getByRole('radio', { name: '10:00' })).toBeChecked();
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(2));
+    expect(count(api, 'GET /pro/offers')).toBe(1);
+
+    state.offers = [flexible, offer('o2', { serviceName: 'Hedge trimming' })];
+    state.messages = [request('r2')];
+    checkInbox();
+    expect(await screen.findByText('Hedge trimming')).toBeInTheDocument();
+    expect(count(api, 'GET /pro/offers')).toBe(2);
+    // The first card stayed the same element, with the pro's choice, and no loading state came in between.
+    const cards = screen.getAllByRole('article', { name: 'New job request' });
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toBe(first);
+    expect(within(first).getByRole('radio', { name: '10:00' })).toBeChecked();
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('does not load the offers for a request while the pro is offline', async () => {
+    const { api, state } = proApi();
+    api.on('GET /pro/profile', {
+      body: { profile: { ...approvedPro, online: false } },
+    });
+    renderAt('/pro');
+    await screen.findByRole('heading', { name: /offline/i });
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(1));
+    state.messages = [request()];
+    checkInbox();
+    await waitFor(() => expect(count(api, 'GET /inbox')).toBe(2));
+    expect(count(api, 'GET /pro/offers')).toBe(1);
+  });
+});
+
+describe('the push service worker asks the open app (D122)', () => {
+  type Listener = (event: unknown) => void;
+  let listeners: Set<Listener>;
+  let startMessages: ReturnType<typeof vi.fn>;
+  let removed: number;
+  const original = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+
+  beforeEach(() => {
+    listeners = new Set();
+    removed = 0;
+    startMessages = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        addEventListener: (_type: string, listener: Listener) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: Listener) => {
+          removed += 1;
+          listeners.delete(listener);
+        },
+        startMessages,
+      },
+    });
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(navigator, 'serviceWorker', original);
+    else Reflect.deleteProperty(navigator, 'serviceWorker');
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  const REQUEST = 'MISK: new job, Lawn mowing on Wed 11 Nov, 10:00. You earn €37.31. Open the app within 15 minutes to accept.';
+  function setUp() {
+    const state = { messages: [] as object[] };
+    const api = fakeApi(users.pro);
+    api.on('GET /pro/profile', { body: { profile: approvedPro } });
+    api.on('GET /pro/visits', { body: { visits: [] } });
+    api.on('GET /pro/jobs', { body: { jobs: [] } });
+    api.on('GET /pro/offers', { body: { offers: [] } });
+    api.on('GET /pro/plans', { body: { plans: [] } });
+    api.on('GET /inbox', () => ({ body: { messages: state.messages, unread: state.messages.length } }));
+    return { api, state };
+  }
+  const inboxLoads = (api: { calls: string[] }) => api.calls.filter((c) => c === 'GET /inbox').length;
+  /** What the worker sends: the question with the port the answer goes back on. */
+  function ask(data: unknown, extra: object = {}) {
+    const port = { postMessage: vi.fn() };
+    const event = {
+      data,
+      ports: [port],
+      source: { scriptURL: `${window.location.origin}/sw.js` },
+      origin: window.location.origin,
+      ...extra,
+    };
+    act(() => {
+      for (const listener of [...listeners]) listener(event);
+    });
+    return port;
+  }
+  const question = (to: string) => ({ type: 'misk-job-request', to });
+
+  it('answers that it shows the request, and loads the inbox at once so the banner appears', async () => {
+    const { api, state } = setUp();
+    renderAt('/pro/week');
+    await screen.findByRole('heading', { name: 'My week' });
+    await waitFor(() => expect(listeners.size).toBe(1));
+    expect(startMessages).toHaveBeenCalled();
+    await waitFor(() => expect(inboxLoads(api)).toBe(1));
+
+    state.messages = [{ id: 'r1', kind: 'job_offer', body: REQUEST, link: '/pro', read: false, createdAt: '2026-11-11T09:00:00.000Z' }];
+    const port = ask(question(users.pro.id));
+    expect(port.postMessage).toHaveBeenCalledWith({ handled: true });
+    expect(await screen.findByRole('link', { name: /View job request/ })).toHaveAttribute('href', '/pro');
+    expect(inboxLoads(api)).toBe(2);
+  });
+
+  it('does not answer for another user, a hidden app, a malformed question, a foreign sender or without a port', async () => {
+    const { api } = setUp();
+    renderAt('/pro/week');
+    await waitFor(() => expect(listeners.size).toBe(1));
+    await waitFor(() => expect(inboxLoads(api)).toBe(1));
+
+    const ignored = [
+      ask(question('someone-else')),
+      ask({ type: 'misk-job-request' }),
+      ask({ type: 'misk-job-request', to: 42 }),
+      ask({ type: 'other', to: users.pro.id }),
+      ask('misk-job-request'),
+      ask(null),
+      ask(question(users.pro.id), { origin: 'https://evil.example' }),
+      ask(question(users.pro.id), { source: { postMessage: () => undefined } }),
+      ask(question(users.pro.id), { ports: [] }),
+    ];
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    ignored.push(ask(question(users.pro.id)));
+    Reflect.deleteProperty(document, 'visibilityState');
+    for (const port of ignored) expect(port.postMessage).not.toHaveBeenCalled();
+    expect(inboxLoads(api)).toBe(1);
+
+    // Back on screen it answers again.
+    expect(ask(question(users.pro.id)).postMessage).toHaveBeenCalledWith({ handled: true });
+  });
+
+  it('does not answer when the device is offline, as it could not show the request', async () => {
+    setUp();
+    renderAt('/pro/week');
+    await waitFor(() => expect(listeners.size).toBe(1));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(ask(question(users.pro.id)).postMessage).not.toHaveBeenCalled();
+  });
+
+  it('stops listening when the app closes, and works without a service worker at all', async () => {
+    setUp();
+    const { unmount } = renderAt('/pro/week');
+    await waitFor(() => expect(listeners.size).toBe(1));
+    unmount();
+    expect(listeners.size).toBe(0);
+    expect(removed).toBe(1);
+
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+    renderAt('/pro/week');
+    expect(await screen.findByRole('heading', { name: 'My week' })).toBeInTheDocument();
+  });
+
+  describe('a system notification while the app is in the background', () => {
+    const shown: { title: string; options: NotificationOptions; onclick: (() => void) | null; close: () => void }[] = [];
+    beforeEach(() => {
+      shown.length = 0;
+      class FakeNotification {
+        static permission = 'granted';
+        onclick: (() => void) | null = null;
+        close = vi.fn();
+        constructor(
+          public title: string,
+          public options: NotificationOptions,
+        ) {
+          shown.push(this);
+        }
+      }
+      vi.stubGlobal('Notification', FakeNotification);
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    });
+
+    it('replaces the push notification of a job request, and a click opens the Jobs page', async () => {
+      const { state } = setUp();
+      const focus = vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+      state.messages = [{ id: 'r1', kind: 'job_offer', body: REQUEST, link: '/pro', read: false, createdAt: '2026-11-11T09:00:00.000Z' }];
+      renderAt('/pro/week');
+      await waitFor(() => expect(shown).toHaveLength(1));
+      expect(shown[0]?.options).toEqual({
+        body: 'New job, Lawn mowing on Wed 11 Nov, 10:00. You earn €37.31. Open the app within 15 minutes to accept.',
+        tag: 'misk-offer',
+      });
+      act(() => shown[0]?.onclick?.());
+      expect(focus).toHaveBeenCalled();
+      expect(shown[0]?.close).toHaveBeenCalled();
+      expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    });
+
+    it('keeps the notification of any other message as it was: its own tag, nothing on click', async () => {
+      const { state } = setUp();
+      state.messages = [{ id: 'm9', kind: 'job_offer', body: 'MISK: the team gave you a job, Lawn mowing.', link: null, read: false, createdAt: '2026-11-11T09:00:00.000Z' }];
+      renderAt('/pro/week');
+      await waitFor(() => expect(shown).toHaveLength(1));
+      expect(shown[0]?.options).toEqual({ body: 'The team gave you a job, Lawn mowing.', tag: 'm9' });
+      expect(shown[0]?.onclick).toBeNull();
+    });
+  });
+});
+
 describe('pro app', () => {
   const draft: ProProfile = {
     status: 'draft',

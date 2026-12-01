@@ -974,7 +974,7 @@
     "recurring": "Vizita të përsëritura",
     "holiday": "Pushime: {{range}}.",
     "holidayText": "Atëherë nuk merr oferta të reja.",
-    "holidayVisits": "Në ato ditë ka vizita planesh që kanë nevojë për ty: hap Disponueshmërinë për t'i zhvendosur ose për t'ia dhënë një profesionisti tjetër.",
+    "holidayVisits": "Në ato ditë ka vizita planesh që kanë nevojë për ty: hap Disponueshmërinë te Profili për t'i zhvendosur ose për t'ia dhënë një profesionisti tjetër.",
     "byDay": "Fitimet sipas ditës",
     "tapDay": "Prek një ditë",
     "today": "Sot",
@@ -984,15 +984,7 @@
     "jobsList": "Punët më {{day}}",
     "dayOff": "Ditë pushimi",
     "plan": "Plan",
-    "oneOff": "Njëherësh",
-    "availability": "Disponueshmëria",
-    "noWorkingDays": "Pa ditë pune",
-    "daysOff_one": "{{count}} ditë pushimi",
-    "daysOff_other": "{{count}} ditë pushimi",
-    "edit": "Ndrysho",
-    "nextPayout": "Pagesa e radhës: {{date}}",
-    "payoutLine": "{{ready}} gati · {{pending}} në pritje",
-    "payoutTo": "në •••• {{last4}}"
+    "oneOff": "Njëherësh"
   },
   "payouts": {
     "title": "Pagesat",
@@ -3108,6 +3100,7 @@
     "more_one": "dhe 1 mesazh tjetër i ri",
     "more_other": "dhe {{count}} mesazhe të tjera të reja",
     "open": "Hap mesazhet",
+    "viewRequest": "Shiko kërkesën për punë",
     "dismiss": "Mbyll mesazhin e ri",
     "newFromTeam": "Mesazh i ri nga ekipi i MISK",
     "fromTeam": "Nga ekipi i MISK"

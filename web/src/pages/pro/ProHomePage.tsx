@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icon';
 import { PhotoGrid } from '../../components/Photos';
 import { ResourceState } from '../../components/ResourceState';
 import { Stars, StatusBadge } from '../../components/StatusBadge';
+import { useInbox } from '../../inbox/InboxContext';
 import { dateTime, dayKey, dayName, euro, longDate, time } from '../../lib/format';
 import { loadSchedule, type ScheduleItem } from '../../lib/proSchedule';
 import { useAction } from '../../lib/useAction';
@@ -242,6 +243,22 @@ function ApprovedHome({ profile, onOnline }: { profile: ProProfile; onOnline: (o
   const jobs = useResource(loadJobs);
   const switching = useAction();
   usePolling(offers.reload, 10_000, online);
+  // A new job request that reaches the app while it is open loads the cards at once, not only on the next check (D122).
+  // The cards keep their place: they are keyed by offer, and a reload shows no loading state.
+  const { jobRequestsArrived, reload: reloadInbox } = useInbox();
+  const knownArrivals = useRef(jobRequestsArrived);
+  const reloadOffers = offers.reload;
+  useEffect(() => {
+    if (knownArrivals.current === jobRequestsArrived) return;
+    knownArrivals.current = jobRequestsArrived;
+    if (online) reloadOffers();
+  }, [jobRequestsArrived, online, reloadOffers]);
+  // A card can be here before its message: the messages are then loaded while the pro is on this page, so the request
+  // counts as seen and is not announced after they accepted it or went on to another page (D122).
+  const shown = online && offers.state.status === 'ready' ? offers.state.data.offers.map((offer) => offer.id).join() : '';
+  useEffect(() => {
+    if (shown) reloadInbox();
+  }, [shown, reloadInbox]);
   usePolling(jobs.reload, 30_000);
 
   return (

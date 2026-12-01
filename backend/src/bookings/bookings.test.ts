@@ -166,6 +166,15 @@ describe('booking and dispatch', () => {
     expect(texts.rows.map((r) => r.kind)).toEqual(['booking_confirmed', 'job_offer']);
   });
 
+  it('gives the new job request a link to the Jobs page, so the app tells it from a job the team gave (D122)', async () => {
+    const pro = await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    await bookFirst();
+    const request = await t.pool.query<{ link: string | null }>("SELECT link FROM inbox WHERE kind = 'job_offer' AND user_id = $1", [
+      pro.proId,
+    ]);
+    expect(request.rows.map((row) => row.link)).toEqual(['/pro']);
+  });
+
   it('never sells the same last pro twice', async () => {
     await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     const startsAt = await firstFreeSlot(customer, market.mowing);
@@ -845,6 +854,8 @@ describe('admin booking actions', () => {
     let mine = await inbox();
     expect(mine.unread).toBe(1);
     expect(mine.messages[0]).toMatchObject({ kind: 'job_offer', read: false, body: expect.stringContaining('the team gave you a job') });
+    // No link to Jobs: it is no request, so the app shows it everywhere and the push is always shown (D122).
+    expect(mine.messages[0].link ?? null).toBeNull();
 
     expect((await call(t, 'POST', '/inbox/read', { cookie: second.cookie })).statusCode).toBe(204);
     expect((await inbox()).unread).toBe(0);

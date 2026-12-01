@@ -24,7 +24,16 @@ export interface PushMessage {
    * the phone's notification sound; without, it arrives silently. The phone's own settings still decide about silent
    * mode: a web app cannot override them.
    */
-  offer?: { sound: boolean };
+  offer?: {
+    sound: boolean;
+    /**
+     * Set only on a new job request (D122), not on a job the team gave the pro: the service worker then asks an open,
+     * visible app whether it shows the request itself and, if so, shows no notification.
+     */
+    request?: true;
+    /** With `request`: the user the request is for, so an app signed in as someone else does not answer for it. */
+    to?: string;
+  };
 }
 
 /** The browser no longer accepts messages for this subscription; it should be forgotten. */
