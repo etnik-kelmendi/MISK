@@ -4,13 +4,14 @@ import { useNavigate } from 'react-router';
 import { useMarket } from '../../api/MarketContext';
 import { FieldError } from '../../components/FieldError';
 import { Icon } from '../../components/Icon';
+import { SizeSheet } from '../../components/SizeSheet';
 import { euro } from '../../lib/format';
 import { ADDRESS_MAX, FREQUENCIES, NOTES_MAX, SIZES, STARTS, WINDOWS } from '../../lib/planDraft';
 import { builderPrice, currentMonth, DAYS_PER_WEEK, planRuleTexts, seasonText, SKIPS_PER_MONTH, VISITS_PER_MONTH } from '../../lib/plans';
+import { sizeGroup } from '../../lib/sizes';
 import { useValidation } from '../../lib/useValidation';
 import { AppHeader } from '../../shells/Shells';
 import { PlanPicker } from './PlanPicker';
-import { SizeSheet } from './PlanSheets';
 import { PlanSteps, usePlanDraft, weekdayName } from './SubscribePage';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -249,7 +250,14 @@ export function PlanBuilder() {
             {t('subscribe.toPayment')} <Icon name="arrowR" />
           </button>
         </div>
-        {showSizes && <SizeSheet plan={plan} onClose={() => setShowSizes(false)} />}
+        {showSizes && (
+          <SizeSheet
+            // Gardens by the plot, every other plan by the home.
+            group={sizeGroup({ icon: plan.categoryIcon ?? 'leaf' }) === 'garden' ? 'garden' : 'home'}
+            purpose="plan"
+            onClose={() => setShowSizes(false)}
+          />
+        )}
       </form>
     </>
   );

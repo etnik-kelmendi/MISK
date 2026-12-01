@@ -187,17 +187,25 @@ describe('booking far ahead (D101)', () => {
 });
 
 describe('the waiting list on a far date (D101)', () => {
+  /** A whole-day entry as they were made before D121. */
+  const wholeDay = (day: string) =>
+    t.pool.query(
+      `INSERT INTO time_waitlist (customer_id, category_id, service_ids, postcode, day)
+       SELECT u.id, $1, ARRAY[$2]::uuid[], '10115', $3 FROM users u WHERE u.phone = '+4915100000001'`,
+      [market.gardening, market.mowing, day],
+    );
+
   it('waits for a full time weeks ahead, then holds it for 15 minutes when it frees up', async () => {
     const day = ahead(20);
     // No pros yet: every time is full.
     const full = (await slotsOn(day))[0];
     if (!full) throw new Error('No slot 20 days ahead');
     expect(full.available).toBe(false);
-    const joined = await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, startsAt: full.startsAt });
+    const joined = await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, times: [full.startsAt] });
     expect(joined.statusCode).toBe(201);
-    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day: ahead(21) })).statusCode).toBe(201);
+    await wholeDay(ahead(21));
     for (const outside of [ahead(60), ahead(-1)]) {
-      expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day: outside })).json()).toEqual({ error: 'date_out_of_range' });
+      expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day: outside, times: [full.startsAt] })).json()).toEqual({ error: 'date_out_of_range' });
     }
     // The entries show with any week, so the page can list them all.
     const listed = (await availability('')).json().waitlist as { day: string; startsAt: string | null }[];
@@ -233,8 +241,7 @@ describe('the waiting list on a far date (D101)', () => {
     const slots = await slotsOn(day);
     expect(slots.length).toBeGreaterThan(0);
     expect(slots.every((s) => s.available)).toBe(true);
-    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day })).json()).toEqual({ error: 'waitlist_not_needed' });
-    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, startsAt: slots[0]?.startsAt })).json()).toEqual({
+    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, times: [slots[0]?.startsAt] })).json()).toEqual({
       error: 'waitlist_not_needed',
     });
     expect((await t.pool.query('SELECT 1 FROM time_waitlist')).rowCount).toBe(0);
@@ -242,7 +249,8 @@ describe('the waiting list on a far date (D101)', () => {
 
   it('does not hold a time past a shortened horizon', async () => {
     const day = ahead(40);
-    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day })).statusCode).toBe(201);
+    const [first] = await slotsOn(day);
+    expect((await post('/time-waitlist', { serviceIds: [market.mowing], postcode: '10115', day, times: [first?.startsAt] })).statusCode).toBe(201);
     await t.pool.query('UPDATE settings SET booking_horizon_days = 30');
     await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     expect(await timeWaitlistTick(t.deps)).toBe(0);

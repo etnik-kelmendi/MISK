@@ -264,11 +264,12 @@ describe('Choose time: the date picker (D101)', () => {
     const slow = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // A time is full today, so the whole-day card is there before the next week loads.
+    // A time is full today, so the waiting list card is there before the next week loads.
     setUp({ slow, fullDay: today });
     await toTimeStep();
     await screen.findByRole('button', { name: /^10:00/ });
-    expect(screen.getByRole('button', { name: /Join the waiting list for this day/ })).toBeEnabled();
+    await user().click(screen.getByRole('button', { name: /^08:00/ }));
+    expect(screen.getByRole('button', { name: 'Join waiting list' })).toBeEnabled();
     const next = addDays(weekStart(today), 7);
     await user().click(screen.getByRole('button', { name: 'Later days' }));
 
@@ -279,7 +280,7 @@ describe('Choose time: the date picker (D101)', () => {
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(document.querySelectorAll('.slot.skel').length).toBeGreaterThanOrEqual(3);
     expect(screen.queryByRole('button', { name: /^10:00/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Join the waiting list for this day/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Join waiting list' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Select a time' })).toBeDisabled();
 
     release();
@@ -287,10 +288,10 @@ describe('Choose time: the date picker (D101)', () => {
     expect(document.querySelectorAll('.slot.skel')).toHaveLength(0);
     expect(screen.getByText(longDayName(next))).toBeInTheDocument();
     // Nothing is full that week: the card goes once its times are known.
-    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
   });
 
-  it('keeps a hidden whole-day card hidden while the next week loads', async () => {
+  it('keeps a hidden waiting list card hidden while the next week loads', async () => {
     let release = () => {};
     const slow = new Promise<void>((resolve) => {
       release = resolve;
@@ -298,13 +299,13 @@ describe('Choose time: the date picker (D101)', () => {
     setUp({ slow });
     await toTimeStep();
     await screen.findByRole('button', { name: /^10:00/ });
-    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Later days' }));
     expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
     release();
     await screen.findByRole('button', { name: /^10:00/ });
-    expect(screen.queryByRole('button', { name: /Join the waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
   });
 
   it('draws six week rows for every month, with one note and no focusable empty cell', async () => {
@@ -347,14 +348,12 @@ describe('weekMonths', () => {
 });
 
 describe('Choose time: the waiting list on any date (D101)', () => {
-  it('joins the waiting list for a full time and a whole day on a far date, and lists them', async () => {
+  it('joins the waiting list for a full time on a far date, and lists it', async () => {
     const far = ahead(25);
     const { api } = setUp({ fullDay: far });
-    let entries = 0;
     api.on('POST /time-waitlist', ({ body }) => {
-      entries += 1;
-      const b = body as { day: string; startsAt?: string };
-      return { status: 201, body: { entry: { id: `w${entries}`, day: b.day, startsAt: b.startsAt ?? null, notifiedAt: null } } };
+      const b = body as { day: string; times: string[] };
+      return { status: 201, body: { entries: b.times.map((startsAt, i) => ({ id: `w${i + 1}`, day: b.day, startsAt, notifiedAt: null })) } };
     });
     api.on('DELETE /time-waitlist/w1', { status: 204 });
     await toTimeStep();
@@ -362,23 +361,19 @@ describe('Choose time: the waiting list on any date (D101)', () => {
     await user().click(within(dialog).getByRole('button', { name: calendarName(far) }));
     expect(await screen.findByText(longDayName(far))).toBeInTheDocument();
 
-    await user().click(screen.getByRole('button', { name: /08:00\s*Full · waiting list/ }));
-    expect(api.bodies['POST /time-waitlist']).toEqual({ serviceIds: ['svc-mow'], postcode: '10115', day: far, startsAt: at(far, 8) });
+    await user().click(await screen.findByRole('button', { name: /08:00\s*Full · waiting list/ }));
+    await user().click(screen.getByRole('button', { name: 'Join waiting list' }));
     expect(await screen.findByRole('button', { name: /08:00\s*On waiting list/ })).toHaveAttribute('aria-pressed', 'true');
-
-    await user().click(screen.getByRole('button', { name: /Join the waiting list for this day/ }));
-    expect(api.bodies['POST /time-waitlist']).toEqual({ serviceIds: ['svc-mow'], postcode: '10115', day: far });
-    expect(await screen.findByText('On the waiting list for this day')).toBeInTheDocument();
+    expect(api.bodies['POST /time-waitlist']).toEqual({ serviceIds: ['svc-mow'], postcode: '10115', day: far, times: [at(far, 8)] });
 
     const summary = screen.getByRole('region', { name: 'My waiting list' });
     const short = formatDay(far, { weekday: 'short', day: 'numeric', month: 'short' });
-    expect(within(summary).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${short}, whole day`, `${short}, 08:00`]);
+    expect(within(summary).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${short}, 08:00`]);
 
     // Leaving from the chip takes the time off the list, and the time shows as full again.
     await user().click(within(summary).getByRole('button', { name: `Leave the waiting list for ${short}, 08:00` }));
     expect(await screen.findByRole('button', { name: /08:00\s*Full · waiting list/ })).toHaveAttribute('aria-pressed', 'false');
     expect(api.calls).toContain('DELETE /time-waitlist/w1');
-    expect(within(summary).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Select a time' })).toBeDisabled();
   });
 
@@ -422,8 +417,8 @@ describe('Choose time: the waiting list on any date (D101)', () => {
   });
 });
 
-describe('Choose time: the whole-day waiting list only for a day with a full time (D119)', () => {
-  const card = () => screen.queryByRole('button', { name: /Join the waiting list for this day|On the waiting list for this day/ });
+describe('Choose time: the waiting list only for a day with a full time (D119)', () => {
+  const card = () => screen.queryByRole('button', { name: 'Join waiting list' });
 
   it('shows the card only on a day with a full time, and follows the date chosen', async () => {
     const full = ahead(25);
@@ -450,15 +445,23 @@ describe('Choose time: the whole-day waiting list only for a day with a full tim
     await waitFor(() => expect(card()).toBeInTheDocument());
   });
 
-  it('keeps the card for a customer already waiting for the day, whatever the times are', async () => {
-    const { api } = setUp({ waitlist: [{ id: 'w-day', day: today, startsAt: null, notifiedAt: null }] });
-    api.on('DELETE /time-waitlist/w-day', { status: 204 });
+  it('forgets the times selected when another date is chosen (D121)', async () => {
+    const full = ahead(25);
+    const free = ahead(27);
+    setUp({ fullDay: full });
     await toTimeStep();
-    const joined = await screen.findByRole('button', { name: /On the waiting list for this day/ });
-    expect(joined).toBeEnabled();
-    await user().click(joined);
-    await waitFor(() => expect(api.calls).toContain('DELETE /time-waitlist/w-day'));
-    await waitFor(() => expect(card()).not.toBeInTheDocument());
+    const open = async (day: string) => {
+      const dialog = await openCalendarAt(day);
+      await user().click(within(dialog).getByRole('button', { name: calendarName(day) }));
+      expect(await screen.findByText(longDayName(day))).toBeInTheDocument();
+    };
+    await open(full);
+    await user().click(await screen.findByRole('button', { name: /08:00\s*Full · waiting list/ }));
+    expect(card()).toBeEnabled();
+    await open(free);
+    await open(full);
+    expect(await screen.findByRole('button', { name: /08:00\s*Full · waiting list/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(card()).toBeDisabled();
   });
 
   it('clears the message of a refused join when another date is chosen', async () => {
@@ -469,8 +472,9 @@ describe('Choose time: the whole-day waiting list only for a day with a full tim
     await toTimeStep();
     let dialog = await openCalendarAt(full);
     await user().click(within(dialog).getByRole('button', { name: calendarName(full) }));
-    await user().click(await screen.findByRole('button', { name: /Join the waiting list for this day/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/free times on this day/);
+    await user().click(await screen.findByRole('button', { name: /08:00\s*Full · waiting list/ }));
+    await user().click(screen.getByRole('button', { name: 'Join waiting list' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/is free now/);
     dialog = await openCalendarAt(free);
     await user().click(within(dialog).getByRole('button', { name: calendarName(free) }));
     expect(await screen.findByText(longDayName(free))).toBeInTheDocument();

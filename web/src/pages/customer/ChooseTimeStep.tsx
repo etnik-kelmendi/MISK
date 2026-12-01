@@ -110,44 +110,49 @@ export function SlotPlaceholders({ count, label }: { count: number; label: strin
 }
 
 /**
- * The "tell me when any time opens" card (D119), only for a day that has a full time. `full` is whether the day
- * has one, or null while its times load: the card then keeps its place as it was, but cannot be used, so the page
- * keeps its shape. A customer already waiting for the whole day keeps the card, to leave the list.
+ * Joining the waiting list for the full times picked above (D119, D121). `joinable` is whether the day has a full time
+ * not waited for yet, or null while its times load: the card then keeps its place as it was, but cannot be used, so
+ * the page keeps its shape.
  */
-function WaitDayCard({
-  full,
-  waiting,
+function WaitTimesCard({
+  joinable,
+  picked,
   busy,
-  dayName,
-  onToggle,
+  onJoin,
 }: {
-  full: boolean | null;
-  waiting: boolean;
+  joinable: boolean | null;
+  picked: number;
   busy: boolean;
-  dayName: string;
-  onToggle: () => void;
+  onJoin: () => void;
 }) {
   const { t } = useTranslation();
-  const [shown, setShown] = useState(full ?? false);
-  if (full !== null && full !== shown) setShown(full);
-  if (!shown && !waiting) return null;
+  const hintId = useId();
+  const [shown, setShown] = useState(joinable ?? false);
+  if (joinable !== null && joinable !== shown) setShown(joinable);
+  if (!shown) return null;
   return (
-    <button type="button" className="card row wait-day" aria-pressed={waiting} disabled={busy || full === null} onClick={onToggle}>
-      <span className="wait-icon" aria-hidden="true">
-        <Icon name="bell" />
-      </span>
-      <span className="grow">
-        <span className="b small block">{waiting ? t('time.dayWaiting') : t('time.joinDay')}</span>
-        <span className="tiny muted">{waiting ? t('time.dayWaitingText', { day: dayName }) : t('time.joinDayText')}</span>
-      </span>
-      {waiting ? (
-        <span className="badge g">
-          <Icon name="check" /> {t('time.joined')}
+    <section className="card wait-times" aria-label={t('time.waitlist')}>
+      <div className="row">
+        <span className="wait-icon" aria-hidden="true">
+          <Icon name="bell" />
         </span>
-      ) : (
-        <Icon name="chevR" />
-      )}
-    </button>
+        <span className="grow">
+          <span className="b small block">{t('time.waitlist')}</span>
+          <span id={hintId} className="tiny muted">
+            {t('time.waitlistText')}
+          </span>
+        </span>
+      </div>
+      <button
+        type="button"
+        className="mini-btn green wait-join"
+        aria-describedby={hintId}
+        disabled={busy || joinable === null || picked === 0}
+        onClick={onJoin}
+      >
+        {t('time.joinWaitlist')}
+      </button>
+    </section>
   );
 }
 
@@ -172,7 +177,7 @@ export function flexibleOpen(day: string, timeZone: string, now = new Date()): b
 
 /**
  * Choose time (D70, D101): a week of days with a date picker for any day up to the booking horizon, then a free
- * time, the waiting list for a full time or a whole day (with all the customer's entries listed), or "I'm
+ * time, the waiting list for the full times picked (with all the customer's entries listed), or "I'm
  * flexible" with a window on the day.
  */
 export function ChooseTimeStep({
@@ -218,6 +223,8 @@ export function ChooseTimeStep({
   const [slot, setSlot] = useState<Slot | null>(initial?.kind === 'slot' ? initial.slot : null);
   const [flexible, setFlexible] = useState(initial?.kind === 'flexible');
   const [window, setWindow] = useState<FlexibleWindow>(initial?.kind === 'flexible' ? initial.window : 'morning');
+  // The full times picked for the waiting list, before joining it (D121).
+  const [waitFor, setWaitFor] = useState<string[]>([]);
   const wait = useAction();
   const summaryId = useId();
 
@@ -226,27 +233,24 @@ export function ChooseTimeStep({
     if (done) update((current) => ({ ...current, waitlist: (current.waitlist ?? []).filter((e) => e.id !== entry.id) }));
   }
 
-  async function toggleWait(entries: WaitEntry[], shownDay: string, startsAt: string | null) {
-    const existing = entries.find((e) => e.day === shownDay && e.startsAt === startsAt);
-    if (existing) {
-      await leave(existing);
-      return;
-    }
+  async function join(shownDay: string, times: string[]) {
     const result = await wait.run(() =>
       api
-        .post<{ entry: WaitEntry }>('/time-waitlist', {
+        .post<{ entries: WaitEntry[] }>('/time-waitlist', {
           serviceIds: services.map((service) => service.id),
           postcode,
           day: shownDay,
-          ...(startsAt ? { startsAt } : {}),
+          times,
         })
         .catch((error: unknown) => {
-          // The times were not full after all (D119): show the true state, and keep the message.
-          if (error instanceof ApiError && error.code === 'waitlist_not_needed') reload();
+          // Something changed meanwhile (D119): show the true state, and keep the message.
+          if (error instanceof ApiError && (error.code === 'waitlist_not_needed' || error.code === 'already_waiting')) reload();
           throw error;
         }),
     );
-    if (result) update((current) => ({ ...current, waitlist: [...(current.waitlist ?? []), result.entry] }));
+    if (!result) return;
+    setWaitFor([]);
+    update((current) => ({ ...current, waitlist: [...(current.waitlist ?? []), ...result.entries] }));
   }
 
   /** "Wed 14 Jan, 08:00", or "Wed 14 Jan, whole day" for a day's waiting list entry. */
@@ -284,6 +288,7 @@ export function ChooseTimeStep({
               wait.clearError();
               setDay(next);
               setSlot(null);
+              setWaitFor([]);
               setWeek(weekFor(next));
             }
             const dateBar = (
@@ -297,6 +302,7 @@ export function ChooseTimeStep({
                   wait.clearError();
                   setDay(null);
                   setSlot(null);
+                  setWaitFor([]);
                   setWeek(monday);
                 }}
               />
@@ -370,13 +376,15 @@ export function ChooseTimeStep({
             );
             const daySlots = slots.filter((s) => dayKey(s.startsAt, timezone) === shownDay);
             const firstOfDay = daySlots[0]?.startsAt ?? slots[0]?.startsAt ?? new Date().toISOString();
-            const onWait = (startsAt: string | null) => waitlist.some((e) => e.day === shownDay && e.startsAt === startsAt);
-            const dayWaiting = onWait(null);
-            // The whole day can be waited for only when a time on it is full (D119), judged on the times the customer
-            // sees; with a picked pro who has no time that day, on the day's times as they are. Unknown while a week loads.
-            const waitTimes =
-              daySlots.length > 0 || !proOnly ? daySlots : allSlots.filter((s) => dayKey(s.startsAt, timezone) === shownDay);
-            const dayHasFullTime: boolean | null = pending ? null : waitTimes.some((s) => !s.available);
+            // With a picked pro who has no time that day, the day's full times can still be waited for (D119).
+            const shownSlots =
+              daySlots.length > 0 || !proOnly || pending
+                ? daySlots
+                : allSlots.filter((s) => !s.available && dayKey(s.startsAt, timezone) === shownDay);
+            const entryFor = (startsAt: string) => waitlist.find((e) => e.day === shownDay && e.startsAt === startsAt);
+            const joinable = shownSlots.filter((s) => !s.available && !entryFor(s.startsAt)).map((s) => s.startsAt);
+            // A time that freed up since it was picked no longer counts.
+            const waitTimes = joinable.filter((startsAt) => waitFor.includes(startsAt));
             const dayName = formatDay(shownDay, { weekday: 'short', day: 'numeric', month: 'short' });
             const canFlex = flexibleOpen(shownDay, timezone);
             const hours = WINDOWS[window];
@@ -462,57 +470,64 @@ export function ChooseTimeStep({
                     <h2 className="h-sm">{t('book.times')}</h2>
                     {pending ? (
                       <SlotPlaceholders count={placeholderCount(loaded, timezone)} label={t('common.loading')} />
-                    ) : daySlots.length === 0 ? (
-                      <p className="card">{t('book.noSlots')}</p>
                     ) : (
-                      <div className="slots">
-                        {daySlots.map((s) => {
-                          const chosen = slot?.startsAt === s.startsAt;
-                          // A time that freed up and is held for this customer for 15 minutes (D74).
-                          const heldUntil = held.find(
-                            (h) => h.startsAt === s.startsAt && new Date(h.expiresAt).getTime() > Date.now(),
-                          )?.expiresAt;
-                          if (!s.available) {
-                            const waiting = onWait(s.startsAt);
-                            return (
-                              <button
-                                key={s.startsAt}
-                                type="button"
-                                className={`slot off ${waiting ? 'wl' : ''}`}
-                                aria-pressed={waiting}
-                                disabled={wait.busy}
-                                onClick={() => void toggleWait(waitlist, shownDay, s.startsAt)}
-                              >
-                                <span className="tm">{time(s.startsAt, timezone)}</span>
-                                <small>{waiting ? t('time.onWaitlist') : t('time.fullWaitlist')}</small>
-                              </button>
-                            );
-                          }
-                          return (
-                            <button
-                              key={s.startsAt}
-                              type="button"
-                              className={`slot ${chosen ? 'on' : ''} ${heldUntil ? 'held' : ''}`}
-                              aria-pressed={chosen}
-                              onClick={() => setSlot(s)}
-                            >
-                              {time(s.startsAt, timezone)}
-                              <small>
-                                {heldUntil
-                                  ? t('time.heldUntil', { time: time(heldUntil, timezone) })
-                                  : t('time.prosFree', { count: s.freePros })}
-                              </small>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <>
+                        {daySlots.length === 0 && <p className="card">{t('book.noSlots')}</p>}
+                        {shownSlots.length > 0 && (
+                          <div className="slots">
+                            {shownSlots.map((s) => {
+                              const chosen = slot?.startsAt === s.startsAt;
+                              // A time that freed up and is held for this customer for 15 minutes (D74).
+                              const heldUntil = held.find(
+                                (h) => h.startsAt === s.startsAt && new Date(h.expiresAt).getTime() > Date.now(),
+                              )?.expiresAt;
+                              if (!s.available) {
+                                const entry = entryFor(s.startsAt);
+                                const marked = !entry && waitFor.includes(s.startsAt);
+                                return (
+                                  <button
+                                    key={s.startsAt}
+                                    type="button"
+                                    className={`slot off ${entry ? 'wl' : marked ? 'pick' : ''}`}
+                                    aria-pressed={entry !== undefined || marked}
+                                    disabled={wait.busy}
+                                    onClick={() => {
+                                      wait.clearError();
+                                      if (entry) void leave(entry);
+                                      else setWaitFor((now) => (marked ? now.filter((at) => at !== s.startsAt) : [...now, s.startsAt]));
+                                    }}
+                                  >
+                                    <span className="tm">{time(s.startsAt, timezone)}</span>
+                                    <small>{t(entry ? 'time.onWaitlist' : marked ? 'time.waitSelected' : 'time.fullWaitlist')}</small>
+                                  </button>
+                                );
+                              }
+                              return (
+                                <button
+                                  key={s.startsAt}
+                                  type="button"
+                                  className={`slot ${chosen ? 'on' : ''} ${heldUntil ? 'held' : ''}`}
+                                  aria-pressed={chosen}
+                                  onClick={() => setSlot(s)}
+                                >
+                                  {time(s.startsAt, timezone)}
+                                  <small>
+                                    {heldUntil
+                                      ? t('time.heldUntil', { time: time(heldUntil, timezone) })
+                                      : t('time.prosFree', { count: s.freePros })}
+                                  </small>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
                     )}
-                    <WaitDayCard
-                      full={dayHasFullTime}
-                      waiting={dayWaiting}
+                    <WaitTimesCard
+                      joinable={pending ? null : joinable.length > 0}
+                      picked={waitTimes.length}
                       busy={wait.busy}
-                      dayName={dayName}
-                      onToggle={() => void toggleWait(waitlist, shownDay, null)}
+                      onJoin={() => void join(shownDay, waitTimes)}
                     />
                     <ErrorText error={wait.error} />
                   </>

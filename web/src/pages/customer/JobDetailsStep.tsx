@@ -8,9 +8,11 @@ import { FieldError } from '../../components/FieldError';
 import { Icon } from '../../components/Icon';
 import { IMAGE_TYPES, MAX_FILE_BYTES } from '../../components/Photos';
 import { ResourceState } from '../../components/ResourceState';
+import { SizeSheet } from '../../components/SizeSheet';
 import { Waitlist } from '../../components/Waitlist';
 import { euro, packagePrice, PACKAGE_DISCOUNT_PCT } from '../../lib/format';
 import { planSizePrice } from '../../lib/plans';
+import { bookingSizeGroup, sizeGroup } from '../../lib/sizes';
 import { isValidPostcode, MAX_POSTCODE_LENGTH, normalizePostcode, tidyPostcodeInput } from '../../lib/checks';
 import { useValidation } from '../../lib/useValidation';
 
@@ -28,11 +30,6 @@ export interface Details {
 }
 
 export const EMPTY_DETAILS: Details = { address: '', postcode: '', size: 'M', notes: '', photos: [] };
-
-/** Garden trades measure in square metres; other trades in how big the job is. */
-export function sizeGroup(category: Pick<Category, 'icon'>): 'garden' | 'job' {
-  return category.icon === 'leaf' || category.icon === 'sun' ? 'garden' : 'job';
-}
 
 /** Small previews of the chosen photos, released again when they go. */
 function PhotoPreviews({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
@@ -111,6 +108,7 @@ export function JobDetailsStep({
   const api = useApi();
   const loadPostcodes = useCallback(() => api.get<{ postcodes: Postcode[] }>('/postcodes'), [api]);
   const postcodes = useResource(loadPostcodes);
+  const [showSizes, setShowSizes] = useState(false);
   const [tooBig, setTooBig] = useState(false);
   const group = sizeGroup(category);
   const price = packagePrice(services, details.size);
@@ -249,12 +247,9 @@ export function JobDetailsStep({
                 </label>
               ))}
             </fieldset>
-            <p className="info amber">
-              <Icon name="bell" />
-              <span>
-                <b>{t('details.unsureTitle')}</b> {t('details.unsureText')}
-              </span>
-            </p>
+            <button type="button" className="link size-help" aria-haspopup="dialog" onClick={() => setShowSizes(true)}>
+              {t('subscribe.sizeGuide.link')}
+            </button>
           </>
         )}
 
@@ -302,6 +297,7 @@ export function JobDetailsStep({
           />
         </div>
         <MakeItAPlan category={category} />
+        {showSizes && <SizeSheet group={bookingSizeGroup(category.icon)} purpose="booking" onClose={() => setShowSizes(false)} />}
       </div>
       <div className="cta-bar">
         <button className="cta" type="submit">

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { currentUser } from '../auth/guard.js';
 import { normalizePostcode, POSTCODE_INPUT_MAX_LENGTH } from '../catalogue/routes.js';
 import type { AppContext } from '../context.js';
-import { isUniqueViolation, uuidParams } from '../http.js';
+import { uuidParams } from '../http.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { withTransaction } from '../db.js';
 import { formatSlot, formatTime, messages } from '../notifications/messages.js';
@@ -46,29 +46,32 @@ export async function waitlistFor(db: AppContext['pool'], customerId: string, ca
   return rows.rows;
 }
 
+/** More times than a working day has. */
+const MAX_TIMES = 24;
+
 /**
- * The waiting list for full times (D70, D74): a customer waits for one time, or any time on a day, in one
- * trade. When a pro becomes free there, the time is held for them for 15 minutes and they are told by push
- * and in the app; customers waiting longest come first. Only a full time, or a day with at least one full
- * time, can be waited for (D119): otherwise the customer is told to choose a free time (409 waitlist_not_needed).
+ * The waiting list for full times (D70, D74): a customer waits for the times they choose on a day, in one trade
+ * (D121; entries from before for a whole day still count). When a pro becomes free there, the time is held for them for 15 minutes and they are told by push
+ * and in the app; customers waiting longest come first. Only full times
+ * can be waited for (D119): otherwise the customer is told to choose a free time (409 waitlist_not_needed).
  */
 export async function timeWaitlistRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards, config } = ctx;
 
-  app.post<{ Body: { serviceIds: string[]; postcode: string; day: string; startsAt?: string } }>(
+  app.post<{ Body: { serviceIds: string[]; postcode: string; day: string; times: string[] } }>(
     '/time-waitlist',
     {
       preHandler: guards.customer,
       schema: {
         body: {
           type: 'object',
-          required: ['serviceIds', 'postcode', 'day'],
+          required: ['serviceIds', 'postcode', 'day', 'times'],
           additionalProperties: false,
           properties: {
             serviceIds: { type: 'array', minItems: 1, maxItems: 10, uniqueItems: true, items: { type: 'string', format: 'uuid' } },
             postcode: { type: 'string', minLength: 2, maxLength: POSTCODE_INPUT_MAX_LENGTH },
             day: { type: 'string', format: 'date' },
-            startsAt: { type: 'string', format: 'date-time' },
+            times: { type: 'array', minItems: 1, maxItems: MAX_TIMES, uniqueItems: true, items: { type: 'string', format: 'date-time' } },
           },
         },
       },
@@ -93,45 +96,36 @@ export async function timeWaitlistRoutes(app: FastifyInstance, ctx: AppContext) 
       }
       // Only days the customer could book: today to the end of the booking horizon (D101).
       assertBookableDay(await bookingRange(pool, config.timezone), day);
-      const startsAt = request.body.startsAt ? new Date(request.body.startsAt) : null;
-      if (startsAt && (localDayHour(startsAt, config.timezone).day !== day || startsAt.getTime() <= Date.now())) {
+      // Each time once, however it was written.
+      const times = [...new Set(request.body.times.map((value) => new Date(value).getTime()))].sort((a, b) => a - b).map((ms) => new Date(ms));
+      if (times.some((at) => Number.isNaN(at.getTime()) || localDayHour(at, config.timezone).day !== day || at.getTime() <= Date.now())) {
         throw badRequest('time_not_on_day');
       }
-      // Waiting is for times that are full (D119): a customer already waiting is told so first, whatever the day looks like now.
-      const already = await pool.query(
-        `SELECT 1 FROM time_waitlist
-         WHERE customer_id = $1 AND category_id = $2 AND day = $3 AND COALESCE(starts_at, '-infinity'::timestamptz) = COALESCE($4::timestamptz, '-infinity'::timestamptz)`,
-        [customerId, categoryId, day, startsAt],
+      // Waiting is for times that are full (D119). Times the customer already waits for are left as they are.
+      const already = await pool.query<{ starts_at: Date }>(
+        'SELECT starts_at FROM time_waitlist WHERE customer_id = $1 AND category_id = $2 AND day = $3 AND starts_at = ANY ($4::timestamptz[])',
+        [customerId, categoryId, day, times],
       );
-      if (already.rowCount) throw conflict('already_waiting');
+      const waiting = new Set(already.rows.map((row) => row.starts_at.getTime()));
+      const wanted = times.filter((at) => !waiting.has(at.getTime()));
+      if (wanted.length === 0) throw conflict('already_waiting');
       const durationMinutes = services.rows.reduce((total, row) => total + row.duration_minutes, 0);
-      const slots = await findSlots(
-        pool,
-        { categoryId, postcode, durationMinutes, timezone: config.timezone, customerId, from: day, days: 1 },
-        startsAt ?? undefined,
+      const slots = await findSlots(pool, { categoryId, postcode, durationMinutes, timezone: config.timezone, customerId, from: day, days: 1 });
+      const availability = new Map(slots.map((slot) => [slot.startsAt.getTime(), slot.available]));
+      // A time that is not a bookable time (wrong hour, too soon) is not one to wait for. All the times or none.
+      if (wanted.some((at) => !availability.has(at.getTime()))) throw badRequest('time_not_on_day');
+      if (wanted.some((at) => availability.get(at.getTime()))) throw conflict('waitlist_not_needed');
+      const inserted = await pool.query<WaitlistEntry>(
+        `INSERT INTO time_waitlist (customer_id, category_id, service_ids, postcode, day, starts_at)
+         SELECT $1::uuid, $2::uuid, $3::uuid[], $4::text, $5::date, at FROM unnest($6::timestamptz[]) AS at
+         ON CONFLICT DO NOTHING
+         RETURNING id, to_char(day, 'YYYY-MM-DD') AS day, starts_at AS "startsAt", notified_at AS "notifiedAt"`,
+        [customerId, categoryId, serviceIds, postcode, day, wanted],
       );
-      if (startsAt) {
-        // A time that is not a bookable time (wrong hour, too soon, outside the horizon) is not one to wait for.
-        const slot = slots.find((candidate) => candidate.startsAt.getTime() === startsAt.getTime());
-        if (!slot) throw badRequest('time_not_on_day');
-        if (slot.available) throw conflict('waitlist_not_needed');
-      } else if (!slots.some((candidate) => !candidate.available && localDayHour(candidate.startsAt, config.timezone).day === day)) {
-        // The whole day: only when some time on it is full.
-        throw conflict('waitlist_not_needed');
-      }
-      try {
-        const inserted = await pool.query<WaitlistEntry>(
-          `INSERT INTO time_waitlist (customer_id, category_id, service_ids, postcode, day, starts_at)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           RETURNING id, to_char(day, 'YYYY-MM-DD') AS day, starts_at AS "startsAt", notified_at AS "notifiedAt"`,
-          [customerId, categoryId, serviceIds, postcode, day, startsAt],
-        );
-        request.log.info({ event: 'time_waitlist_joined', customerId, day, whole: !startsAt });
-        return await reply.code(201).send({ entry: inserted.rows[0] });
-      } catch (error) {
-        if (isUniqueViolation(error)) throw conflict('already_waiting');
-        throw error;
-      }
+      // The same request sent twice at once: the other one added them.
+      if (!inserted.rowCount) throw conflict('already_waiting');
+      request.log.info({ event: 'time_waitlist_joined', customerId, day, times: inserted.rowCount });
+      return reply.code(201).send({ entries: inserted.rows });
     },
   );
 

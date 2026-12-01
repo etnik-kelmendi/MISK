@@ -261,7 +261,7 @@ describe('Home (D89)', () => {
     const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
     expect(screen.queryByRole('button', { name: new RegExp(`^${time(at(9))}`) })).not.toBeInTheDocument();
     // The picked pro's times are all free, so there is nothing to wait for (D119).
-    expect(screen.queryByRole('button', { name: /waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: new RegExp(`^${time(at(11))}`) }));
     await user().click(screen.getByRole('button', { name: /Continue · .*, / }));
     expect(await screen.findByText('Daniel gets this job first')).toBeInTheDocument();
@@ -269,7 +269,7 @@ describe('Home (D89)', () => {
     await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ preferredProId: 'u-daniel', address: '12 Linden Street', startsAt: at(11) }));
   });
 
-  it('offers the whole-day waiting list for a picked pro only on a day with a full time (D119)', async () => {
+  it('offers the waiting list for a picked pro only on a day with a full time (D119)', async () => {
     const api = setUp();
     api.on('GET /home/pros/u-daniel', { body: { pro: pro() } });
     api.on('GET /bookings', { body: { bookings: [] } });
@@ -308,7 +308,7 @@ describe('Home (D89)', () => {
     await user().click(screen.getByRole('button', { name: /Continue · / }));
     expect(await screen.findByText('Showing the times Daniel is free.')).toBeInTheDocument();
     // Day 2 shows Daniel's free time only: nothing to wait for.
-    expect(screen.queryByRole('button', { name: /waiting list for this day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument();
 
     // Day 3: Daniel has no time that day, so the day's times as they are decide: one is full.
     const dayButton = () =>
@@ -317,7 +317,11 @@ describe('Home (D89)', () => {
         .find((b) => Number(b.textContent?.replace(/\D/g, '')) === dayAt(3, 9).getUTCDate());
     if (!dayButton()) await user().click(screen.getByRole('button', { name: 'Later days' }));
     await user().click(await waitFor(() => dayButton() as HTMLElement));
-    expect(await screen.findByRole('button', { name: /Join the waiting list for this day/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Join waiting list' })).toBeDisabled();
+    // Only the full time is there to wait for: Daniel has none of the others.
+    expect(document.querySelectorAll('.slots .slot')).toHaveLength(1);
+    await user().click(screen.getByRole('button', { name: /Full · waiting list/ }));
+    expect(screen.getByRole('button', { name: 'Join waiting list' })).toBeEnabled();
   });
 
   it('lets the customer remove the picked pro and book normally', async () => {

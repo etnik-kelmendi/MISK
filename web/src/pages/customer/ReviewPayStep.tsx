@@ -23,7 +23,8 @@ import {
 import { WalletButton, type Wallet } from '../../payments/WalletButton';
 import type { When } from './ChooseTimeStep';
 import { CATEGORY_COLORS } from './categoryColors';
-import { sizeGroup, type Details } from './JobDetailsStep';
+import { sizeGroup } from '../../lib/sizes';
+import type { Details } from './JobDetailsStep';
 
 
 /** "about 2 h 30 min" for a visit length. */
