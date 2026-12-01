@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { SupportArrival, SupportConversationRow, SupportMessage, User } from '../../api/types';
 import { fakeApi, renderAt, users } from '../../test/harness';
 
-/** D115: Settings, Support, and the new-message notification on every page of the control panel. */
+/** D115, D123: Support, an entry of the main menu, and the new-message notification on every page of the control panel. */
 
 const user = () => userEvent.setup();
 
@@ -114,58 +114,159 @@ const field = () => screen.findByRole('textbox', { name: 'Reply to Sara Meier' }
 const sendButton = () => screen.getByRole('button', { name: 'Send' });
 const role = (adminRole: 'operations' | 'support' | 'finance', areas: User['areas']): User => ({ ...users.admin, adminRole, areas });
 
-describe('the Support tab', () => {
-  it('is the last Settings tab, with the unread count, and without the saved label', async () => {
+const menuLinks = () => within(screen.getByRole('navigation', { name: 'Control panel' })).getAllByRole('link');
+const menuLink = (name: RegExp | string) => within(screen.getByRole('navigation', { name: 'Control panel' })).getByRole('link', { name });
+/** The menu entries' labels, without a badge that may follow them. */
+const menuLabels = () => menuLinks().map((link) => link.querySelector('span:not(.nav-badge):not(.visually-hidden)')?.textContent);
+const OPERATIONS = role('operations', [
+  'overview',
+  'bookings',
+  'providers',
+  'users',
+  'plans',
+  'catalogue',
+  'zones',
+  'notifications',
+  'support',
+]);
+const SUPPORT_ROLE = role('support', ['overview', 'bookings', 'providers', 'users', 'support']);
+const FINANCE = role('finance', ['overview', 'bookings', 'fees']);
+
+describe('the Support entry in the menu', () => {
+  it('is directly above Settings and opens the Support page', async () => {
+    supportApi();
+    renderAt('/admin/support');
+    await list();
+    expect(menuLabels()).toEqual(['Overview', 'Bookings', 'Providers', 'Users', 'Plans', 'Catalogue', 'Support', 'Settings']);
+    expect(menuLink(/^Support/)).toHaveAttribute('href', '/admin/support');
+    expect(screen.getByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['operations', OPERATIONS, ['Overview', 'Bookings', 'Providers', 'Users', 'Plans', 'Catalogue', 'Support', 'Settings']],
+    ['support', SUPPORT_ROLE, ['Overview', 'Bookings', 'Providers', 'Users', 'Support']],
+    ['finance', FINANCE, ['Overview', 'Bookings', 'Settings']],
+  ] as const)('is shown to the %s role only if it may open Support', async (_name, as, expected) => {
+    supportApi([SARA], as);
+    renderAt('/admin/support');
+    await screen.findByRole('navigation', { name: 'Control panel' });
+    await checkNow();
+    expect(menuLabels()).toEqual(expected);
+  });
+
+  it('counts the unread messages on Support, not on Settings', async () => {
+    supportApi();
+    renderAt('/admin/support');
+    await list();
+    const entry = menuLink(/^Support/);
+    expect(await within(entry).findByText('2 unread support messages')).toBeInTheDocument();
+    expect(within(entry).getByText('2')).toHaveClass('nav-badge');
+    expect(menuLink('Settings')).toHaveTextContent(/^Settings$/);
+  });
+
+  it('shows no number when nothing is unread, and 99+ for a hundred or more', async () => {
+    const { api, state } = supportApi();
+    state.unread = 0;
+    api.on('GET /admin/users', { body: { users: [], matching: 0, total: 0 } });
+    renderAt('/admin/users');
+    await screen.findByRole('heading', { level: 1, name: 'Users' });
+    await checkNow();
+    expect(menuLink('Support')).toHaveTextContent(/^Support$/);
+    state.unread = 1;
+    await checkNow();
+    expect(await within(menuLink(/^Support/)).findByText('1 unread support message')).toBeInTheDocument();
+    state.unread = 120;
+    await checkNow();
+    expect(await within(menuLink(/^Support/)).findByText('120 unread support messages')).toBeInTheDocument();
+    expect(within(menuLink(/^Support/)).getByText('99+')).toHaveClass('nav-badge');
+    expect(menuLink('Settings')).toHaveTextContent(/^Settings$/);
+  });
+
+  it('is marked, and Settings is not, also while a conversation is open', async () => {
+    supportApi();
+    renderAt('/admin/support/c-sara');
+    await log();
+    expect(menuLink(/^Support/)).toHaveAttribute('aria-current', 'page');
+    expect(menuLink('Settings')).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Sara Meier' })).toBeInTheDocument();
+  });
+
+  it('opens the earlier address inside Settings as the new page', async () => {
     supportApi();
     renderAt('/admin/settings/support');
     await list();
-    const tabs = screen.getByRole('navigation', { name: 'Settings sections' });
-    const links = within(tabs).getAllByRole('link');
-    expect(links).toHaveLength(5);
-    expect(links[4]).toHaveTextContent('Support');
-    expect(links[4]).toHaveAttribute('aria-current', 'page');
-    expect(await within(tabs).findByText('2 unread messages')).toBeInTheDocument();
-    const menu = screen.getByRole('navigation', { name: 'Control panel' });
-    expect(within(menu).getByText('2 unread support messages')).toBeInTheDocument();
-    expect(screen.queryByText('All changes saved', { exact: false })).not.toBeInTheDocument();
-    expect(screen.queryByText(/changes save automatically/)).not.toBeInTheDocument();
+    expect(menuLink(/^Support/)).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument();
+    expect(screen.getByText('Choose a conversation')).toBeInTheDocument();
   });
 
-  it('stays marked while a conversation is open', async () => {
+  it('opens the earlier address of a conversation as the same conversation', async () => {
     supportApi();
     renderAt('/admin/settings/support/c-sara');
     await log();
-    const tabs = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(within(tabs).getByRole('link', { name: /Support/ })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('is where Settings leads the support role, who has no other Settings tab', async () => {
-    const { api } = supportApi([SARA], role('support', ['overview', 'bookings', 'providers', 'users', 'support']));
-    renderAt('/admin/settings');
-    expect(await list()).toBeInTheDocument();
-    const menu = screen.getByRole('navigation', { name: 'Control panel' });
-    expect(within(menu).getByRole('link', { name: /Settings/ })).toHaveAttribute('href', '/admin/settings/support');
-    const tabs = within(screen.getByRole('navigation', { name: 'Settings sections' })).getAllByRole('link');
-    expect(tabs).toHaveLength(1);
-    expect(api.calls).not.toContain('GET /admin/settings');
+    expect(menuLink(/^Support/)).toHaveAttribute('aria-current', 'page');
+    expect(menuLink('Settings')).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument();
+    expect(await field()).toBeInTheDocument();
   });
 
   it('is closed to finance, whose pages do not even check for messages', async () => {
-    const { api } = supportApi([SARA], role('finance', ['overview', 'bookings', 'fees']));
-    renderAt('/admin/settings/support');
+    const { api } = supportApi([SARA], FINANCE);
+    renderAt('/admin/support');
     expect(await screen.findByText('Your team role does not open this part of the control panel.')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', { name: /Support/ }),
-    ).not.toBeInTheDocument();
     await checkNow();
     expect(api.calls.filter((call) => call.includes('/admin/support'))).toEqual([]);
+  });
+
+  it('is closed to finance at the earlier address too', async () => {
+    supportApi([SARA], FINANCE);
+    renderAt('/admin/settings/support/c-sara');
+    expect(await screen.findByText('Your team role does not open this part of the control panel.')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('is no Settings tab: a role with only Support has no Settings, and Settings leads it to the Overview', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { api } = supportApi([SARA], SUPPORT_ROLE);
+    api.on('GET /admin/overview', { status: 500, body: { error: 'internal_error' } });
+    renderAt('/admin/settings');
+    await screen.findByRole('navigation', { name: 'Control panel' });
+    await waitFor(() => expect(menuLink('Overview')).toHaveAttribute('aria-current', 'page'));
+    expect(
+      within(screen.getByRole('navigation', { name: 'Control panel' })).queryByRole('link', { name: 'Settings' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument();
+    expect(api.calls).not.toContain('GET /admin/settings');
+  });
+
+  it('leaves four Settings tabs, without Support, for the admin', async () => {
+    const { api } = supportApi();
+    api.on('GET /admin/zones', { body: { zones: [], elsewhere: [] } });
+    renderAt('/admin/settings/area');
+    const tabs = await screen.findByRole('navigation', { name: 'Settings sections' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Fees & payments', 'Service area', 'Notifications', 'Team & access']);
+    expect(within(tabs).queryByText(/unread/)).not.toBeInTheDocument();
+  });
+
+  it('keeps Settings, leading to Fees, for finance', async () => {
+    supportApi([SARA], FINANCE);
+    renderAt('/admin/support');
+    await screen.findByRole('navigation', { name: 'Control panel' });
+    expect(menuLink('Settings')).toHaveAttribute('href', '/admin/settings');
   });
 });
 
 describe('the list of conversations', () => {
   it('shows name, picture, latest message, its date and time, and what is unread, in the order of the API', async () => {
     supportApi();
-    const { container } = renderAt('/admin/settings/support');
+    const { container } = renderAt('/admin/support');
     const rows = within(await list()).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     const [sara, daniel] = rows.map((r) => within(r));
@@ -186,7 +287,7 @@ describe('the list of conversations', () => {
 
   it('finds conversations by the customer\x27s name, and says when there are none', async () => {
     supportApi();
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     await list();
     const search = screen.getByRole('searchbox', { name: 'Search by customer name' });
     await user().type(search, 'dan');
@@ -200,7 +301,7 @@ describe('the list of conversations', () => {
 
   it('has an empty state when nobody has written yet', async () => {
     supportApi([]);
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     expect(await screen.findByText('No support conversations yet')).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -210,7 +311,7 @@ describe('the list of conversations', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { api } = supportApi();
     api.on('GET /admin/support/conversations', { status: 500, body: { error: 'internal_error' } });
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     const retry = await screen.findByRole('button', { name: 'Try again' });
     api.on('GET /admin/support/conversations', { body: { conversations: [SARA], hasMore: false } });
     await user().click(retry);
@@ -224,7 +325,7 @@ describe('the list of conversations', () => {
         ? { body: { conversations: [DANIEL], hasMore: false } }
         : { body: { conversations: [SARA], hasMore: true } },
     );
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     await user().click(await screen.findByRole('button', { name: 'Show more' }));
     expect(await screen.findByText('Daniel')).toBeInTheDocument();
     expect(screen.getByText('Sara Meier')).toBeInTheDocument();
@@ -233,7 +334,7 @@ describe('the list of conversations', () => {
 
   it('names a closed account and a person without a name', async () => {
     supportApi([row({ firstName: null, lastName: null, account: 'closed' }), row({ id: 'c-new', firstName: null, lastName: null })]);
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     expect(await screen.findByText('Closed account')).toBeInTheDocument();
     expect(screen.getByText('No name yet')).toBeInTheDocument();
   });
@@ -242,7 +343,7 @@ describe('the list of conversations', () => {
 describe('an open conversation', () => {
   it('opens with a click: marked in the list, all messages with their times, and read up to the newest one', async () => {
     const { api, state } = supportApi();
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     await user().click(within(await list()).getByRole('link', { name: /Sara Meier/ }));
     const messages = await log();
     expect(within(await list()).getByRole('link', { name: /Sara Meier/ })).toHaveAttribute('aria-current', 'true');
@@ -270,7 +371,7 @@ describe('an open conversation', () => {
   it('can be opened by its address, and says when there is no such conversation', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     supportApi();
-    renderAt('/admin/settings/support/c-nobody');
+    renderAt('/admin/support/c-nobody');
     expect(await screen.findByText('This conversation could not be found.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /Reply/ })).not.toBeInTheDocument();
     await user().click(screen.getByRole('link', { name: 'Back to all conversations' }));
@@ -280,7 +381,7 @@ describe('an open conversation', () => {
   it('loads earlier messages on demand', async () => {
     const { state } = supportApi();
     state.hasMore = true;
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().click(await screen.findByRole('button', { name: 'Show earlier messages' }));
     expect(await screen.findByText('An earlier message')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show earlier messages' })).not.toBeInTheDocument();
@@ -289,7 +390,7 @@ describe('an open conversation', () => {
 
   it('shows and marks read what arrives while it is open', async () => {
     const { api, state } = supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await log();
     await waitFor(() => expect(state.readUpTo).toBe('20'));
     state.messages = [...state.messages, message('25', 'customer', 'One more thing', '2026-11-30T13:07:00.000Z')];
@@ -301,7 +402,7 @@ describe('an open conversation', () => {
   it('marks nothing read while the tab is in the background', async () => {
     const { api } = supportApi();
     const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await log();
     expect(api.calls).not.toContain('POST /admin/support/conversations/c-sara/read');
     visible.mockReturnValue('visible');
@@ -312,7 +413,7 @@ describe('an open conversation', () => {
   it('marks nothing again that is read already', async () => {
     const { api, state } = supportApi();
     state.readUpTo = '20';
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await log();
     await checkNow();
     expect(api.calls).not.toContain('POST /admin/support/conversations/c-sara/read');
@@ -320,7 +421,7 @@ describe('an open conversation', () => {
 
   it('puts the focus on the conversation when it opens, and back on its row', async () => {
     supportApi();
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     await user().click(within(await list()).getByRole('link', { name: /Sara Meier/ }));
     expect(await screen.findByRole('region', { name: 'Conversation with Sara Meier' })).toHaveFocus();
     await user().click(await screen.findByRole('link', { name: 'Back to all conversations' }));
@@ -332,7 +433,7 @@ describe('searching while a conversation is open', () => {
   it('leaves the open conversation as it is, and a reply sent then does not undo the search', async () => {
     const { api, state } = supportApi();
     state.hasMore = true;
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().click(await screen.findByRole('button', { name: 'Show earlier messages' }));
     await screen.findByText('An earlier message');
     let answer: (value: { status: number; body: unknown }) => void = () => undefined;
@@ -352,7 +453,7 @@ describe('searching while a conversation is open', () => {
 describe('replying', () => {
   it('can only send a message that is not empty', async () => {
     const { api } = supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     const reply = await field();
     expect(sendButton()).toBeDisabled();
     await user().type(reply, '   ');
@@ -367,7 +468,7 @@ describe('replying', () => {
 
   it('sends with the button, trimmed, and shows it in the conversation', async () => {
     const { api } = supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     const reply = await field();
     await user().type(reply, '  No, it is free.  ');
     await user().click(sendButton());
@@ -380,7 +481,7 @@ describe('replying', () => {
 
   it('sends with Enter; Shift + Enter starts a new line', async () => {
     const { api } = supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().type(await field(), 'Hello Sara{Shift>}{Enter}{/Shift}all done{Enter}');
     await waitFor(() => expect(api.bodies['POST /admin/support/conversations/c-sara/messages']).toEqual({ body: 'Hello Sara\nall done' }));
   });
@@ -389,7 +490,7 @@ describe('replying', () => {
     const { api } = supportApi();
     let answer: (value: { status: number; body: unknown }) => void = () => undefined;
     api.on('POST /admin/support/conversations/c-sara/messages', () => new Promise((resolve) => (answer = resolve)));
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().type(await field(), 'Hello{Enter}{Enter}');
     expect(sendButton()).toBeDisabled();
     expect(api.calls.filter((call) => call === 'POST /admin/support/conversations/c-sara/messages')).toHaveLength(1);
@@ -401,7 +502,7 @@ describe('replying', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { api } = supportApi();
     api.on('POST /admin/support/conversations/c-sara/messages', { status: 500, body: { error: 'internal_error' } });
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     const reply = await field();
     await user().type(reply, 'Please keep this');
     await user().click(sendButton());
@@ -412,7 +513,7 @@ describe('replying', () => {
 
   it('keeps what was typed while another conversation is looked at', async () => {
     supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().type(await field(), 'Half a sentence');
     await user().click(within(await list()).getByRole('link', { name: /Daniel/ }));
     expect(await screen.findByRole('textbox', { name: 'Reply to Daniel' })).toHaveValue('');
@@ -422,7 +523,7 @@ describe('replying', () => {
 
   it('is not possible for a closed account, whose conversation can still be read', async () => {
     supportApi([row({ firstName: null, lastName: null, account: 'closed' })]);
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     expect(await screen.findByText('This account is closed, so you can read the conversation but no longer reply.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Reply to Closed account' })).toBeDisabled();
     expect(sendButton()).toBeDisabled();
@@ -433,7 +534,7 @@ describe('replying', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { api, state } = supportApi();
     api.on('POST /admin/support/conversations/c-sara/messages', { status: 409, body: { error: 'support_closed' } });
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await user().type(await field(), 'Hello');
     state.rows = [row({ firstName: null, lastName: null, account: 'closed', unread: 0 })];
     await user().click(sendButton());
@@ -443,14 +544,14 @@ describe('replying', () => {
 
   it('explains how a reply reaches a suspended customer', async () => {
     supportApi([row({ account: 'suspended' })]);
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     expect(await screen.findByText(/This account is suspended/)).toBeInTheDocument();
     expect(await field()).toBeEnabled();
   });
 
   it('offers no way to start a conversation', async () => {
     supportApi();
-    renderAt('/admin/settings/support');
+    renderAt('/admin/support');
     await list();
     const main = within(screen.getByRole('main'));
     expect(main.queryAllByRole('button')).toEqual([]);
@@ -525,7 +626,7 @@ describe('the notification of a new message', () => {
 
   it('leaves out the conversation on screen, not the others', async () => {
     const { state } = supportApi();
-    renderAt('/admin/settings/support/c-sara');
+    renderAt('/admin/support/c-sara');
     await log();
     await waitFor(() => expect(state.readUpTo).toBe('20'));
     Object.assign(state, {

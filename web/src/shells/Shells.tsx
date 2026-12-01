@@ -8,7 +8,7 @@ import { usePolling } from '../lib/usePolling';
 import { canOpen, firstSettingsTab } from '../auth/AreaGuard';
 import { InboxProvider, useInbox } from '../inbox/InboxContext';
 import { NewMessageBanner } from '../inbox/NewMessageBanner';
-import { SupportInboxProvider, useSupportInbox } from '../support/SupportInboxContext';
+import { SUPPORT_PATH, SupportInboxProvider, useSupportInbox } from '../support/SupportInboxContext';
 
 interface Tab {
   to: string;
@@ -158,6 +158,13 @@ export function AdminShell() {
   );
 }
 
+/** One entry of the control panel menu. `badge` is the red number, with the text a screen reader hears instead. */
+interface AdminLink extends Omit<Tab, 'badge'> {
+  key: 'overview' | 'bookings' | 'providers' | 'users' | 'plans' | 'catalogue' | 'support' | 'settings';
+  show: boolean;
+  badge?: { text: string; label: string };
+}
+
 function AdminFrame() {
   const { t } = useTranslation();
   const { logout } = useAuth();
@@ -165,11 +172,15 @@ function AdminFrame() {
   const navigate = useNavigate();
   const waiting = useApplicationsWaiting();
   const { unread } = useSupportInbox();
-  const inSettings = useLocation().pathname.startsWith('/admin/settings');
+  const { pathname } = useLocation();
+  const inSettings = pathname === '/admin/settings' || pathname.startsWith('/admin/settings/');
+  // Support fills the height of the screen, so its two columns end where the screen does.
+  const inSupport = pathname === SUPPORT_PATH || pathname.startsWith(`${SUPPORT_PATH}/`);
   // Each team role sees only the parts it may open (D35); the API checks the same on every request.
   const settingsTab = firstSettingsTab(user);
-  const links: (Tab & { show: boolean })[] = [
+  const links: AdminLink[] = [
     {
+      key: 'overview',
       to: '/admin',
       icon: 'chart',
       label: t('admin.nav.overview'),
@@ -177,36 +188,52 @@ function AdminFrame() {
       show: canOpen(user, 'overview'),
     },
     {
+      key: 'bookings',
       to: '/admin/bookings',
       icon: 'calendar',
       label: t('admin.nav.bookings'),
       show: canOpen(user, 'bookings'),
     },
     {
+      key: 'providers',
       to: '/admin/providers',
+      badge: waiting > 0 ? { text: String(waiting), label: t('admin.pros.menuBadge', { count: waiting }) } : undefined,
       icon: 'users',
       label: t('admin.nav.providers'),
       show: canOpen(user, 'providers'),
     },
     {
+      key: 'users',
       to: '/admin/users',
       icon: 'user',
       label: t('admin.nav.users'),
       show: canOpen(user, 'users'),
     },
     {
+      key: 'plans',
       to: '/admin/plans',
       icon: 'repeat',
       label: t('admin.nav.plans'),
       show: canOpen(user, 'plans'),
     },
     {
+      key: 'catalogue',
       to: '/admin/catalogue',
       icon: 'grid',
       label: t('admin.nav.catalogue'),
       show: canOpen(user, 'catalogue'),
     },
     {
+      key: 'support',
+      to: SUPPORT_PATH,
+      icon: 'chat',
+      label: t('admin.nav.support'),
+      show: canOpen(user, 'support'),
+      badge:
+        unread > 0 ? { text: unread > 99 ? '99+' : String(unread), label: t('admin.support.menuBadge', { count: unread }) } : undefined,
+    },
+    {
+      key: 'settings',
       to: settingsTab ?? '/admin/settings',
       icon: 'sliders',
       label: t('admin.nav.settings'),
@@ -214,7 +241,7 @@ function AdminFrame() {
     },
   ];
   return (
-    <div className="admin">
+    <div className={inSupport ? 'admin fill' : 'admin'}>
       <nav className="aside" aria-label={t('admin.nav.label')}>
         <div className="logo">
           <span className="logo-mark">
@@ -227,27 +254,19 @@ function AdminFrame() {
           .map((link) => (
             // Settings leads to the first tab the role may open, and stays marked on its other tabs.
             <NavLink
-              key={link.label}
+              key={link.key}
               to={link.to}
               end={link.end}
-              className={({ isActive }) => (isActive || (link.icon === 'sliders' && inSettings) ? 'on' : '')}
+              className={({ isActive }) => (isActive || (link.key === 'settings' && inSettings) ? 'on' : '')}
             >
               <Icon name={link.icon} />
               <span>{link.label}</span>
-              {link.to === '/admin/providers' && waiting > 0 && (
+              {link.badge && (
                 <>
                   <span className="nav-badge" aria-hidden="true">
-                    {waiting}
+                    {link.badge.text}
                   </span>
-                  <span className="visually-hidden">{t('admin.pros.menuBadge', { count: waiting })}</span>
-                </>
-              )}
-              {link.icon === 'sliders' && unread > 0 && (
-                <>
-                  <span className="nav-badge" aria-hidden="true">
-                    {unread > 99 ? '99+' : unread}
-                  </span>
-                  <span className="visually-hidden">{t('admin.support.menuBadge', { count: unread })}</span>
+                  <span className="visually-hidden">{link.badge.label}</span>
                 </>
               )}
             </NavLink>

@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { AdminSupportThread, SupportConversation, SupportConversationRow, SupportMessage } from '../../api/types';
@@ -375,10 +375,16 @@ function Conversation({
   );
 }
 
+/** The earlier address of Support, inside Settings (D115): opens the same page, and the same conversation. */
+export function SupportRedirect() {
+  const { id } = useParams();
+  return <Navigate to={id ? `${SUPPORT_PATH}/${encodeURIComponent(id)}` : SUPPORT_PATH} replace />;
+}
+
 /**
- * Settings, Support (D115): the conversations customers started with "Chat with us" on the left, the open one on the
- * right; on a narrow screen one or the other. The open conversation is part of the address. The team can only answer
- * here: there is no way to start a conversation.
+ * Support (D115, own entry in the menu since D123): the conversations customers started with "Chat with us" on the
+ * left, the open one on the right; on a narrow screen one or the other. The open conversation is part of the address.
+ * The team can only answer here: there is no way to start a conversation.
  */
 export function SupportPage() {
   const { t } = useTranslation();
@@ -435,87 +441,106 @@ export function SupportPage() {
   const rows = state.status === 'ready' ? state.data.conversations : [];
   const selected = rows.find((row) => row.id === id);
 
+  const heading = (
+    <>
+      <h1>{t('admin.support.title')}</h1>
+      <p className="muted small">{t('admin.support.intro')}</p>
+    </>
+  );
+
   if (!id && state.status === 'ready' && state.q === '' && q === '' && rows.length === 0) {
     return (
-      <section className="panel" aria-labelledby="support-title">
-        <h2 id="support-title">{t('admin.support.title')}</h2>
-        <div className="support-note">
-          <Icon name="chat" />
-          <p className="b">{t('admin.support.emptyTitle')}</p>
-          <p className="small muted">{t('admin.support.emptyText')}</p>
-        </div>
-      </section>
+      <>
+        {heading}
+        <section className="panel support-empty" aria-labelledby="support-title">
+          <h2 id="support-title" className="visually-hidden">
+            {t('admin.support.list')}
+          </h2>
+          <div className="support-note">
+            <Icon name="chat" />
+            <p className="b">{t('admin.support.emptyTitle')}</p>
+            <p className="small muted">{t('admin.support.emptyText')}</p>
+          </div>
+        </section>
+      </>
     );
   }
 
   return (
-    <div className={`support ${id ? 'open' : ''}`}>
-      <section className="panel support-list" aria-labelledby="support-title">
-        <h2 id="support-title">{t('admin.support.title')}</h2>
-        <div className="af">
-          <label htmlFor={searchId} className="visually-hidden">
-            {t('admin.support.search')}
-          </label>
-          <input
-            id={searchId}
-            type="search"
-            maxLength={SEARCH_MAX}
-            autoComplete="off"
-            placeholder={t('admin.support.search')}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </div>
-        <ResourceState state={state} reload={retry}>
-          {({ conversations, hasMore }) => (
-            <div className="support-rows">
-              {conversations.length === 0 ? (
-                <p className="small muted" role="status">
-                  {t(state.status === 'ready' && state.q === '' ? 'admin.support.emptyTitle' : 'admin.support.none')}
-                </p>
-              ) : (
-                <ul aria-label={t('admin.support.list')}>
-                  {conversations.map((row) => (
-                    <ConversationRow key={row.id} row={row} selected={row.id === id} />
-                  ))}
-                </ul>
-              )}
-              {hasMore && (
-                <button type="button" className="abtn ghost sm" disabled={more.busy} onClick={() => void showMore()}>
-                  {t('admin.support.more')}
-                </button>
-              )}
-              <ErrorText error={more.error} />
+    <>
+      {heading}
+      <div className={`support ${id ? 'open' : ''}`}>
+        <section className="panel support-list" aria-labelledby="support-title">
+          <h2 id="support-title" className="visually-hidden">
+            {t('admin.support.list')}
+          </h2>
+          <div className="af">
+            <label htmlFor={searchId} className="visually-hidden">
+              {t('admin.support.search')}
+            </label>
+            <input
+              id={searchId}
+              type="search"
+              maxLength={SEARCH_MAX}
+              autoComplete="off"
+              placeholder={t('admin.support.search')}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </div>
+          <ResourceState state={state} reload={retry}>
+            {({ conversations, hasMore }) => (
+              <div className="support-rows">
+                {conversations.length === 0 ? (
+                  <p className="small muted" role="status">
+                    {t(state.status === 'ready' && state.q === '' ? 'admin.support.emptyTitle' : 'admin.support.none')}
+                  </p>
+                ) : (
+                  <ul aria-label={t('admin.support.list')}>
+                    {conversations.map((row) => (
+                      <ConversationRow key={row.id} row={row} selected={row.id === id} />
+                    ))}
+                  </ul>
+                )}
+                {hasMore && (
+                  <button type="button" className="abtn ghost sm" disabled={more.busy} onClick={() => void showMore()}>
+                    {t('admin.support.more')}
+                  </button>
+                )}
+                <ErrorText error={more.error} />
+              </div>
+            )}
+          </ResourceState>
+        </section>
+        <section
+          ref={chat}
+          className="panel support-chat"
+          tabIndex={-1}
+          aria-label={
+            selected
+              ? t('chat.conversation', { name: personName(selected, t) })
+              : t(id ? 'admin.support.list' : 'admin.support.chooseTitle')
+          }
+        >
+          {id ? (
+            <Conversation
+              key={id}
+              id={id}
+              row={selected}
+              draft={drafts[id] ?? NO_DRAFT}
+              onText={(text) => change(id, (draft) => ({ ...draft, text }))}
+              onSend={(text) => send(id, text)}
+              onRead={onRead}
+            />
+          ) : (
+            <div className="support-note">
+              <Icon name="chat" />
+              <p className="b">{t('admin.support.chooseTitle')}</p>
+              <p className="small muted">{t('admin.support.chooseText')}</p>
             </div>
           )}
-        </ResourceState>
-      </section>
-      <section
-        ref={chat}
-        className="panel support-chat"
-        tabIndex={-1}
-        aria-label={
-          selected ? t('chat.conversation', { name: personName(selected, t) }) : t(id ? 'admin.support.list' : 'admin.support.chooseTitle')
-        }
-      >
-        {id ? (
-          <Conversation
-            key={id}
-            id={id}
-            row={selected}
-            draft={drafts[id] ?? NO_DRAFT}
-            onText={(text) => change(id, (draft) => ({ ...draft, text }))}
-            onSend={(text) => send(id, text)}
-            onRead={onRead}
-          />
-        ) : (
-          <div className="support-note">
-            <Icon name="chat" />
-            <p className="b">{t('admin.support.chooseTitle')}</p>
-            <p className="small muted">{t('admin.support.chooseText')}</p>
-          </div>
-        )}
-      </section>
-    </div>
+        </section>
+      </div>
+    </>
   );
 }

@@ -1037,6 +1037,7 @@
       "providers": "Ofruesit",
       "plans": "Planet",
       "catalogue": "Katalogu",
+      "support": "Mbështetja",
       "settings": "Cilësimet",
       "providersBadge": "{{count}} aplikime në pritje",
       "users": "Përdoruesit"
@@ -1798,8 +1799,7 @@
         "fees": "Tarifat dhe pagesat",
         "area": "Zona e shërbimit",
         "notifications": "Njoftimet",
-        "team": "Ekipi dhe qasja",
-        "support": "Mbështetja"
+        "team": "Ekipi dhe qasja"
       },
       "saved": "Të gjitha ndryshimet u ruajtën",
       "saving": "Po ruhet…",

@@ -14,7 +14,8 @@ export const SUPPORT_REFRESH_MS = 15_000;
 /** How long a notification stays, unless the pointer or the focus is on it. */
 export const NOTICE_MS = 10_000;
 const MAX_NOTICES = 3;
-export const SUPPORT_PATH = '/admin/settings/support';
+/** Where Support lives in the menu (D123). The earlier /admin/settings/support addresses redirect here. */
+export const SUPPORT_PATH = '/admin/support';
 
 interface SupportInbox {
   /** Unread messages from customers, for the menu and the tab. */

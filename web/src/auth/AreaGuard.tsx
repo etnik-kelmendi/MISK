@@ -9,13 +9,12 @@ export function canOpen(user: User, area: AdminArea): boolean {
   return user.areas?.includes(area) ?? true;
 }
 
-/** The Settings tabs in order, with the area each needs. */
+/** The Settings tabs in order, with the area each needs. Support is not one of them any more (D123). */
 export const SETTINGS_TABS: { path: string; area: AdminArea }[] = [
   { path: '/admin/settings', area: 'fees' },
   { path: '/admin/settings/area', area: 'zones' },
   { path: '/admin/settings/notifications', area: 'notifications' },
   { path: '/admin/settings/team', area: 'team' },
-  { path: '/admin/settings/support', area: 'support' },
 ];
 
 /** The first Settings tab this admin may open, or null. */
@@ -25,7 +24,7 @@ export function firstSettingsTab(user: User): string | null {
 
 /**
  * Shows a page only to team roles that may open it; the API refuses the others too. Settings sends an
- * admin without Fees to the first tab they may open.
+ * admin without Fees to the first tab they may open, or to the Overview when they may open none.
  */
 export function AreaGuard({ area, children }: { area: AdminArea; children: ReactNode }) {
   const { t } = useTranslation();
@@ -36,6 +35,10 @@ export function AreaGuard({ area, children }: { area: AdminArea; children: React
   const settingsTab = area === 'fees' ? firstSettingsTab(user) : null;
   if (settingsTab && settingsTab !== '/admin/settings') {
     return <Navigate to={settingsTab} replace />;
+  }
+  // No Settings tab at all (Support): the Overview is open to every team role.
+  if (area === 'fees' && !settingsTab && canOpen(user, 'overview')) {
+    return <Navigate to="/admin" replace />;
   }
   return (
     <p className="panel muted" role="alert">

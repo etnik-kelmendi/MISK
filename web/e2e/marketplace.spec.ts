@@ -243,6 +243,12 @@ test.describe.serial('MISK marketplace', () => {
     await expect(page.getByRole('dialog', { name: 'Gardening in the customer app' }).getByText('Lawn mowing')).toBeVisible();
     await page.keyboard.press('Escape');
 
+    // Support is its own entry above Settings. No customer has written to it yet (D115, D123).
+    await nav.getByRole('link', { name: 'Support', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Support' })).toBeVisible();
+    await expect(page.getByText('No support conversations yet')).toBeVisible();
+    await expectAccessible(page);
+
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page.getByText('All changes saved')).toBeVisible();
     await expect(page.getByRole('slider', { name: 'MISK commission: 18%' })).toBeVisible();
@@ -258,10 +264,8 @@ test.describe.serial('MISK marketplace', () => {
     await expect(page.getByRole('button', { name: 'Invite teammate' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Activity log' })).toBeVisible();
     await expectAccessible(page);
-    // No customer has written to support yet (D115).
-    await settingsTabs.getByRole('link', { name: 'Support' }).click();
-    await expect(page.getByText('No support conversations yet')).toBeVisible();
-    await expectAccessible(page);
+    // Settings has four tabs: Support left it for the menu (D123).
+    await expect(settingsTabs.getByRole('link')).toHaveText(['Fees & payments', 'Service area', 'Notifications', 'Team & access']);
     await context.close();
   });
   test('a customer subscribes to the plan the team published, and the pro sees it', async ({ browser }) => {

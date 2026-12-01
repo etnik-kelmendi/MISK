@@ -2405,6 +2405,8 @@ describe('admin navigation', () => {
     ['Users', '/admin/users'],
     ['Plans', '/admin/plans'],
     ['Catalogue', '/admin/catalogue'],
+    // Support has its own entry, directly above Settings (D123).
+    ['Support', '/admin/support'],
     ['Settings', '/admin/settings'],
   ] as const;
 
@@ -2439,6 +2441,7 @@ describe('admin navigation', () => {
     api.on('GET /admin/pros', { body: { pros: [] } });
     api.on('GET /admin/plans', { body: { plans: [] } });
     api.on('GET /admin/catalogue', { body: { categories: [], services: [] } });
+    api.on('GET /admin/support/conversations', { body: { conversations: [], hasMore: false } });
     api.on('GET /admin/settings', {
       body: {
         settings: {
@@ -2478,7 +2481,7 @@ describe('admin navigation', () => {
     }
   });
 
-  it('has five Settings tabs, the saved label, and sign out at the top', async () => {
+  it('has four Settings tabs, the saved label, and sign out at the top', async () => {
     const api = fakeApi(users.admin);
     stubAdminPages(api);
     api.on('GET /admin/zones', { body: { zones: [], elsewhere: [] } });
@@ -2490,7 +2493,6 @@ describe('admin navigation', () => {
       'Service area',
       'Notifications',
       'Team & access',
-      'Support',
     ]);
     expect(screen.getByText('All changes saved', { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();

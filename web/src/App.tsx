@@ -25,7 +25,7 @@ import { ResetPasswordPage } from './pages/admin/ResetPasswordPage';
 import { PlanEditorPage, PlansPage } from './pages/admin/PlansPage';
 import { SettingsLayout } from './pages/admin/SettingsLayout';
 import { SettingsPage } from './pages/admin/SettingsPage';
-import { SupportPage } from './pages/admin/SupportPage';
+import { SupportPage, SupportRedirect } from './pages/admin/SupportPage';
 import { NotificationsPage } from './pages/admin/NotificationsPage';
 import { AreaGuard } from './auth/AreaGuard';
 import { TeamPage } from './pages/admin/TeamPage';
@@ -289,18 +289,19 @@ function AdminRoutes() {
               </AreaGuard>
             }
           />
-          {/* One page with or without an open conversation, so the list stays as it is (D115). */}
-          <Route
-            path="support/:id?"
-            element={
-              <AreaGuard area="support">
-                <SupportPage />
-              </AreaGuard>
-            }
-          />
           <Route path="areas" element={<Navigate to="/admin/settings/area" replace />} />
         </Route>
-        {/* Earlier addresses keep working. */}
+        {/* One page with or without an open conversation, so the list stays as it is (D115, D123). */}
+        <Route
+          path="support/:id?"
+          element={
+            <AreaGuard area="support">
+              <SupportPage />
+            </AreaGuard>
+          }
+        />
+        {/* Earlier addresses keep working, also the ones of Support inside Settings (D115). */}
+        <Route path="settings/support/:id?" element={<SupportRedirect />} />
         <Route path="pros/*" element={<Navigate to="/admin/providers" replace />} />
         <Route path="areas" element={<Navigate to="/admin/settings/area" replace />} />
         <Route path="team" element={<Navigate to="/admin/settings/team" replace />} />

@@ -1037,6 +1037,7 @@
       "providers": "Profis",
       "plans": "Pläne",
       "catalogue": "Katalog",
+      "support": "Support",
       "settings": "Einstellungen",
       "providersBadge": "{{count}} Bewerbungen warten",
       "users": "Nutzer"
@@ -1798,8 +1799,7 @@
         "fees": "Gebühren und Zahlungen",
         "area": "Servicegebiet",
         "notifications": "Benachrichtigungen",
-        "team": "Team und Zugriff",
-        "support": "Support"
+        "team": "Team und Zugriff"
       },
       "saved": "Alle Änderungen gespeichert",
       "saving": "Wird gespeichert…",

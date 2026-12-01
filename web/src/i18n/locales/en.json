@@ -1037,6 +1037,7 @@
       "providers": "Providers",
       "plans": "Plans",
       "catalogue": "Catalogue",
+      "support": "Support",
       "settings": "Settings",
       "providersBadge": "{{count}} applications waiting",
       "users": "Users"
@@ -1798,8 +1799,7 @@
         "fees": "Fees & payments",
         "area": "Service area",
         "notifications": "Notifications",
-        "team": "Team & access",
-        "support": "Support"
+        "team": "Team & access"
       },
       "saved": "All changes saved",
       "saving": "Saving…",
