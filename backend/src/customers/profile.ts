@@ -81,11 +81,12 @@ export async function profileRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
-  // Language on its own (D110): the pro app sets it from a Profile row of its own, without the name form.
+  // Language on its own (D110): the pro app sets it from a Profile row of its own, without the name form, and a
+  // teammate from the control panel's header (D129). It is the person's own account setting, nobody else's.
   app.patch<{ Body: { language: Language } }>(
     '/account/language',
     {
-      preHandler: guards.customer,
+      preHandler: guards.signedIn,
       schema: {
         body: {
           type: 'object',

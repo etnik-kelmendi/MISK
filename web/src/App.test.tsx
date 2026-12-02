@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CustomerBooking, ProProfile } from './api/types';
+import { setAppLanguage } from './i18n';
 import { forgetApprovalLink } from './pages/admin/ApproveRequestPage';
 import { catalogue, fakeApi, renderAt, users } from './test/harness';
 
@@ -2542,6 +2543,66 @@ describe('admin navigation', () => {
     const links = within(nav).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual(DESIGN.map(([label]) => label));
     expect(within(nav).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('(D129) switches the whole panel to the teammate\'s language from the header, between Signed in and Sign out, and saves it to their account', async () => {
+    const api = fakeApi(users.admin);
+    stubAdminPages(api);
+    api.on('PATCH /account/language', ({ body }) => {
+      const { language } = body as { language: string };
+      return { body: { user: { ...users.admin, language }, language } };
+    });
+    try {
+      renderAt('/admin');
+      const nav = await screen.findByRole('navigation', { name: 'Control panel' });
+      const button = screen.getByRole('button', { name: 'Language: English' });
+      expect(button).toHaveTextContent('EN');
+      expect(button).toHaveAttribute('aria-haspopup', 'menu');
+      // Between "Signed in" and "Sign out" in the header.
+      const header = button.closest('header') as HTMLElement;
+      const order = Array.from(header.children).map((child) => child.textContent ?? '');
+      expect(order.findIndex((text) => text.startsWith('Signed in'))).toBeLessThan(order.findIndex((text) => text.includes('EN')));
+      expect(order.findIndex((text) => text.includes('EN'))).toBeLessThan(order.findIndex((text) => text.includes('Sign out')));
+
+      await user().click(button);
+      const menu = screen.getByRole('menu', { name: 'Language' });
+      expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['English (EN)', 'Deutsch (DE)', 'Shqip (SQ)']);
+      expect(within(menu).getByRole('menuitemradio', { name: 'English (EN)' })).toHaveAttribute('aria-checked', 'true');
+      await user().click(within(menu).getByRole('menuitemradio', { name: 'Deutsch (DE)' }));
+      expect(api.bodies['PATCH /account/language']).toEqual({ language: 'de' });
+      expect(await within(nav).findByRole('link', { name: 'Buchungen' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Abmelden/ })).toBeInTheDocument();
+      expect(screen.getByText(/Angemeldet · admin/)).toBeInTheDocument();
+      expect(document.documentElement.lang).toBe('de');
+
+      // The selector stays on every page.
+      await user().click(within(nav).getByRole('link', { name: 'Buchungen' }));
+      await user().click(screen.getByRole('button', { name: 'Sprache: Deutsch' }));
+      await user().click(screen.getByRole('menuitemradio', { name: 'Shqip (SQ)' }));
+      expect(await within(nav).findByRole('link', { name: 'Rezervimet' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Gjuha: Shqip' })).toHaveTextContent('SQ');
+    } finally {
+      // Kept for the next tests in this file otherwise.
+      await act(() => setAppLanguage('en'));
+    }
+  });
+
+  it('(D129) opens the panel in the language saved with the teammate\'s account, and keeps the language when saving fails', async () => {
+    const api = fakeApi({ ...users.admin, language: 'sq' });
+    stubAdminPages(api);
+    api.on('PATCH /account/language', { status: 500, body: { error: 'internal' } });
+    try {
+      renderAt('/admin');
+      const nav = await screen.findByRole('navigation', { name: 'Control panel' });
+      expect(await within(nav).findByRole('link', { name: 'Rezervimet' })).toBeInTheDocument();
+      const button = screen.getByRole('button', { name: 'Gjuha: Shqip' });
+      await user().click(button);
+      await user().click(screen.getByRole('menuitemradio', { name: 'English (EN)' }));
+      expect(await within(button.closest('header') as HTMLElement).findByRole('alert')).toBeInTheDocument();
+      expect(within(nav).getByRole('link', { name: 'Rezervimet' })).toBeInTheDocument();
+    } finally {
+      await act(() => setAppLanguage('en'));
+    }
   });
 
   it('links each label to its page', async () => {

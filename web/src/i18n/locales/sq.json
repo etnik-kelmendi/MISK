@@ -2195,6 +2195,10 @@
       "done": "Fjalëkalimi yt u ndryshua dhe u mbylle sesioni kudo tjetër. Hyr me fjalëkalimin e ri.",
       "back": "Mbrapa te hyrja"
     },
+    "language": {
+      "menu": "Gjuha",
+      "button": "Gjuha: {{language}}"
+    },
     "signedIn": "I futur · {{name}}",
     "plans": {
       "title": "Planet",

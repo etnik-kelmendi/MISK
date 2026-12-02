@@ -1,4 +1,4 @@
-import { call, createTestContext, resetDatabase, seedMarket, signIn, type TestContext } from '../../test/helpers.js';
+import { call, createTestContext, resetDatabase, seedMarket, signIn, signInAdmin, type TestContext } from '../../test/helpers.js';
 import { MAX_ADDRESS_NOTES } from './addresses.js';
 import { LANGUAGES } from './profile.js';
 
@@ -105,6 +105,20 @@ describe('Personal information', () => {
     // A pro sets it too, from the pro Profile.
     const pro = await signIn(t, '+4915100000009', 'pro', 'Daniel');
     expect((await patch('/account/language', { language: 'de' }, pro)).json().language).toBe('de');
+  });
+
+  it('lets a teammate choose the language of the control panel for their own account only (D129)', async () => {
+    const admin = await signInAdmin(t, 'anna');
+    const other = await signInAdmin(t, 'ben');
+    const saved = await patch('/account/language', { language: 'sq' }, admin);
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toEqual({ user: expect.objectContaining({ username: 'anna', language: 'sq' }), language: 'sq' });
+    // Kept with the account: a new sign-in brings it back.
+    expect((await get('/auth/me', await signInAdmin(t, 'anna'))).json().user.language).toBe('sq');
+    // Nobody else changes: not another teammate, not a customer.
+    expect((await get('/auth/me', other)).json().user.language).toBe('en');
+    expect((await get('/auth/me')).json().user.language).toBe('en');
+    expect((await patch('/account/language', { language: 'fr' }, admin)).statusCode).toBe(400);
   });
 });
 

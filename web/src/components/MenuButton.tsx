@@ -4,6 +4,10 @@ export interface MenuItem {
   key: string;
   label: string;
   onSelect: () => void;
+  /** Set on every item of a menu that picks one option: the items are then radio items and this one is marked. */
+  checked?: boolean;
+  /** The language of the label, when it is not the page's. */
+  lang?: string;
 }
 
 interface Props {
@@ -14,10 +18,12 @@ interface Props {
   menuLabel: string;
   disabled?: boolean;
   className?: string;
+  /** Accessible name of the button, when its visible content alone does not say enough. */
+  ariaLabel?: string;
 }
 
 /** A button that opens a small menu of actions (WAI-ARIA menu button pattern). */
-export function MenuButton({ children, items, menuLabel, disabled, className = 'abtn' }: Props) {
+export function MenuButton({ children, items, menuLabel, disabled, className = 'abtn', ariaLabel }: Props) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -91,6 +97,7 @@ export function MenuButton({ children, items, menuLabel, disabled, className = '
         type="button"
         className={className}
         disabled={disabled}
+        aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         // Points at the menu only while it is on the page.
@@ -108,7 +115,10 @@ export function MenuButton({ children, items, menuLabel, disabled, className = '
                 itemRefs.current[index] = el;
               }}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              lang={item.lang}
+              className={item.checked ? 'on' : undefined}
               tabIndex={-1}
               onClick={() => {
                 close(true);

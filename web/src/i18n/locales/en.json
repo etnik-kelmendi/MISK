@@ -2195,6 +2195,10 @@
       "done": "Your password is changed, and you were signed out everywhere else. Sign in with the new password.",
       "back": "Back to sign-in"
     },
+    "language": {
+      "menu": "Language",
+      "button": "Language: {{language}}"
+    },
     "signedIn": "Signed in · {{name}}",
     "plans": {
       "title": "Plans",

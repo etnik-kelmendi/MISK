@@ -9,6 +9,7 @@ import { canOpen, firstSettingsTab } from '../auth/AreaGuard';
 import { InboxProvider, useInbox } from '../inbox/InboxContext';
 import { NewMessageBanner } from '../inbox/NewMessageBanner';
 import { SUPPORT_PATH, SupportInboxProvider, useSupportInbox } from '../support/SupportInboxContext';
+import { AdminLanguageMenu } from './AdminLanguageMenu';
 
 interface Tab {
   to: string;
@@ -277,6 +278,7 @@ function AdminFrame() {
           <span className="badge b">
             <Icon name="user" /> {t('admin.signedIn', { name: user.email ?? user.username ?? '' })}
           </span>
+          <AdminLanguageMenu />
           <button type="button" className="abtn ghost" onClick={() => void logout().then(() => navigate('/admin/login'))}>
             <Icon name="logout" /> {t('common.signOut')}
           </button>

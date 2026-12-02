@@ -2195,6 +2195,10 @@
       "done": "Dein Passwort wurde geändert, und du wurdest überall sonst abgemeldet. Melde dich mit dem neuen Passwort an.",
       "back": "Zurück zur Anmeldung"
     },
+    "language": {
+      "menu": "Sprache",
+      "button": "Sprache: {{language}}"
+    },
     "signedIn": "Angemeldet · {{name}}",
     "plans": {
       "title": "Pläne",
