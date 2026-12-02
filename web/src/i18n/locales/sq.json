@@ -2869,11 +2869,13 @@
     "daysHint": "Nuk ke preferencë? Ne zgjedhim ditë kur një profesionist është i lirë.",
     "daysMore_one": "Profesionisti yt vjen në {{count}} nga këto ditë çdo javë.",
     "daysMore_other": "Profesionisti yt vjen në {{count}} nga këto ditë çdo javë.",
+    "continue": "Vazhdo",
     "toPayment": "Vazhdo te pagesa",
     "payment": "Pagesa",
     "progress": "Hapat e abonimit",
     "steps": {
       "plan": "Plani",
+      "schedule": "Orari",
       "payment": "Pagesa"
     },
     "review": {

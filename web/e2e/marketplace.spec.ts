@@ -281,9 +281,6 @@ test.describe.serial('MISK marketplace', () => {
     await customer.goto('/plans');
     await customer.getByRole('link', { name: /Choose weekly lawn care/ }).click();
     await expect(customer.getByRole('region', { name: 'Your monthly price' })).toContainText('€49');
-    await customer.getByRole('checkbox', { name: 'Tue' }).check({ force: true });
-    await customer.getByLabel('Street and house number').fill('12 Linden Street');
-    await customer.getByLabel('Postcode').selectOption('10115');
     await expectAccessible(customer);
     // Which size: the pop-up leaves every choice as it is (D120).
     await customer.getByRole('button', { name: 'Which size should I choose?' }).click();
@@ -295,6 +292,12 @@ test.describe.serial('MISK marketplace', () => {
     await expect(customer.getByRole('option', { name: /Weekly lawn care/ })).toHaveAttribute('aria-selected', 'true');
     await expectAccessible(customer);
     await customer.keyboard.press('Escape');
+    // Days, time, start and address are the second step (D128).
+    await customer.getByRole('button', { name: 'Continue', exact: true }).click();
+    await customer.getByRole('checkbox', { name: 'Tue' }).check({ force: true });
+    await customer.getByLabel('Street and house number').fill('12 Linden Street');
+    await customer.getByLabel('Postcode').selectOption('10115');
+    await expectAccessible(customer);
     // Paying is on its own page; going back keeps everything.
     await customer.getByRole('button', { name: 'Continue to payment' }).click();
     await expect(customer.getByRole('region', { name: 'Weekly lawn care' })).toContainText('12 Linden Street, 10115');

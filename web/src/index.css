@@ -900,6 +900,8 @@ a.cta { text-decoration: none; }
 
 .rate-title { font-size: 18px; margin-top: 10px; }
 .cta-bar.flush { position: static; padding: 8px 0 0; background: none; }
+.cta-pair .cta.ghost { flex: 0 0 32%; }
+.cta-pair .cta:not(.ghost) { flex: 1; min-width: 0; }
 .review-sent { padding: 22px 16px; }
 .done-icon { width: 62px; height: 62px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; margin: 0 auto; font-size: 30px; }
 .promo { display: block; border-radius: 18px; padding: 16px; color: #fff; background: linear-gradient(135deg, #0b7a55, #12a473 60%, #4cc38a); position: relative; overflow: hidden; text-decoration: none; }

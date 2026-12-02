@@ -41,6 +41,7 @@ import { CategoryPage } from './pages/customer/CategoryPage';
 import { CustomerPlansPage } from './pages/customer/CustomerPlansPage';
 import { PlanBuilder } from './pages/customer/PlanBuilder';
 import { PlanPayment } from './pages/customer/PlanPayment';
+import { PlanSchedule } from './pages/customer/PlanSchedule';
 import { FavouritesPage } from './pages/customer/FavouritesPage';
 import { BecomeProPage } from './pages/customer/profile/BecomeProPage';
 import { HelpPage } from './pages/customer/profile/HelpPage';
@@ -124,6 +125,7 @@ function CustomerAndProRoutes() {
         {/* The Plan builder and its payment page share the choices made so far (D120). */}
         <Route path="plans/:id" element={<SubscribePage />}>
           <Route index element={<PlanBuilder />} />
+          <Route path="schedule" element={<PlanSchedule />} />
           <Route path="payment" element={<PlanPayment />} />
         </Route>
         <Route path="my-plans/:id" element={<MyPlanPage />} />

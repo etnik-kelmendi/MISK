@@ -2869,11 +2869,13 @@
     "daysHint": "No preference? We pick days when a pro is free.",
     "daysMore_one": "Your pro comes on {{count}} of these days each week.",
     "daysMore_other": "Your pro comes on {{count}} of these days each week.",
+    "continue": "Continue",
     "toPayment": "Continue to payment",
     "payment": "Payment",
     "progress": "Steps to subscribe",
     "steps": {
       "plan": "Plan",
+      "schedule": "Schedule",
       "payment": "Payment"
     },
     "review": {

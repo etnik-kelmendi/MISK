@@ -338,11 +338,27 @@ const ticked = () =>
   within(screen.getByRole('group', { name: 'Preferred days (optional)' }))
     .queryAllByRole('checkbox', { checked: true })
     .map((c) => c.closest('label')?.textContent);
-const toPayment = async () => user().click(await screen.findByRole('button', { name: 'Continue to payment' }));
+const days = () => screen.findByRole('group', { name: 'Preferred days (optional)' });
+/** "Continue" on the plan step opens the schedule step (D128). */
+const toSchedule = async () => {
+  await user().click(await screen.findByRole('button', { name: 'Continue' }));
+  await days();
+};
+/** The Back button at the bottom of the schedule step, next to "Continue to payment". */
+const backToPlan = async () => {
+  const buttons = screen.getAllByRole('button', { name: 'Back' });
+  await user().click(buttons[buttons.length - 1] as HTMLElement);
+  await picker();
+};
+/** On to payment from the plan or the schedule step. */
+const toPayment = async () => {
+  if (!screen.queryByRole('button', { name: 'Continue to payment' })) await toSchedule();
+  await user().click(await screen.findByRole('button', { name: 'Continue to payment' }));
+};
 const agree = async () => user().click(await screen.findByRole('checkbox', { name: 'I agree to the subscription terms' }));
 
 describe('Plan builder (D90, D120)', () => {
-  it('updates the price straight away and only has the configuration: no payment, terms or first visit', async () => {
+  it('updates the price straight away and only has the plan: no schedule, payment, terms or first visit', async () => {
     const api = builderApi();
     renderAt('/plans/plan-lawn');
     await picker();
@@ -358,9 +374,14 @@ describe('Plan builder (D90, D120)', () => {
     await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
     expect(within(price()).getByText('€134.07')).toBeInTheDocument();
 
-    expect(screen.getByRole('radio', { name: 'As soon as possible' })).toBeChecked();
-    await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
-    expect(screen.getByRole('radio', { name: 'In 2 weeks' })).toBeChecked();
+    const steps = screen.getByRole('list', { name: 'Steps to subscribe' });
+    expect(within(steps).getAllByRole('listitem').map((step) => step.textContent)).toEqual(['Plan', 'Schedule', 'Payment']);
+    expect(within(steps).getByText('Plan')).toHaveAttribute('aria-current', 'step');
+    // Days, time, start and address are on the next step.
+    expect(screen.queryByRole('group', { name: 'Preferred days (optional)' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Start' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Street and house number')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continue to payment' })).not.toBeInTheDocument();
     expect(screen.queryByText(/First visit/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pick your days/)).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Pay with' })).not.toBeInTheDocument();
@@ -374,17 +395,27 @@ describe('Plan builder (D90, D120)', () => {
     builderApi();
     renderAt('/plans/plan-lawn');
     await picker();
+    await toSchedule();
+    expect(within(screen.getByRole('list', { name: 'Steps to subscribe' })).getByText('Schedule')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('radio', { name: 'As soon as possible' })).toBeChecked();
+    await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
+    expect(screen.getByRole('radio', { name: 'In 2 weeks' })).toBeChecked();
     expect(ticked()).toEqual([]);
     expect(screen.getByText('No preference? We pick days when a pro is free.')).toBeInTheDocument();
     for (const day of ['Wed', 'Mon', 'Fri', 'Sun']) await user().click(screen.getByRole('checkbox', { name: day }));
     expect(ticked()).toEqual(['Mon', 'Wed', 'Fri', 'Sun']);
     expect(screen.getByText('Your pro comes on 1 of these days each week.')).toBeInTheDocument();
-    expect(within(price()).getByText('€49')).toBeInTheDocument();
     await user().click(screen.getByRole('checkbox', { name: 'Wed' }));
     expect(ticked()).toEqual(['Mon', 'Fri', 'Sun']);
+    // Back on the plan step, how often changes; the days and the start stay.
+    await backToPlan();
+    expect(within(price()).getByText('€49')).toBeInTheDocument();
     await user().click(screen.getByRole('radio', { name: 'Every 2 weeks' }));
     await user().click(screen.getByRole('radio', { name: '3× a week' }));
+    await toSchedule();
     expect(ticked()).toEqual(['Mon', 'Fri', 'Sun']);
+    expect(screen.getByRole('radio', { name: 'In 2 weeks' })).toBeChecked();
+    expect(screen.getByText('Your pro comes on 3 of these days each week.')).toBeInTheDocument();
     for (const day of ['Mon', 'Fri', 'Sun']) await user().click(screen.getByRole('checkbox', { name: day }));
     expect(ticked()).toEqual([]);
   });
@@ -400,12 +431,14 @@ describe('Plan builder (D90, D120)', () => {
     await user().click(screen.getByRole('radio', { name: 'Small' }));
     await user().click(screen.getByRole('radio', { name: '3× a week' }));
     await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
+    await toSchedule();
     await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
     await user().click(screen.getByRole('radio', { name: 'Afternoon' }));
     await user().click(screen.getByRole('radio', { name: 'Next week' }));
     await user().type(screen.getByLabelText('Notes for the pro'), 'Dog');
+    await backToPlan();
 
-    await user().click(combobox);
+    await user().click(screen.getByRole('combobox', { name: 'Plan' }));
     const options = within(screen.getByRole('listbox', { name: 'Plan' })).getAllByRole('option');
     expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false']);
     expect(options[1]).toHaveTextContent('Home cleaning');
@@ -420,10 +453,12 @@ describe('Plan builder (D90, D120)', () => {
     expect(within(price()).getByText('€58.65')).toBeInTheDocument();
     expect(screen.getByText('Included every visit: Kitchen · Bathrooms')).toBeInTheDocument();
     expect(screen.getByText('No extras')).toBeInTheDocument();
+    await toSchedule();
     expect(ticked()).toEqual(['Tue']);
     expect(screen.getByRole('radio', { name: 'Afternoon' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Next week' })).toBeChecked();
     expect(screen.getByLabelText('Notes for the pro')).toHaveValue('Dog');
+    await backToPlan();
     // Back to Lawn care: not the frequency and extra it had before.
     await user().click(screen.getByRole('combobox', { name: 'Plan' }));
     await user().click(screen.getByRole('option', { name: /Lawn care/ }));
@@ -477,7 +512,7 @@ describe('Plan builder (D90, D120)', () => {
     renderAt('/plans/plan-lawn');
     await picker();
     await user().click(screen.getByRole('radio', { name: 'Large' }));
-    await user().click(screen.getByRole('checkbox', { name: 'Tue' }));
+    await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
     const help = screen.getByRole('button', { name: 'Which size should I choose?' });
     await user().click(help);
     let sheet = await screen.findByRole('dialog', { name: 'Which size should I choose?' });
@@ -490,7 +525,7 @@ describe('Plan builder (D90, D120)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(help).toHaveFocus();
     expect(screen.getByRole('radio', { name: 'Large' })).toBeChecked();
-    expect(ticked()).toEqual(['Tue']);
+    expect(screen.getByRole('checkbox', { name: /Hedge trimming/ })).toBeChecked();
 
     await user().click(screen.getByRole('combobox', { name: 'Plan' }));
     await user().click(screen.getByRole('option', { name: /Home cleaning/ }));
@@ -507,13 +542,14 @@ describe('Plan builder (D90, D120)', () => {
     api.on('GET /addresses', { body: { addresses: [], max: 10 } });
     const { router } = renderWithRouter('/plans/plan-lawn');
     await picker();
+    await toSchedule();
     const next = screen.getByRole('button', { name: 'Continue to payment' });
     expect(next).toBeEnabled();
     await user().click(next);
     expect(screen.getByText('Enter the street and house number where the job is.')).toBeInTheDocument();
     expect(screen.getByText('Choose your postcode.')).toBeInTheDocument();
     expect(screen.getByLabelText('Street and house number')).toHaveFocus();
-    expect(router.state.location.pathname).toBe('/plans/plan-lawn');
+    expect(router.state.location.pathname).toBe('/plans/plan-lawn/schedule');
     expect(api.calls).not.toContain('POST /subscriptions/quote');
     await user().type(screen.getByLabelText('Street and house number'), '5 Oak Road');
     await user().selectOptions(screen.getByLabelText('Postcode'), '10115');
@@ -546,6 +582,7 @@ describe('Plan builder (D90, D120)', () => {
     expect(screen.getByText('This plan is currently out of season.').compareDocumentPosition(screen.getByRole('combobox', { name: 'Plan' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    await toSchedule();
     expect(screen.queryByRole('group', { name: 'Start' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Start' })).toHaveTextContent(`Automatically, when the season begins in ${monthAndYear(first)}.`);
 
@@ -573,10 +610,13 @@ describe('Plan builder (D90, D120)', () => {
     renderAt('/plans/plan-clean');
     await picker();
     expect(screen.queryByText('This plan is currently out of season.')).not.toBeInTheDocument();
+    await toSchedule();
     expect(screen.getByRole('group', { name: 'Start' })).toBeInTheDocument();
+    await backToPlan();
     await user().click(await picker());
     await user().click(screen.getByRole('option', { name: /Lawn care/ }));
     expect(await screen.findByText('This plan is currently out of season.')).toBeInTheDocument();
+    await toSchedule();
     expect(screen.queryByRole('group', { name: 'Start' })).not.toBeInTheDocument();
   });
 
@@ -626,14 +666,17 @@ describe('Plan builder (D90, D120)', () => {
     const first = renderAt('/plans/plan-lawn');
     await picker();
     await user().click(screen.getByRole('radio', { name: 'Small' }));
+    await toSchedule();
     await user().click(screen.getByRole('checkbox', { name: 'Fri' }));
     await user().type(screen.getByLabelText('Notes for the pro'), 'Dog');
     first.unmount();
-    const second = renderAt('/plans/plan-lawn');
-    await picker();
-    expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
+    // A reload on the schedule step keeps it, and so does the plan step.
+    const second = renderAt('/plans/plan-lawn/schedule');
+    await days();
     expect(ticked()).toEqual(['Fri']);
     expect(screen.getByLabelText('Notes for the pro')).toHaveValue('Dog');
+    await backToPlan();
+    expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
     second.unmount();
 
     // Nothing about paying or the terms is kept.
@@ -642,6 +685,7 @@ describe('Plan builder (D90, D120)', () => {
     renderAt('/plans/plan-lawn');
     await picker();
     expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
+    await toSchedule();
     expect(screen.getByLabelText('Notes for the pro')).toHaveValue('');
     expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull();
   });
@@ -687,7 +731,9 @@ describe('Plan builder (D90, D120)', () => {
     await user().click(screen.getByRole('radio', { name: 'Small' }));
     await toPayment();
     await user().click(await screen.findByRole('button', { name: 'Edit plan' }));
-    expect(await screen.findByRole('radio', { name: 'Small' })).toBeChecked();
+    await days();
+    await backToPlan();
+    expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
     vi.unstubAllGlobals();
   });
 });
@@ -712,6 +758,7 @@ describe('Plan payment page (D120)', () => {
     await user().click(screen.getByRole('radio', { name: '2× a week' }));
     await user().click(screen.getByRole('radio', { name: 'Large' }));
     await user().click(screen.getByRole('checkbox', { name: /Hedge trimming/ }));
+    await toSchedule();
     for (const day of ['Tue', 'Thu', 'Sat']) await user().click(screen.getByRole('checkbox', { name: day }));
     await user().click(screen.getByRole('radio', { name: 'Afternoon' }));
     await user().click(screen.getByRole('radio', { name: 'In 2 weeks' }));
@@ -786,7 +833,7 @@ describe('Plan payment page (D120)', () => {
     expect(window.sessionStorage.getItem('misk.planDraft')).toBeNull();
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/plans');
     await act(() => router.navigate(-1));
-    expect(await picker()).toBeInTheDocument();
+    expect(await days()).toBeInTheDocument();
     expect(ticked()).toEqual([]);
     await act(() => router.navigate(1));
     await waitFor(() => expect(router.state.location.pathname).toBe('/plans/plan-lawn'));
@@ -831,26 +878,29 @@ describe('Plan payment page (D120)', () => {
     const { router } = renderWithRouter('/plans', '/plans/plan-lawn');
     await picker();
     await user().click(screen.getByRole('radio', { name: 'Small' }));
+    await toSchedule();
     for (const day of ['Mon', 'Fri']) await user().click(screen.getByRole('checkbox', { name: day }));
     await user().clear(screen.getByLabelText('Street and house number'));
     await user().type(screen.getByLabelText('Street and house number'), '5 Oak Road');
     await toPayment();
     await user().click(await screen.findByRole('radio', { name: /Google Pay/ }));
     const same = () => {
-      expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
       expect(ticked()).toEqual(['Mon', 'Fri']);
       expect(screen.getByLabelText('Street and house number')).toHaveValue('5 Oak Road');
       expect(screen.getByLabelText('Postcode')).toHaveValue('10115');
     };
+    // Edit plan and Back lead to the schedule step, the one before payment (D128).
     await user().click(screen.getByRole('button', { name: 'Edit plan' }));
-    await picker();
+    await days();
     same();
     await act(() => router.navigate(1));
     expect(await screen.findByRole('radio', { name: /Google Pay/ })).toBeChecked();
     await user().click(screen.getByRole('button', { name: 'Back' }));
-    await picker();
+    await days();
     same();
-    // Edit went back in the history rather than adding to it.
+    await backToPlan();
+    expect(screen.getByRole('radio', { name: 'Small' })).toBeChecked();
+    // Each Back went back in the history rather than adding to it.
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe('/plans');
   });
@@ -900,7 +950,7 @@ describe('Plan payment page (D120)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No pro near you is free for this plan then.');
     expect(screen.queryByRole('group', { name: 'Pay with' })).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Back to your plan' }));
-    await picker();
+    await days();
     expect(ticked()).toEqual(['Tue', 'Thu']);
     first.unmount();
     api.on('POST /subscriptions/quote', { status: 409, body: { error: 'off_season' } });

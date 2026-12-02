@@ -2,11 +2,14 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useOutletContext, useParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
-import type { Postcode, PublicPlan, SavedAddress } from '../../api/types';
+import { useMarket } from '../../api/MarketContext';
+import type { PlanStart, Postcode, PublicPlan, SavedAddress } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { useUser } from '../../auth/AuthContext';
 import { ResourceState } from '../../components/ResourceState';
-import { clearDraft, loadDraft, saveDraft, type PlanDraft } from '../../lib/planDraft';
+import { dayKey } from '../../lib/format';
+import { clearDraft, loadDraft, saveDraft, STARTS, type PlanDraft } from '../../lib/planDraft';
+import { seasonStart, startInSeason } from '../../lib/plans';
 import type { PaymentOption } from '../../payments/PaymentOptions';
 
 export const weekdayName = (day: number) => `weekday.${day as 1 | 2 | 3 | 4 | 5 | 6 | 7}` as const;
@@ -27,18 +30,33 @@ interface PlanDraftContext {
 /** What the Plan builder and its payment page share. */
 export const usePlanDraft = () => useOutletContext<PlanDraftContext>();
 
-/** The two steps of subscribing, shown like the booking steps. */
-export function PlanSteps({ step }: { step: 'plan' | 'payment' }) {
+/** The three steps of subscribing (D128): the plan, then when and where, then payment. */
+const STEPS = ['plan', 'schedule', 'payment'] as const;
+
+/** The steps of subscribing, shown like the booking steps. */
+export function PlanSteps({ step }: { step: (typeof STEPS)[number] }) {
   const { t } = useTranslation();
   return (
     <ol className="progress-steps" aria-label={t('subscribe.progress')}>
-      {(['plan', 'payment'] as const).map((s) => (
+      {STEPS.map((s) => (
         <li key={s} className={s === step ? 'on' : ''} aria-current={s === step ? 'step' : undefined}>
           {t(`subscribe.steps.${s}`)}
         </li>
       ))}
     </ol>
   );
+}
+
+/**
+ * When the plan can start (D124): out of season it waits for the next one by itself (`waitsUntil`), in season only
+ * the starts before the season ends can be chosen, and `start` is the draft's start or "as soon as possible".
+ */
+export function usePlanStart(plan: PublicPlan, chosen: PlanStart): { waitsUntil: string | null; starts: PlanStart[]; start: PlanStart } {
+  const { timezone } = useMarket();
+  const [today] = useState(() => dayKey(new Date().toISOString(), timezone));
+  const waitsUntil = seasonStart(today, plan);
+  const starts = STARTS.filter((option) => startInSeason(today, plan, option));
+  return { waitsUntil, starts, start: waitsUntil === null && starts.includes(chosen) ? chosen : 'asap' };
 }
 
 /** Keeps the draft of one account while the customer goes between the builder and the payment page. */
@@ -101,8 +119,8 @@ function DraftKeeper({
 }
 
 /**
- * The Plan builder (/plans/:id) and its payment page (/plans/:id/payment): the plans, served postcodes and the
- * selected address, and the choices made so far, which both pages share (D120).
+ * The Plan builder (/plans/:id), its schedule page (/plans/:id/schedule) and its payment page (/plans/:id/payment):
+ * the plans, served postcodes and the selected address, and the choices made so far, which all three share (D120, D128).
  */
 export function SubscribePage() {
   const { id = '' } = useParams();

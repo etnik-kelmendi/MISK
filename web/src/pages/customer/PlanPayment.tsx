@@ -521,6 +521,7 @@ export function PlanPayment() {
   }, [api, attempt, draft, here, handleError]);
 
   const builder = `/plans/${plan.id}`;
+  const schedule = `${builder}/schedule`;
   if (!here) return <Navigate to={builder} replace />;
 
   function askAgain() {
@@ -529,10 +530,10 @@ export function PlanPayment() {
   }
 
   function edit() {
-    // Back to the builder this page was opened from, rather than a second one in the history.
+    // Back to the schedule step this page was opened from (D128), rather than a second one in the history.
     const fromBuilder = (location.state as { fromBuilder?: unknown } | null)?.fromBuilder === true;
     if (fromBuilder) navigate(-1);
-    else navigate(builder, { replace: true });
+    else navigate(schedule, { replace: true });
   }
 
   function refusal(error: ApiError): string | null {

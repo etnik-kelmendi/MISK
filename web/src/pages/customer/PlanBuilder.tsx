@@ -1,34 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { useMarket } from '../../api/MarketContext';
-import { FieldError } from '../../components/FieldError';
 import { Icon } from '../../components/Icon';
 import { SizeSheet } from '../../components/SizeSheet';
-import { dayKey, euro } from '../../lib/format';
-import { ADDRESS_MAX, FREQUENCIES, NOTES_MAX, SIZES, STARTS, WINDOWS } from '../../lib/planDraft';
-import {
-  builderPrice,
-  DAYS_PER_WEEK,
-  monthAndYear,
-  planRuleTexts,
-  seasonStart,
-  seasonText,
-  SKIPS_PER_MONTH,
-  startInSeason,
-  VISITS_PER_MONTH,
-} from '../../lib/plans';
+import { euro } from '../../lib/format';
+import { FREQUENCIES, SIZES } from '../../lib/planDraft';
+import { builderPrice, planRuleTexts, seasonText, SKIPS_PER_MONTH, VISITS_PER_MONTH } from '../../lib/plans';
 import { sizeGroup } from '../../lib/sizes';
-import { useValidation } from '../../lib/useValidation';
 import { AppHeader } from '../../shells/Shells';
 import { OffSeasonBanner } from './OffSeasonBanner';
 import { PlanPicker } from './PlanPicker';
-import { PlanSteps, usePlanDraft, weekdayName } from './SubscribePage';
-
-const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+import { PlanSteps, usePlanDraft, usePlanStart } from './SubscribePage';
 
 /** A row of choices that are radio buttons, styled as a segmented control. */
-function RadioSeg<T extends string>({
+export function RadioSeg<T extends string>({
   legend,
   name,
   value,
@@ -61,34 +46,21 @@ function RadioSeg<T extends string>({
 }
 
 /**
- * The Plan builder (D90, D120): the plan, how often, size, extra, preferred days, time of day, start and address,
- * with the live price from the server's own price table. Paying is on its own page: "Continue to payment" checks
- * the address and opens it.
+ * The Plan builder, first of three steps (D90, D120, D128): the plan, how often, size and extra, with the live price
+ * from the server's own price table. "Continue" opens the schedule step (days, time, start, address and notes), and
+ * paying is on its own page after that.
  */
 export function PlanBuilder() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { timezone } = useMarket();
-  const { plans, plan, postcodes, draft, update } = usePlanDraft();
+  const { plans, plan, draft, update } = usePlanDraft();
   const [showSizes, setShowSizes] = useState(false);
 
-  const needed = DAYS_PER_WEEK[draft.frequency];
   const total = builderPrice(plan, draft);
   const visits = VISITS_PER_MONTH[draft.frequency];
-  const [today] = useState(() => dayKey(new Date().toISOString(), timezone));
-  // Out of season the plan starts by itself with the next one (D124): there is no start to choose.
-  const waitsUntil = seasonStart(today, plan);
-  // In season, a start after its end cannot be chosen.
-  const starts = STARTS.filter((option) => startInSeason(today, plan, option));
-  const start = waitsUntil === null && starts.includes(draft.start) ? draft.start : 'asap';
+  // Out of season the plan starts by itself with the next one (D124), which the banner says.
+  const { waitsUntil } = usePlanStart(plan, draft.start);
   const rules = planRuleTexts(t, plan);
-  const form = useValidation(
-    {
-      address: !draft.address.trim() ? t('validation.addressMissing') : draft.address.trim().length < 3 && t('validation.addressShort'),
-      postcode: !draft.postcode && t('validation.postcodeMissing'),
-    },
-    { address: 'sub-address', postcode: 'sub-postcode' },
-  );
 
   function changePlan(id: string) {
     const next = plans.find((p) => p.id === id);
@@ -98,15 +70,9 @@ export function PlanBuilder() {
     navigate(`/plans/${id}`, { replace: true });
   }
 
-  function toggleDay(day: number) {
-    update({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day].sort((a, b) => a - b) });
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!form.check()) return;
-    update({ ready: true, start });
-    navigate(`/plans/${plan.id}/payment`, { state: { fromBuilder: true } });
+    navigate(`/plans/${plan.id}/schedule`, { state: { fromBuilder: true } });
   }
 
   return (
@@ -155,94 +121,6 @@ export function PlanBuilder() {
             )}
           </fieldset>
 
-          <fieldset aria-describedby="sub-days-hint">
-            <legend className="h-sm">{t('subscribe.days')}</legend>
-            <div className="wk plan-days">
-              {WEEKDAYS.map((day) => (
-                <label key={day} className={draft.days.includes(day) ? 'on' : ''}>
-                  <input type="checkbox" className="visually-hidden" checked={draft.days.includes(day)} onChange={() => toggleDay(day)} />
-                  {t(weekdayName(day))}
-                </label>
-              ))}
-            </div>
-            <p id="sub-days-hint" className="tiny muted days-hint">
-              {draft.days.length > needed ? t('subscribe.daysMore', { count: needed }) : t('subscribe.daysHint')}
-            </p>
-          </fieldset>
-          <RadioSeg
-            legend={t('subscribe.window')}
-            name="window"
-            value={draft.timeWindow}
-            options={WINDOWS}
-            label={(w) => t(`subscribe.windows.${w}`)}
-            onChange={(timeWindow) => update({ timeWindow })}
-          />
-          {waitsUntil ? (
-            <section aria-labelledby="sub-start">
-              <h2 id="sub-start" className="h-sm">
-                {t('subscribe.start')}
-              </h2>
-              <p className="card small season-start">
-                <Icon name="calendar" />
-                <span>{t('subscribe.season.startsWith', { month: monthAndYear(waitsUntil) })}</span>
-              </p>
-            </section>
-          ) : (
-            <RadioSeg
-              legend={t('subscribe.start')}
-              name="start"
-              value={start}
-              options={starts}
-              label={(s) => t(`subscribe.starts.${s}`)}
-              onChange={(next) => update({ start: next })}
-            />
-          )}
-
-          <fieldset className="stack tight">
-            <legend className="h-sm">{t('subscribe.where')}</legend>
-            <div className="field">
-              <label htmlFor="sub-address">{t('book.address')}</label>
-              <input
-                id="sub-address"
-                autoComplete="street-address"
-                required
-                maxLength={ADDRESS_MAX}
-                value={draft.address}
-                {...form.describe('address')}
-                onChange={(e) => update({ address: e.target.value })}
-              />
-              <FieldError id="sub-address" message={form.message('address')} />
-            </div>
-            <div className="field">
-              <label htmlFor="sub-postcode">{t('book.postcode')}</label>
-              <select
-                id="sub-postcode"
-                required
-                value={draft.postcode}
-                {...form.describe('postcode')}
-                onChange={(e) => update({ postcode: e.target.value })}
-              >
-                <option value="">{t('book.choosePostcode')}</option>
-                {postcodes.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.code} · {p.name}
-                  </option>
-                ))}
-              </select>
-              <FieldError id="sub-postcode" message={form.message('postcode')} />
-            </div>
-            <div className="field">
-              <label htmlFor="sub-notes">{t('book.notes')}</label>
-              <textarea
-                id="sub-notes"
-                rows={2}
-                maxLength={NOTES_MAX}
-                value={draft.notes}
-                onChange={(e) => update({ notes: e.target.value })}
-              />
-            </div>
-          </fieldset>
-
           <section className="sumbox" aria-label={t('subscribe.summary')}>
             <div className="row between">
               <div>
@@ -269,7 +147,7 @@ export function PlanBuilder() {
         </div>
         <div className="cta-bar">
           <button className="cta" type="submit">
-            {t('subscribe.toPayment')} <Icon name="arrowR" />
+            {t('subscribe.continue')} <Icon name="arrowR" />
           </button>
         </div>
         {showSizes && (

@@ -2869,11 +2869,13 @@
     "daysHint": "Keine Vorliebe? Wir wählen Tage, an denen ein Profi frei ist.",
     "daysMore_one": "Dein Profi kommt pro Woche an {{count}} dieser Tage.",
     "daysMore_other": "Dein Profi kommt pro Woche an {{count}} dieser Tage.",
+    "continue": "Weiter",
     "toPayment": "Weiter zur Zahlung",
     "payment": "Zahlung",
     "progress": "Schritte zum Abo",
     "steps": {
       "plan": "Plan",
+      "schedule": "Termine",
       "payment": "Zahlung"
     },
     "review": {
