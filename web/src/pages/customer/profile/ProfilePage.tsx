@@ -7,7 +7,6 @@ import { useResource } from '../../../api/useResource';
 import { useAuth, useUser } from '../../../auth/AuthContext';
 import { Icon, type IconKey } from '../../../components/Icon';
 import { Avatar } from '../../../components/Photos';
-import { AppSwitch } from '../../../components/AppSwitch';
 import { isAppLanguage, LANGUAGE } from '../../../i18n';
 import { AppHeader } from '../../../shells/Shells';
 import { useAddresses } from '../Addresses';
@@ -53,7 +52,8 @@ function ProfileRow({ to, icon, label, value, state }: { to: string; icon: IconK
 /**
  * The customer's Profile (D92, D118): photo, name and phone number, the Account list (Favourite pros first, then
  * Personal information and the rest), the MISK list with Language, Log out and Delete account (D97).
- * A pro booking for themselves (D64) has "Switch to Pro app" at the top instead of "Become a pro" (D103).
+ * A pro booking for themselves (D64) has "Switch to Pro app" as the first Account row, directly above Favourite pros,
+ * instead of "Become a pro" (D103, D127).
  */
 export function ProfilePage() {
   const { t } = useTranslation();
@@ -76,8 +76,6 @@ export function ProfilePage() {
     <>
       <AppHeader title={t('nav.profile')} />
       <div className="body">
-        {/* The pro app with the same account (D103); the pro Profile has the button back. */}
-        {isPro && <AppSwitch to="/pro" label={t('nav.switchToPro')} hint={t('nav.switchHint')} />}
         <section className="card row profile-head" aria-label={t('profile.you')}>
           <Avatar name={name} />
           <span className="grow">
@@ -88,6 +86,8 @@ export function ProfilePage() {
 
         <h2 className="h-sm">{t('profile.account')}</h2>
         <ul className="lgroup plist" aria-label={t('profile.account')}>
+          {/* The pro app with the same account (D103, D127); the pro Profile has the button back. */}
+          {isPro && <ProfileRow to="/pro" icon="repeat" label={t('nav.switchToPro')} />}
           <ProfileRow
             to={PROFILE_PATHS.favourites}
             state={fromProfile}

@@ -156,18 +156,20 @@ describe('Profile', () => {
     expect(api.calls).toContain('POST /auth/logout');
   });
 
-  it('offers a pro "Switch to Pro app" at the top instead of Become a pro, keeps the Profile tab, and no Notifications', async () => {
+  it('offers a pro "Switch to Pro app" in Account, above Favourite pros, instead of Become a pro, and no Notifications (D127)', async () => {
     fakeApi(users.pro);
     renderAt('/profile');
     const misk = await screen.findByRole('list', { name: 'MISK' });
-    const switchApp = screen.getByRole('link', { name: /Switch to Pro app/ });
+    const account = screen.getByRole('list', { name: 'Account' });
+    expect(screen.getAllByRole('link', { name: /Switch to Pro app/ })).toHaveLength(1);
+    // Switch first in Account, Favourite pros directly below it.
+    const [switchApp, favourites] = within(account).getAllByRole('link');
+    expect(switchApp).toHaveAccessibleName(/Switch to Pro app/);
     expect(switchApp).toHaveAttribute('href', '/pro');
-    // It comes before everything else on the page.
-    expect(switchApp.compareDocumentPosition(screen.getByRole('region', { name: 'Your profile' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(favourites).toHaveAttribute('href', '/favourites');
     expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
     expect(within(misk).queryByRole('link', { name: /Become a pro/ })).not.toBeInTheDocument();
     expect(within(misk).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/profile/language', '/profile/help', '/profile/terms']);
-    expect(within(screen.getByRole('list', { name: 'Account' })).getAllByRole('link')[0]).toHaveAttribute('href', '/favourites');
     expect(screen.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument();
   });
 });
