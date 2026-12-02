@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { BookingStatus, Offer, ProAvailability, ProCancellation, ProJob, ProProfile } from '../../api/types';
@@ -30,10 +30,19 @@ function useCountdown(until: string): number {
   return Math.max(0, Math.floor((new Date(until).getTime() - now) / 1000));
 }
 
-function OfferCard({ offer, onGone }: { offer: Offer; onGone: () => void }) {
+/** How long the "Job accepted" confirmation stays on the Jobs page. */
+const ACCEPTED_NOTICE_MS = 6000;
+
+/** A job the pro just accepted, for the confirmation on the Jobs page. */
+interface AcceptedJob {
+  jobId: string;
+  serviceName: string;
+  startsAt: string;
+}
+
+function OfferCard({ offer, onGone, onAccepted }: { offer: Offer; onGone: () => void; onAccepted: (job: AcceptedJob) => void }) {
   const { t } = useTranslation();
   const api = useApi();
-  const navigate = useNavigate();
   const { timezone } = useMarket();
   const seconds = useCountdown(offer.expiresAt);
   const { run, busy, error } = useAction();
@@ -48,7 +57,8 @@ function OfferCard({ offer, onGone }: { offer: Offer; onGone: () => void }) {
       api.post<{ job: ProJob }>(`/pro/offers/${offer.id}/accept`, flexible && start ? { startsAt: start } : undefined),
     );
     if (result) {
-      navigate(`/pro/jobs/${result.job.id}`);
+      // The pro stays on Jobs: the card goes, and a short confirmation links to the job.
+      onAccepted({ jobId: result.job.id, serviceName: offer.serviceName, startsAt: flexible && start ? start : offer.startsAt });
     } else {
       onGone();
     }
@@ -138,9 +148,6 @@ function OfferCard({ offer, onGone }: { offer: Offer; onGone: () => void }) {
           </fieldset>
         )}
         <PhotoGrid ids={offer.photoIds} label={t('offer.photos')} />
-        <p className="info">
-          <Icon name="shield" /> {t('offer.paymentSecured')}
-        </p>
         <ErrorText error={error} />
         <div className="row gap8">
           <button type="button" className="btn2 no" disabled={busy || seconds === 0} onClick={() => void decline()}>
@@ -157,6 +164,27 @@ function OfferCard({ offer, onGone }: { offer: Offer; onGone: () => void }) {
         </div>
       </div>
     </article>
+  );
+}
+
+/** The temporary "Job accepted" confirmation, with a link to the job; it goes by itself after a few seconds. */
+function AcceptedNotice({ job, onClose }: { job: AcceptedJob; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { timezone } = useMarket();
+  useEffect(() => {
+    const timer = setTimeout(onClose, ACCEPTED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [job, onClose]);
+  return (
+    <p className="info toast">
+      <Icon name="check" />
+      <span className="grow">
+        {t('offer.accepted', { service: job.serviceName, when: dateTime(job.startsAt, timezone) })}{' '}
+        <Link to={`/pro/jobs/${job.jobId}`} className="b">
+          {t('offer.viewJob')}
+        </Link>
+      </span>
+    </p>
   );
 }
 
@@ -260,9 +288,24 @@ function ApprovedHome({ profile, onOnline }: { profile: ProProfile; onOnline: (o
     if (shown) reloadInbox();
   }, [shown, reloadInbox]);
   usePolling(jobs.reload, 30_000);
+  const [accepted, setAccepted] = useState<AcceptedJob | null>(null);
+  const closeAccepted = useCallback(() => setAccepted(null), []);
+  const reloadJobs = jobs.reload;
+  const onAccepted = useCallback(
+    (job: AcceptedJob) => {
+      setAccepted(job);
+      reloadOffers();
+      reloadJobs();
+    },
+    [reloadOffers, reloadJobs],
+  );
 
   return (
     <div className="body">
+      {/* Always there, so screen readers announce the confirmation when it is put in. */}
+      <div role="status" aria-live="polite">
+        {accepted && <AcceptedNotice job={accepted} onClose={closeAccepted} />}
+      </div>
       {!profile.payoutsEnabled && (
         <Link to="/pro/profile" className="info amber link-card">
           <Icon name="card" /> {t('pro.payoutsNeeded')}
@@ -287,7 +330,7 @@ function ApprovedHome({ profile, onOnline }: { profile: ProProfile; onOnline: (o
             ) : (
               <div className="stack">
                 {list.map((offer) => (
-                  <OfferCard key={offer.id} offer={offer} onGone={offers.reload} />
+                  <OfferCard key={offer.id} offer={offer} onGone={offers.reload} onAccepted={onAccepted} />
                 ))}
               </div>
             )

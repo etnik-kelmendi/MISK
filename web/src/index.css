@@ -139,6 +139,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; backgr
 .info { display: flex; gap: 10px; align-items: flex-start; background: var(--brand-soft); color: #0a4d37; border-radius: 12px; padding: 11px 12px; font-size: 13.5px; text-decoration: none; }
 .info svg { margin-top: 2px; }
 .info.amber { background: var(--accent-soft); color: #6b4500; }
+.info.toast { position: sticky; top: 8px; z-index: 5; box-shadow: 0 4px 14px rgba(0, 0, 0, .12); animation: toast-in .2s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .info.toast { animation: none; } }
 .greeting { padding-top: 16px; }
 .greeting h1 { font-size: 24px; letter-spacing: -0.01em; }
 

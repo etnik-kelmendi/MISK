@@ -126,6 +126,15 @@ describe('online switch', () => {
     expect((await get('/pro/offers', other.cookie)).json().offers).toHaveLength(1);
   });
 
+  it('sends the pro no message of their own when they accept a job: the app confirms it on screen', async () => {
+    const pro = await daniel();
+    await book();
+    const before = await t.pool.query('SELECT id FROM notifications WHERE user_id = $1', [pro.proId]);
+    await acceptFirstOffer(pro.cookie);
+    const after = await t.pool.query('SELECT id FROM notifications WHERE user_id = $1', [pro.proId]);
+    expect(after.rowCount).toBe(before.rowCount);
+  });
+
   it('keeps accepted jobs when the pro goes offline', async () => {
     const job = await assignedJob();
     await put('/pro/online', { online: false }, job.pro.cookie);

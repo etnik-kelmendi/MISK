@@ -81,6 +81,10 @@ test.describe.serial('MISK marketplace', () => {
     await expectAccessible(page);
     await offer.getByRole('button', { name: 'Accept job' }).click();
 
+    // The pro stays on Jobs with a short confirmation, and opens the job from it.
+    await expect(offer).toBeHidden();
+    await expect(page.getByText(/^Job accepted · Lawn mowing/)).toBeVisible();
+    await page.getByRole('link', { name: 'View job' }).click();
     await page.getByRole('button', { name: /Start driving/ }).click();
     await page.getByRole('button', { name: /I've arrived/ }).click();
 

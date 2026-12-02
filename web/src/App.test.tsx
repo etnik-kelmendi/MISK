@@ -1864,7 +1864,11 @@ describe('pro app', () => {
         ],
       },
     });
-    api.on('POST /pro/offers/o1/accept', { body: { job: { id: 'b1' } } });
+    api.on('POST /pro/offers/o1/accept', () => {
+      // Once accepted, the request is no longer offered.
+      api.on('GET /pro/offers', { body: { offers: [] } });
+      return { body: { job: { id: 'b1' } } };
+    });
     api.on('GET /pro/jobs/b1', {
       body: { job: { ...booking(), customer: { firstName: 'Sara' }, earningsCents: 3731 } },
     });
@@ -1872,9 +1876,57 @@ describe('pro app', () => {
     const offer = await screen.findByRole('article', { name: 'New job request' });
     expect(within(offer).getByText('€37.31')).toBeInTheDocument();
     expect(within(offer).getByText('“Gate code 4411”')).toBeInTheDocument();
+    expect(within(offer).queryByText(/Payment is already secured/)).not.toBeInTheDocument();
     await user().click(within(offer).getByRole('button', { name: 'Accept job' }));
+
+    // The pro stays on Jobs: the card goes and a short confirmation links to the job.
+    const notice = await screen.findByText(/Job accepted · Lawn mowing, Fri 6 Nov/);
+    expect(screen.getByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'New job request' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Start driving/ })).not.toBeInTheDocument();
+    const link = within(notice).getByRole('link', { name: 'View job' });
+    expect(link).toHaveAttribute('href', '/pro/jobs/b1');
+
+    await user().click(link);
     expect(await screen.findByRole('button', { name: /Start driving/ })).toBeInTheDocument();
   });
+
+  it('lets the "Job accepted" confirmation go by itself after a few seconds', async () => {
+    const api = fakeApi(users.pro);
+    api.on('GET /pro/profile', { body: { profile: { ...draft, status: 'approved', payoutsEnabled: true, trades: ['cat-garden'] } } });
+    api.on('GET /pro/jobs', { body: { jobs: [] } });
+    api.on('GET /pro/offers', {
+      body: {
+        offers: [
+          {
+            id: 'o1',
+            bookingId: 'b1',
+            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            serviceName: 'Lawn mowing',
+            size: 'M',
+            startsAt: '2026-11-06T09:00:00.000Z',
+            endsAt: '2026-11-06T10:00:00.000Z',
+            address: '12 Linden Street',
+            postcode: '10115',
+            notes: '',
+            customerName: 'Sara',
+            distanceKm: 2.3,
+            photoIds: [],
+            earningsCents: 3731,
+          },
+        ],
+      },
+    });
+    api.on('POST /pro/offers/o1/accept', () => {
+      api.on('GET /pro/offers', { body: { offers: [] } });
+      return { body: { job: { id: 'b1' } } };
+    });
+    renderAt('/pro');
+    const offer = await screen.findByRole('article', { name: 'New job request' });
+    await user().click(within(offer).getByRole('button', { name: 'Accept job' }));
+    await screen.findByText(/Job accepted · Lawn mowing/);
+    await waitFor(() => expect(screen.queryByText(/Job accepted/)).not.toBeInTheDocument(), { timeout: 8000 });
+  }, 12_000);
 
   it('(D70) lets a pro pick the start of a flexible job when accepting it', async () => {
     const api = fakeApi(users.pro);

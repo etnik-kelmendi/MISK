@@ -881,6 +881,8 @@
     }
   },
   "offer": {
+    "accepted": "Job accepted · {{service}}, {{when}}",
+    "viewJob": "View job",
     "new": "New job request",
     "acceptBefore": "Accept before the timer runs out",
     "timeLeft": "{{minutes}} minutes {{seconds}} seconds left",
@@ -891,7 +893,6 @@
     "customer": "Customer",
     "notes": "Notes",
     "photos": "Customer photo",
-    "paymentSecured": "Payment is already secured by MISK.",
     "accept": "Accept job",
     "decline": "Decline",
     "flexibleWhen": "{{day}}, {{window}} · you pick the time",

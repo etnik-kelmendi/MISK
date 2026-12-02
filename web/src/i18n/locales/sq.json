@@ -881,6 +881,8 @@
     }
   },
   "offer": {
+    "accepted": "Puna u pranua · {{service}}, {{when}}",
+    "viewJob": "Shiko punën",
     "new": "Kërkesë e re pune",
     "acceptBefore": "Pranoje para se të mbarojë koha",
     "timeLeft": "Edhe {{minutes}} minuta {{seconds}} sekonda",
@@ -891,7 +893,6 @@
     "customer": "Klienti",
     "notes": "Shënime",
     "photos": "Foto e klientit",
-    "paymentSecured": "Pagesa është siguruar tashmë nga MISK.",
     "accept": "Prano punën",
     "decline": "Refuzo",
     "flexibleWhen": "{{day}}, {{window}} · ti zgjedh orën",

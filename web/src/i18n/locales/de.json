@@ -881,6 +881,8 @@
     }
   },
   "offer": {
+    "accepted": "Auftrag angenommen · {{service}}, {{when}}",
+    "viewJob": "Auftrag ansehen",
     "new": "Neue Auftragsanfrage",
     "acceptBefore": "Nimm an, bevor der Timer abläuft",
     "timeLeft": "Noch {{minutes}} Minuten {{seconds}} Sekunden",
@@ -891,7 +893,6 @@
     "customer": "Kunde",
     "notes": "Notizen",
     "photos": "Foto vom Kunden",
-    "paymentSecured": "Die Zahlung ist bereits durch MISK gesichert.",
     "accept": "Auftrag annehmen",
     "decline": "Ablehnen",
     "flexibleWhen": "{{day}}, {{window}} · du wählst die Uhrzeit",
