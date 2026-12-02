@@ -441,6 +441,8 @@ describe('Help & support', () => {
     expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/profile/help/chat');
     expect(screen.getByText('Chat with us opens a chat with the MISK team here in the app.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+493012345678');
+    // The problems the customer reported, each a conversation with the team (D126).
+    expect(screen.getByRole('link', { name: 'Reported issues' })).toHaveAttribute('href', '/profile/help/issues');
   });
 
   it('keeps the chat and Call when no support contact is set up, and says how to reach the team', async () => {

@@ -237,7 +237,11 @@ export function createStripeGateway(config: StripeConfig): PaymentGateway {
       await stripe.paymentIntents.cancel(intentId, {}, { idempotencyKey: `release-${intentId}` });
     },
 
-    async refund(intentId) {
+    async refund(intentId, partial) {
+      if (partial) {
+        await stripe.refunds.create({ payment_intent: intentId, amount: partial.amountCents }, { idempotencyKey: partial.idempotencyKey });
+        return;
+      }
       await stripe.refunds.create({ payment_intent: intentId }, { idempotencyKey: `refund-${intentId}` });
     },
 

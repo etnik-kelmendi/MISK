@@ -7,6 +7,7 @@ import { isUniqueViolation, uuidParams } from '../http.js';
 import { formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { withdrawOffers } from '../pros/management.js';
+import { addReport } from '../support/issues.js';
 import { autoOfflineReasonSql, loadAvailability } from '../pros/working-hours.js';
 import { logAction } from './admin-routes.js';
 import { offerNext } from './dispatch.js';
@@ -268,6 +269,8 @@ export async function proJobActionRoutes(app: FastifyInstance, ctx: AppContext) 
           throw error;
         }
         await logAction(client, request.params.id, null, 'issue_reported', { proName: pro.firstName, reason, note: details ?? undefined });
+        // The pro and the team talk it through under Support, Reported issues (D126).
+        await addReport(client, { bookingId: request.params.id, userId: pro.id, reporter: 'pro', text: details, reason });
         // The team is told at once (D94): it calls the customer for a door problem and the pro when it is unsafe.
         await alertSupport(client, { bookingNumber: job.number, reason, address: job.address }, { supportEmail: ctx.config.support.email, log: request.log });
         if (WAITING_AT_DOOR.includes(reason)) {
@@ -280,7 +283,7 @@ export async function proJobActionRoutes(app: FastifyInstance, ctx: AppContext) 
           );
         }
       });
-      // Support works from the Needs action list, like the customers' problem reports.
+      // Support works from Reported issues and the Needs action list, like the customers' problem reports.
       request.log.warn({ event: 'pro_issue_reported', bookingId: request.params.id, proId: pro.id, reason });
       return reply.code(201).send({ job: await ownJob(pro.id, request.params.id) });
     },

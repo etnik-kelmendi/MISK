@@ -668,6 +668,18 @@ function BookingView({
             <ErrorText error={addProblemPhoto.error} />
           </section>
         )}
+        {/* The report is a conversation with MISK support (D126), open also once it is resolved. */}
+        {booking.issueConversationId && (
+          <Link className="cta ghost" to={`/profile/help/issues/${encodeURIComponent(booking.issueConversationId)}`}>
+            <Icon name="chat" /> {t('problem.openConversation')}
+          </Link>
+        )}
+        {(booking.revisits ?? []).map((revisit) => (
+          <p key={revisit.startsAt} className="info" role="status">
+            <Icon name="calendar" />
+            <span>{t('problem.revisit', { date: dateTime(revisit.startsAt, timezone) })}</span>
+          </p>
+        ))}
 
         <section className="card" aria-label={t('book.price')}>
           {booking.noShow ? (
@@ -703,6 +715,12 @@ function BookingView({
             <span>{t('book.total')}</span>
             <span>{euro(booking.totalCents)}</span>
           </p>
+          {(booking.refundedCents ?? 0) > 0 && (
+            <p className="line">
+              <span className="muted">{t('problem.refunded')}</span>
+              <span>−{euro(booking.refundedCents ?? 0)}</span>
+            </p>
+          )}
           <p className="tiny muted">{t(`payment.${booking.paymentStatus}`)}</p>
           {hasReceipt && (
             <button type="button" className="mini-btn green receipt-btn" onClick={() => setSheet('receipt')}>

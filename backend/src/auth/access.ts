@@ -14,8 +14,9 @@ export const ACCESS: Record<AdminRole, readonly Area[]> = {
   operations: ['overview', 'bookings', 'providers', 'users', 'plans', 'catalogue', 'zones', 'notifications', 'support'],
   // Helps customers and pros with their bookings, and answers their messages (D115).
   support: ['overview', 'bookings', 'providers', 'users', 'support'],
-  // Money: bookings and refunds, fees, commission and payouts.
-  finance: ['overview', 'bookings', 'fees'],
+  // Money: bookings and refunds, fees, commission and payouts. Since D126 refunds and payment holds of reported problems
+  // are made in Support, so Finance opens Support too, for Reported issues only (never "Chat with us").
+  finance: ['overview', 'bookings', 'fees', 'support'],
 };
 
 /** Longest prefix first, so /admin/team-x never matches /admin/team by accident. */

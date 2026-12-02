@@ -56,6 +56,8 @@ interface BookingRow {
   noShowAt: Date | null;
   noShowFeeCents: number | null;
   noShowWaitingCents: number | null;
+  refundedCents: number;
+  paymentOnHold: boolean;
 }
 
 export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "categoryName",
@@ -69,7 +71,8 @@ export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "c
   b.customer_id AS "customerId", cu.first_name AS "customerName", cu.phone AS "customerPhone",
   b.pro_id AS "proId", pu.first_name AS "proName", pu.phone AS "proPhone",
   b.preferred_pro_id AS "preferredProId", ppu.first_name AS "preferredProName",
-  b.no_show_at AS "noShowAt", b.no_show_fee_cents AS "noShowFeeCents", b.no_show_waiting_cents AS "noShowWaitingCents"`;
+  b.no_show_at AS "noShowAt", b.no_show_fee_cents AS "noShowFeeCents", b.no_show_waiting_cents AS "noShowWaitingCents",
+  b.refunded_cents AS "refundedCents", b.payment_hold_at IS NOT NULL AS "paymentOnHold"`;
 
 export const BOOKING_FROM = `bookings b JOIN users cu ON cu.id = b.customer_id LEFT JOIN users pu ON pu.id = b.pro_id
   LEFT JOIN users ppu ON ppu.id = b.preferred_pro_id
@@ -85,7 +88,7 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
   if (!b) {
     return null;
   }
-  const [events, photos, extras, rating, proRating, tip, unread, services, tasks, issues] = await Promise.all([
+  const [events, photos, extras, rating, proRating, tip, unread, services, tasks, issues, revisits, issueChats] = await Promise.all([
     db.query('SELECT status, created_at AS at FROM booking_events WHERE booking_id = $1 ORDER BY id', [bookingId]),
     db.query('SELECT upload_id AS id, kind FROM booking_photos WHERE booking_id = $1 ORDER BY created_at', [bookingId]),
     db.query<{
@@ -158,7 +161,18 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
        FROM booking_issues i JOIN users u ON u.id = i.pro_id WHERE i.booking_id = $1 ORDER BY i.created_at DESC`,
       [bookingId],
     ),
+    // Free revisits the team arranged from a reported issue (D126), next first.
+    db.query<{ startsAt: Date; note: string | null }>(
+      'SELECT starts_at AS "startsAt", note FROM booking_revisits WHERE booking_id = $1 ORDER BY starts_at',
+      [bookingId],
+    ),
+    // The reported-issue conversations of this booking (D126): each person opens their own from the booking.
+    db.query<{ id: string; userId: string }>(
+      `SELECT id, user_id AS "userId" FROM support_conversations WHERE booking_id = $1 AND kind = 'issue'`,
+      [bookingId],
+    ),
   ]);
+  const issueConversationOf = (userId: string | null) => issueChats.rows.find((chat) => chat.userId === userId)?.id ?? null;
   // A job handed to another pro does not show them the previous pro's report.
   const openIssue = issues.rows.find((issue) => issue.resolvedAt === null && issue.proId === b.proId) ?? null;
 
@@ -226,6 +240,8 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     tasks,
     // The customer was not home and the pro left with the call-out fee (D94).
     noShow: noShow ? { at: noShow.at, chargeCents: noShow.chargeCents, waitingCents: noShow.waitingCents } : null,
+    // A free revisit from a reported issue (D126); the team's note is for the pro and the team.
+    revisits: viewer === 'customer' ? revisits.rows.map((revisit) => ({ startsAt: revisit.startsAt })) : revisits.rows,
   };
   // The pro the customer picked on Home, who was offered the job first (D89): for the customer and the team
   // only, first name only.
@@ -279,6 +295,8 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
       cancelIsLate: b.hoursLeft < FREE_CANCEL_HOURS,
       customerRating: customerRating.rows[0] ?? null,
       canRateCustomer: b.status === 'completed' && !customerRating.rowCount && ratingWindowOpen,
+      // The pro's own reported issue, to open its conversation with MISK support (D126).
+      issueConversationId: issueConversationOf(b.proId),
     };
   }
 
@@ -341,6 +359,9 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
         b.status === 'completed' && b.paymentStatus === 'held' && !b.problemReportedAt && b.chargeAt !== null && b.chargeAt > new Date(),
       // The pro asked MISK support for help on site (D86); the details stay between the pro and the team.
       proIssueOpen: openIssue !== null && ['accepted', 'on_the_way', 'working'].includes(b.status),
+      // What MISK gave back from a reported issue (D126), and the conversation about the customer's report.
+      refundedCents: b.refundedCents,
+      issueConversationId: issueConversationOf(b.customerId),
     };
   }
 
@@ -398,5 +419,8 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     issues: issues.rows,
     customerRating: customerRating.rows[0] ?? null,
     proCancellations: proCancellations.rows,
+    // Changes made from Support, Reported issues (D126), shown read-only with the booking.
+    refundedCents: b.refundedCents,
+    paymentOnHold: b.paymentOnHold,
   };
 }

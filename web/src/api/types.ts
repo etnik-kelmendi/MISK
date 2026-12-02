@@ -298,6 +298,12 @@ export interface CustomerBooking extends BookingBase, Money {
   proIssueOpen?: boolean;
   /** The call-out fee a customer who is not home pays (D94), from Settings. */
   callOutFeeCents?: number;
+  /** What MISK gave back from a reported problem (D126). */
+  refundedCents?: number;
+  /** The conversation about the customer's reported problem, under Reported issues (D126). */
+  issueConversationId?: string | null;
+  /** Free revisits arranged from a reported problem (D126). */
+  revisits?: { startsAt: string }[];
 }
 
 export interface ProJob extends BookingBase {
@@ -324,6 +330,10 @@ export interface ProJob extends BookingBase {
   callOutFeeCents?: number;
   /** The day the earnings reach the pro's bank, YYYY-MM-DD (D94); null until the job is done. */
   payoutOn?: string | null;
+  /** The conversation with MISK support about the issues this pro reported on the job (D126). */
+  issueConversationId?: string | null;
+  /** Free revisits MISK arranged to put the work right (D126), with the team's note. */
+  revisits?: { startsAt: string; note: string | null }[];
 }
 
 /** Working hours, holidays and whether offers come in right now (D94). */
@@ -471,6 +481,10 @@ export interface AdminBooking extends BookingBase, Money {
   customerRating?: { stars: number; tags: CustomerRatingTag[]; createdAt: string } | null;
   /** Pros who gave this job back (D86), newest first. */
   proCancellations?: { proName: string | null; reason: ProCancelReason; note: string | null; late: boolean; createdAt: string }[];
+  /** Changes made from Support, Reported issues (D126): what was given back, a payment hold, revisits. */
+  refundedCents?: number;
+  paymentOnHold?: boolean;
+  revisits?: { startsAt: string; note: string | null }[];
 }
 
 export interface AdminIssue {
@@ -496,7 +510,14 @@ export type AdminActionKind =
   // On site (D94): the customer was not home, waiting at a locked door was paid, the customer was told the pro runs late.
   | 'no_show'
   | 'waiting_paid'
-  | 'late_warning';
+  | 'late_warning'
+  // Handling a reported issue in Support (D126).
+  | 'payment_held'
+  | 'payment_released'
+  | 'revisit_arranged'
+  | 'problem_resolved'
+  | 'problem_reopened'
+  | 'issue_reopened';
 
 /** One change the team made to a booking. */
 export interface AdminAction {
@@ -522,6 +543,9 @@ export interface AdminAction {
     cents?: number;
     fundedBy?: 'customer' | 'misk';
     lateMinutes?: number;
+    /** From Support, Reported issues (D126): a partial or full refund, a revisit's time. */
+    full?: boolean;
+    startsAt?: string;
   };
   createdAt: string;
   adminName: string | null;
@@ -620,13 +644,40 @@ export interface ChatMessage {
   readAt: string | null;
 }
 
-/** One message of a support conversation (D115). Customers do not get the author's name. */
+/**
+ * What a report or a system message of a support conversation is about (D126), worded by each app in its own language.
+ * The reason of a refund or a hold is for the team only.
+ */
+export type SupportEvent =
+  | { type: 'report'; reporter: 'customer' | 'pro'; reason?: IssueReason }
+  | { type: 'refund'; amountCents: number; full: boolean; reason?: string }
+  | { type: 'hold'; reason?: string }
+  | { type: 'release' }
+  | { type: 'revisit'; startsAt: string }
+  | { type: 'resolved' }
+  | { type: 'reopened' };
+
+/** A photo or file of a support message (D126). */
+export interface SupportAttachment {
+  id: string;
+  mime: string;
+}
+
+/**
+ * One message of a support conversation (D115). Customers do not get the author's name. 'customer' is the person the
+ * conversation is with, customer or pro; 'system' says what the team did about a reported issue (D126).
+ */
 export interface SupportMessage {
   id: string;
-  from: 'customer' | 'team';
-  body: string;
+  from: 'customer' | 'team' | 'system';
+  /** Null for a file sent without text, a pro's report without details, or a system message the app words. */
+  body: string | null;
   createdAt: string;
   authorName?: string | null;
+  event?: SupportEvent | null;
+  attachments?: SupportAttachment[];
+  /** A note only the team sees, e.g. a payment hold. */
+  teamOnly?: boolean;
 }
 
 /** A part of a support conversation, oldest first, and how far this side has read it. */
@@ -637,6 +688,37 @@ export interface SupportThread {
   readUpTo: string;
 }
 
+export type SupportKind = 'general' | 'issue';
+export const ISSUE_ACTIONS = ['refund', 'hold', 'release', 'revisit', 'resolve', 'reopen'] as const;
+export type IssueAction = (typeof ISSUE_ACTIONS)[number];
+
+/** The booking of a reported issue, as the right column of Support shows it (D126). */
+export interface SupportIssueBooking {
+  id: string;
+  number: string;
+  serviceName: string;
+  startsAt: string;
+  status: BookingStatus;
+  customerName: string | null;
+  proName: string | null;
+  totalCents: number;
+  paymentStatus: PaymentStatus;
+  refundedCents: number;
+  paymentHeldAt: string | null;
+  revisitAt: string | null;
+}
+
+/** A reported issue for the team (D126): its state, the booking, and the actions this teammate may take now. */
+export interface SupportIssue {
+  open: boolean;
+  reporter: 'customer' | 'pro';
+  reason: IssueReason | null;
+  booking: SupportIssueBooking;
+  actions: IssueAction[];
+  canHandleMoney: boolean;
+  refundableCents: number;
+}
+
 /** Whose conversation it is; a closed account has no name left. */
 export interface SupportConversation {
   id: string;
@@ -644,33 +726,74 @@ export interface SupportConversation {
   lastName: string | null;
   photoId: string | null;
   account: 'active' | 'suspended' | 'closed';
+  /** "Chat with us", or a reported issue (D126). */
+  kind?: SupportKind;
+  accountType?: 'customer' | 'pro' | 'admin' | null;
+  /** How to reach the person; none for a closed account. */
+  email?: string | null;
+  phone?: string | null;
+  issue?: SupportIssue | null;
 }
 
 export interface AdminSupportThread extends SupportThread {
   conversation: SupportConversation;
 }
 
-/** A row of Settings, Support. */
-export interface SupportConversationRow extends SupportConversation {
+/** A reported issue's booking in the list of Support (D126). */
+export interface SupportIssueRow {
+  bookingId: string;
+  bookingNumber: string;
+  serviceName: string;
+  reporter: 'customer' | 'pro';
+  open: boolean;
+}
+
+/** A row of Support. */
+export interface SupportConversationRow extends Omit<SupportConversation, 'issue' | 'email' | 'phone'> {
   lastMessageId: string;
   lastMessageAt: string;
-  lastFrom: 'customer' | 'team';
-  preview: string;
+  lastFrom: SupportMessage['from'];
+  /** Null when the latest message is a file or a system message. */
+  preview: string | null;
+  lastEvent?: SupportEvent | null;
   unread: number;
+  issue?: SupportIssueRow | null;
+}
+
+/** One of the signed-in person's reported issues (D126). */
+export interface OwnIssue {
+  id: string;
+  bookingId: string;
+  bookingNumber: string;
+  serviceName: string;
+  startsAt: string;
+  reporter: 'customer' | 'pro';
+  open: boolean;
+  lastMessageAt?: string;
+  unread?: number;
+}
+
+export interface OwnIssueThread extends SupportThread {
+  issue: OwnIssue;
 }
 
 /** A customer's message that arrived since the last check, for the control panel's notification. */
 export interface SupportArrival {
   id: string;
   conversationId: string;
+  kind?: SupportKind;
   firstName: string | null;
   lastName: string | null;
   photoId: string | null;
-  preview: string;
+  /** Null for a pro's report without details (D126). */
+  preview: string | null;
 }
 
 export interface SupportUnread {
   unread: number;
+  /** The same per tab of Support (D126). */
+  unreadGeneral?: number;
+  unreadIssues?: number;
   newestId: string;
   arrived: SupportArrival[];
 }
@@ -1039,6 +1162,8 @@ export interface AdminBookingListItem {
   proInitials?: string | null;
   /** The short red and orange lines of the board card, worded by the page (D96). */
   alerts?: AdminListAlert[];
+  /** The open reported problem's conversation in Support (D126): its marker opens it. */
+  issueConversationId?: string | null;
 }
 
 export interface AdminListAlert {

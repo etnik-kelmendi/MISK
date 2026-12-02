@@ -9,6 +9,7 @@ import { isExclusionViolation, isUniqueViolation, uuidParams } from '../http.js'
 import { formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { saveFirstAddress } from '../customers/addresses.js';
+import { addReport, attachToReport } from '../support/issues.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 import {
   assertBookableDay,
@@ -916,7 +917,8 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
     },
   );
 
-  // Stops the 24-hour charge until the MISK team has looked at it.
+  // Stops the 24-hour charge until the MISK team has looked at it. The report starts a conversation with the team under
+  // Support, Reported issues (D126), in the same transaction, so a report never goes without one.
   app.post<{ Params: { id: string }; Body: { note: string } }>(
     '/bookings/:id/problem',
     {
@@ -933,16 +935,21 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
     },
     async (request) => {
       const customerId = currentUser(request).id;
-      const reported = await pool.query(
-        `UPDATE bookings SET problem_reported_at = now(), problem_note = $3, updated_at = now()
-         WHERE id = $1 AND customer_id = $2 AND status = 'completed' AND payment_status = 'held'
-           AND problem_reported_at IS NULL AND completed_at > now() - make_interval(hours => $4)`,
-        [request.params.id, customerId, request.body.note.trim(), CHARGE_DELAY_HOURS],
-      );
-      if (!reported.rowCount) {
-        throw conflict('too_late_to_report');
-      }
-      request.log.warn({ event: 'problem_reported', bookingId: request.params.id });
+      const note = request.body.note.replaceAll('\0', '').trim();
+      const conversationId = await withTransaction(pool, async (client) => {
+        const reported = await client.query(
+          `UPDATE bookings SET problem_reported_at = now(), problem_note = $3, updated_at = now()
+           WHERE id = $1 AND customer_id = $2 AND status = 'completed' AND payment_status = 'held'
+             AND problem_reported_at IS NULL AND completed_at > now() - make_interval(hours => $4)`,
+          [request.params.id, customerId, note, CHARGE_DELAY_HOURS],
+        );
+        if (!reported.rowCount) {
+          throw conflict('too_late_to_report');
+        }
+        const report = await addReport(client, { bookingId: request.params.id, userId: customerId, reporter: 'customer', text: note || null });
+        return report.conversationId;
+      });
+      request.log.warn({ event: 'problem_reported', bookingId: request.params.id, conversationId });
       return { booking: await ownBooking(customerId, request.params.id) };
     },
   );
@@ -979,6 +986,8 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
           upload.id,
           request.params.id,
         ]);
+        // The photo also shows with the report in the conversation with the team (D126).
+        await attachToReport(client, { bookingId: request.params.id, userId: customerId, uploadId: upload.id });
       });
       request.log.info({ event: 'problem_photo_added', bookingId: request.params.id });
       return reply.code(201).send({ booking: await ownBooking(customerId, request.params.id) });

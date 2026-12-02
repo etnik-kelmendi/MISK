@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -8,6 +8,7 @@ import { FieldError } from '../../components/FieldError';
 import { Icon } from '../../components/Icon';
 import { IMAGE_TYPES, MAX_FILE_BYTES } from '../../components/Photos';
 import { ResourceState } from '../../components/ResourceState';
+import { Sheet } from '../../components/Sheet';
 import { SizeSheet } from '../../components/SizeSheet';
 import { Waitlist } from '../../components/Waitlist';
 import { euro, packagePrice, PACKAGE_DISCOUNT_PCT } from '../../lib/format';
@@ -110,6 +111,9 @@ export function JobDetailsStep({
   const postcodes = useResource(loadPostcodes);
   const [showSizes, setShowSizes] = useState(false);
   const [tooBig, setTooBig] = useState(false);
+  const [pickPhotos, setPickPhotos] = useState(false);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
   const group = sizeGroup(category);
   const price = packagePrice(services, details.size);
   // The size changes the price of fixed-price services only; hourly ones cost their rate times their length.
@@ -168,6 +172,12 @@ export function JobDetailsStep({
     setTooBig(picked.some((file) => file.size > MAX_FILE_BYTES));
     const fitting = picked.filter((file) => file.size <= MAX_FILE_BYTES);
     onChange({ ...details, photos: [...details.photos, ...fitting].slice(0, MAX_BOOKING_PHOTOS) });
+  }
+
+  /** Opens the phone's camera or gallery through its file input and closes the sheet. */
+  function pickFrom(input: RefObject<HTMLInputElement | null>) {
+    input.current?.click();
+    setPickPhotos(false);
   }
 
   function submit(event: FormEvent) {
@@ -261,20 +271,48 @@ export function JobDetailsStep({
             <PhotoPreviews files={details.photos} onRemove={(index) => onChange({ ...details, photos: details.photos.filter((_, i) => i !== index) })} />
           </div>
           {details.photos.length < MAX_BOOKING_PHOTOS && (
-            <div className="photo-buttons">
-              <span className="file-button">
-                <input id="job-photo-camera" type="file" accept="image/*" capture="environment" className="visually-hidden" onChange={choose} />
-                <label htmlFor="job-photo-camera" className="btn btn-ghost">
+            <>
+              {/* The inputs stay here, not in the sheet, so they outlive it while the picker is open. */}
+              <input
+                ref={cameraInput}
+                id="job-photo-camera"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-label={t('details.takePhoto')}
+                onChange={choose}
+              />
+              <input
+                ref={galleryInput}
+                id="job-photos"
+                type="file"
+                accept={IMAGE_TYPES}
+                multiple
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-label={t('details.choosePhotos')}
+                onChange={choose}
+              />
+              <button type="button" className="photo-drop" aria-haspopup="dialog" onClick={() => setPickPhotos(true)}>
+                <Icon name="image" />
+                <span className="b">{t('details.addPhotos')}</span>
+                <span className="small">{t('details.addPhotosHint')}</span>
+              </button>
+            </>
+          )}
+          {pickPhotos && (
+            <Sheet title={t('details.addPhotos')} closeLabel={t('common.close')} onClose={() => setPickPhotos(false)}>
+              <div className="photo-options">
+                <button type="button" className="photo-option" onClick={() => pickFrom(cameraInput)}>
                   <Icon name="camera" /> {t('details.takePhoto')}
-                </label>
-              </span>
-              <span className="file-button">
-                <input id="job-photos" type="file" accept={IMAGE_TYPES} multiple className="visually-hidden" onChange={choose} />
-                <label htmlFor="job-photos" className="btn btn-ghost">
-                  <Icon name="upload" /> {t('details.choosePhotos')}
-                </label>
-              </span>
-            </div>
+                </button>
+                <button type="button" className="photo-option" onClick={() => pickFrom(galleryInput)}>
+                  <Icon name="image" /> {t('details.choosePhotos')}
+                </button>
+              </div>
+            </Sheet>
           )}
           {tooBig && (
             <span className="error-text" role="alert">

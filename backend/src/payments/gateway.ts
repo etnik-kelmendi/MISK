@@ -87,8 +87,11 @@ export interface PaymentGateway {
   capture(intentId: string, amountCents?: number): Promise<{ chargeId: string }>;
   /** Releases held money that was never taken. */
   release(intentId: string): Promise<void>;
-  /** Gives captured money back in full. */
-  refund(intentId: string): Promise<void>;
+  /**
+   * Gives captured money back: in full, or with `partial` only that amount (D126), once per idempotency key, so a
+   * retried request never refunds twice.
+   */
+  refund(intentId: string, partial?: { amountCents: number; idempotencyKey: string }): Promise<void>;
   /** Takes a payout back from the pro's account, e.g. after a refund. */
   reverseTransfer(transferId: string): Promise<void>;
   transfer(input: {

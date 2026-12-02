@@ -639,7 +639,7 @@ describe('admin booking side panel', () => {
     expect(await within(dialog).findByText('Refunded.')).toBeInTheDocument();
   });
 
-  it('shows a reported problem and lets the team charge once it is settled', async () => {
+  it('keeps a reported problem out of the booking panel: it is handled in Support (D126)', async () => {
     const api = setUp();
     const withProblem = detail({
       status: 'completed',
@@ -647,31 +647,29 @@ describe('admin booking side panel', () => {
       problemReportedAt: '2026-11-06T09:00:00.000Z',
       problemNote: 'Back lawn not mowed',
       chargeAt: '2026-11-07T08:00:00.000Z',
+      refundedCents: 1000,
+      paymentOnHold: true,
       photos: [
         { id: 'done-1', kind: 'completion' },
         { id: 'problem-1', kind: 'problem' },
-        { id: 'problem-2', kind: 'problem' },
       ],
     });
     api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking: withProblem } });
-    api.on(`POST /admin/bookings/${BOOKING_ID}/charge`, {
-      body: { booking: { ...withProblem, paymentStatus: 'captured', problemResolvedAt: '2026-11-07T09:00:00.000Z' } },
-    });
     renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
-    expect(within(dialog).getByText('Back lawn not mowed')).toBeInTheDocument();
-    const problemPhotos = within(dialog).getByRole('list', { name: "Customer's photo of the problem" });
-    expect(within(problemPhotos).getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
-      expect.stringContaining('/files/problem-1'),
-      expect.stringContaining('/files/problem-2'),
-    ]);
+    // No charging, refunding or resolving here, and the report itself is in its conversation.
+    for (const gone of ['Charge the customer', 'Refund in full', 'Mark as resolved']) {
+      expect(within(dialog).queryByRole('button', { name: gone })).not.toBeInTheDocument();
+    }
+    expect(within(dialog).queryByText('Back lawn not mowed')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('list', { name: "Customer's photo of the problem" })).not.toBeInTheDocument();
+    // What Support changed shows with the booking.
+    expect(within(dialog).getByText('The payment is on hold while MISK looks into a reported issue.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Refunded').nextElementSibling).toHaveTextContent('€10');
     expect(within(within(dialog).getByRole('list', { name: 'Photos' })).getAllByRole('img')).toHaveLength(1);
-    await user().click(within(dialog).getByRole('button', { name: 'Charge the customer' }));
-    await user().click(within(dialog).getByRole('button', { name: 'Charge the customer' }));
-    expect(await within(dialog).findByText('Paid.')).toBeInTheDocument();
   });
 
-  it("shows the pro's on-site issue, cancellations and customer rating, and resolves the issue (D86)", async () => {
+  it("shows cancellations and the customer rating; the pro's on-site issue is resolved in Support (D126)", async () => {
     const api = setUp([row({ status: 'accepted', pro: 'Daniel', proIssue: true })]);
     const issue = {
       id: '22222222-2222-4222-8222-222222222222',
@@ -690,25 +688,47 @@ describe('admin booking side panel', () => {
       customerProfile: { ...(detail().customerProfile as NonNullable<AdminBooking['customerProfile']>), proRatingAverage: 4.5, proRatingCount: 2 },
       actions: [
         { id: '1', action: 'issue_reported', details: { proName: 'Daniel', reason: 'customer_not_home', note: 'Rang twice' }, createdAt: issue.createdAt, adminName: null },
+        {
+          id: '2',
+          action: 'payment_held',
+          details: { reason: 'Checking with the pro' },
+          createdAt: issue.createdAt,
+          adminName: 'Fiona Weiss',
+        },
       ],
     });
     api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking: reported } });
-    api.on(`POST /admin/bookings/${BOOKING_ID}/issues/${issue.id}/resolve`, {
-      body: { booking: { ...reported, issues: [{ ...issue, resolvedAt: '2026-11-09T09:30:00.000Z' }] } },
-    });
     renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
-    expect(await screen.findByText('Pro reported an issue')).toBeInTheDocument();
     const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
     const reports = within(dialog).getByRole('region', { name: 'Reported by the pro' });
-    expect(within(reports).getByText('Daniel reported: Customer not home')).toBeInTheDocument();
-    expect(within(reports).getByText('Rang twice')).toBeInTheDocument();
     expect(within(reports).getByText(/Leon gave the job back on .*less than 24 hours before the start: Vehicle problem/)).toBeInTheDocument();
+    expect(within(reports).queryByText('Rang twice')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Mark as resolved' })).not.toBeInTheDocument();
+    // The log still says what happened, also what was done in Support, with the reason.
     expect(within(dialog).getByText('Daniel reported an issue: Customer not home')).toBeInTheDocument();
+    expect(within(dialog).getByText('Put the payment on hold')).toBeInTheDocument();
+    expect(within(dialog).getByText('Reason: Checking with the pro')).toBeInTheDocument();
     expect(within(dialog).getByText('2 ratings, 4.5 stars on average')).toBeInTheDocument();
+  });
 
-    await user().click(within(reports).getByRole('button', { name: 'Mark as resolved' }));
-    expect(api.calls).toContain(`POST /admin/bookings/${BOOKING_ID}/issues/${issue.id}/resolve`);
-    expect(await within(reports).findByText(/Resolved on/)).toBeInTheDocument();
+  it('links the reported-problem marker of the list to its conversation in Support, and has none once resolved (D126)', async () => {
+    const conversationId = '99999999-9999-4999-8999-999999999999';
+    const api = setUp([
+      row({ status: 'completed', problem: true, issueConversationId: conversationId }),
+      row({ ...SECOND, problem: false, issueConversationId: null }),
+    ]);
+    api.on('GET /admin/support/conversations', { body: { conversations: [], hasMore: false } });
+    api.on(`GET /admin/support/conversations/${conversationId}`, { status: 404, body: { error: 'not_found' } });
+    renderAt('/admin/bookings');
+    const marker = await screen.findByRole('link', { name: 'Open the reported problem of B-1042 in Support' });
+    expect(marker).toHaveAttribute('href', `/admin/support/issues/${conversationId}`);
+    expect(marker).toHaveTextContent('Problem reported');
+    expect(screen.queryByRole('link', { name: /reported problem of B-1043/ })).not.toBeInTheDocument();
+    // Following it opens the conversation under Support, Reported issues, not the booking's panel.
+    await user().click(marker);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Reported issues' })).toHaveClass('on');
+    expect(screen.queryByRole('dialog', { name: 'B-1042' })).not.toBeInTheDocument();
   });
 });
 
@@ -776,6 +796,29 @@ describe('admin bookings board (Board View)', () => {
     await user().click(screen.getByRole('button', { name: 'Board View' }));
     expect(await screen.findByRole('button', { name: /^B-1042/ })).toBeInTheDocument();
     expect(lastListQuery()?.get('tab')).toBe('live');
+  });
+
+  it('puts a reported problem on a red strip under its card that opens the conversation in Support (D126)', async () => {
+    const conversationId = '99999999-9999-4999-8999-999999999999';
+    const reported = row({
+      ...PROBLEM,
+      issueConversationId: conversationId,
+      alerts: [
+        { level: 'problem', key: 'problemWithReason', params: { reason: 'Back lawn not mowed' } },
+        { level: 'warning', key: 'late' },
+      ],
+    });
+    setUp([reported, PAID]);
+    renderAt('/admin/bookings?layout=board');
+    const card = await screen.findByRole('button', { name: /^B-1044/ });
+    const marker = screen.getByRole('link', { name: 'Open the reported problem of B-1044 in Support' });
+    expect(marker).toHaveAttribute('href', `/admin/support/issues/${conversationId}`);
+    expect(marker).toHaveTextContent('Back lawn not mowed');
+    // The link is next to the card, never inside its button; the card keeps its other lines.
+    expect(card).not.toContainElement(marker);
+    expect(card).not.toHaveTextContent('Back lawn not mowed');
+    expect(card).toHaveTextContent('Pro running late');
+    expect(screen.queryByRole('link', { name: /reported problem of B-1046/ })).not.toBeInTheDocument();
   });
 
   it('shows number, service, date and time and the pro initials, and nothing else, on a card', async () => {

@@ -27,6 +27,8 @@ export interface FakeIntent {
   metadata: Record<string, string>;
   /** What was taken: the whole hold, or the part a partial capture asked for (D94). */
   capturedCents?: number;
+  /** What partial refunds gave back so far (D126). */
+  refundedCents?: number;
   /** The saved card the hold was placed on, if any (D73). */
   paymentMethodId?: string;
 }
@@ -40,7 +42,17 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
   const intents = new Map<string, FakeIntent>();
   const transfers: { id: string; accountId: string; amountCents: number; reversed: boolean }[] = [];
   const failures = new Set<
-    'hold' | 'capture' | 'transfer' | 'subscription' | 'payoutDetails' | 'receipts' | 'payoutSchedule' | 'renew' | 'credit' | 'paymentMethod'
+    | 'hold'
+    | 'capture'
+    | 'transfer'
+    | 'subscription'
+    | 'payoutDetails'
+    | 'receipts'
+    | 'payoutSchedule'
+    | 'renew'
+    | 'credit'
+    | 'paymentMethod'
+    | 'refund'
   >();
   /** Payment methods set by a test, e.g. Apple Pay, per payment (D83). */
   const paymentMethods = new Map<string, PaymentMethodInfo>();
@@ -193,10 +205,20 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
         intent.status = 'released';
       }
     },
-    async refund(intentId) {
+    async refund(intentId, partial) {
       const intent = intents.get(intentId);
-      if (!intent || intent.status !== 'captured') {
+      if (failures.has('refund') || !intent || intent.status !== 'captured') {
         throw new Error(`fake refund failure for ${intentId}`);
+      }
+      if (partial) {
+        const taken = intent.capturedCents ?? intent.amountCents;
+        const after = (intent.refundedCents ?? 0) + partial.amountCents;
+        if (!Number.isInteger(partial.amountCents) || partial.amountCents <= 0 || after > taken) {
+          throw new Error(`fake: cannot refund ${partial.amountCents} of ${taken}`);
+        }
+        intent.refundedCents = after;
+        if (after === taken) intent.status = 'refunded';
+        return;
       }
       intent.status = 'refunded';
     },

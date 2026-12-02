@@ -1,8 +1,11 @@
 import type { TFunction } from 'i18next';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { AdminBookingListItem, AdminListAlert } from '../../api/types';
+import { Icon } from '../../components/Icon';
 import { dateTime } from '../../lib/format';
+import { ISSUES_PATH } from '../../support/SupportInboxContext';
 
 /** Most alert lines a card shows; the rest become "+N more". */
 export const MAX_CARD_ALERTS = 2;
@@ -29,9 +32,41 @@ function alertText(t: TFunction, alert: AdminListAlert): string {
   }
 }
 
+/** The alert lines of a reported problem; with its conversation in Support they become its marker (D126). */
+const ISSUE_ALERTS = new Set<AdminListAlert['key']>(['issue', 'problem', 'problemWithReason']);
+
+/**
+ * The marker of a booking with an open reported problem (D126): a link to its conversation under Support, Reported
+ * issues, where the problem is handled. It is gone once every issue of the booking is resolved, and back when one is
+ * reopened.
+ */
+export function IssueMarker({
+  item,
+  className = 'issue-link small',
+  children,
+}: {
+  item: Pick<AdminBookingListItem, 'number' | 'issueConversationId'>;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (!item.issueConversationId) return null;
+  return (
+    <Link
+      className={className}
+      to={`${ISSUES_PATH}/${encodeURIComponent(item.issueConversationId)}`}
+      aria-label={t('admin.bookings.issueMarker.label', { number: item.number })}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <Icon name="alert" /> {children ?? t('admin.bookings.issueMarker.text')}
+    </Link>
+  );
+}
+
 /**
  * One compact board card (D96): number, service, the problems in red and the warnings in orange,
- * and at the bottom the date and time with the pro's initials. The whole card opens the booking.
+ * and at the bottom the date and time with the pro's initials. The whole card opens the booking; a reported problem
+ * shows as a red strip under it that opens its conversation in Support (D126).
  */
 export function BoardCard({
   item,
@@ -44,7 +79,9 @@ export function BoardCard({
 }) {
   const { t } = useTranslation();
   const when = dateTime(item.startsAt, timezone);
-  const alerts = item.alerts ?? [];
+  // With a marker, the reported problem's lines are on the marker, not in the card.
+  const issueAlerts = item.issueConversationId ? (item.alerts ?? []).filter((alert) => ISSUE_ALERTS.has(alert.key)) : [];
+  const alerts = item.issueConversationId ? (item.alerts ?? []).filter((alert) => !ISSUE_ALERTS.has(alert.key)) : (item.alerts ?? []);
   const shown = alerts.slice(0, MAX_CARD_ALERTS);
   const hidden = alerts.length - shown.length;
   // The label names the booking; the warnings and the pro are its description, so screen readers hear them too.
@@ -52,44 +89,52 @@ export function BoardCard({
   const alertsId = `${id}-alerts`;
   const proId = `${id}-pro`;
   const proLabel = item.pro ? t('admin.bookings.card.pro', { name: item.pro }) : t('admin.bookings.card.noPro');
+  const marker = issueAlerts.map((alert) => alertText(t, alert)).join(' · ');
   return (
-    <button
-      type="button"
-      className="kcard"
-      aria-label={t('admin.bookings.card.name', { number: item.number, service: item.service, when: when.replace(', ', ' ') })}
-      aria-describedby={alerts.length > 0 ? `${alertsId} ${proId}` : proId}
-      onClick={(event) => onOpen(item, event.currentTarget)}
-    >
-      <span className="kno">{item.number}</span>
-      <span className="ksvc">{item.service}</span>
-      {alerts.length > 0 && (
-        <span id={alertsId} className="kalerts">
-          {shown.map((alert) => {
-            const text = alertText(t, alert);
-            return (
-              <span
-                key={`${alert.key}-${String(alert.params?.reason ?? '')}`}
-                className={`kalert ${alert.level === 'problem' ? 'red' : 'orange'}`}
-                // Long lines are cut to two; the whole text shows on hover.
-                title={text}
-              >
-                {text}
-              </span>
-            );
-          })}
-          {hidden > 0 && <span className="kmore">{t('admin.bookings.card.more', { count: hidden })}</span>}
-        </span>
-      )}
-      <span className="kfoot">
-        <span className="kwhen">{when.replace(', ', ' · ')}</span>
-        {item.pro ? (
-          <span id={proId} className="kav" role="img" aria-label={proLabel} title={proLabel}>
-            {item.proInitials || item.pro.slice(0, 2).toUpperCase()}
+    <div className={`kcard-wrap ${item.issueConversationId ? 'with-issue' : ''}`}>
+      <button
+        type="button"
+        className="kcard"
+        aria-label={t('admin.bookings.card.name', { number: item.number, service: item.service, when: when.replace(', ', ' ') })}
+        aria-describedby={alerts.length > 0 ? `${alertsId} ${proId}` : proId}
+        onClick={(event) => onOpen(item, event.currentTarget)}
+      >
+        <span className="kno">{item.number}</span>
+        <span className="ksvc">{item.service}</span>
+        {alerts.length > 0 && (
+          <span id={alertsId} className="kalerts">
+            {shown.map((alert) => {
+              const text = alertText(t, alert);
+              return (
+                <span
+                  key={`${alert.key}-${String(alert.params?.reason ?? '')}`}
+                  className={`kalert ${alert.level === 'problem' ? 'red' : 'orange'}`}
+                  // Long lines are cut to two; the whole text shows on hover.
+                  title={text}
+                >
+                  {text}
+                </span>
+              );
+            })}
+            {hidden > 0 && <span className="kmore">{t('admin.bookings.card.more', { count: hidden })}</span>}
           </span>
-        ) : (
-          <span id={proId} className="kav empty" role="img" aria-label={proLabel} title={proLabel} />
         )}
-      </span>
-    </button>
+        <span className="kfoot">
+          <span className="kwhen">{when.replace(', ', ' · ')}</span>
+          {item.pro ? (
+            <span id={proId} className="kav" role="img" aria-label={proLabel} title={proLabel}>
+              {item.proInitials || item.pro.slice(0, 2).toUpperCase()}
+            </span>
+          ) : (
+            <span id={proId} className="kav empty" role="img" aria-label={proLabel} title={proLabel} />
+          )}
+        </span>
+      </button>
+      <IssueMarker item={item} className="kissue">
+        <span className="kissue-text" title={marker || undefined}>
+          {marker || t('admin.bookings.issueMarker.text')}
+        </span>
+      </IssueMarker>
+    </div>
   );
 }

@@ -253,7 +253,13 @@
     "delete_not_confirmed": "Gib zur Bestätigung DELETE in Großbuchstaben ein.",
     "account_has_open_items": "In deinem Konto ist noch etwas offen. Bitte schließe das zuerst ab.",
     "support_closed": "Dieses Konto wurde geschlossen, deshalb kann nicht mehr geantwortet werden.",
-    "support_limited": "Du hast in kurzer Zeit viele Nachrichten gesendet. Bitte warte 15 Minuten und versuche es dann erneut."
+    "support_limited": "Du hast in kurzer Zeit viele Nachrichten gesendet. Bitte warte 15 Minuten und versuche es dann erneut.",
+    "no_money_access": "Deine Teamrolle kann keine Erstattungen oder Zahlungssperren vornehmen. Frag jemanden aus Finanzen oder Betrieb.",
+    "action_not_available": "Diese Aktion passt nicht mehr zum Problem. Die Seite zeigt jetzt, was möglich ist.",
+    "refund_too_large": "Das ist mehr, als für diese Buchung noch erstattet werden kann.",
+    "reason_required": "Bitte gib einen Grund an.",
+    "revisit_time": "Wähle eine Zeit in den nächsten 60 Tagen.",
+    "issue_in_support": "Zu dieser Buchung wurde ein Problem gemeldet: Erstatte sie in ihrer Unterhaltung unter Support, Gemeldete Probleme."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -593,7 +599,10 @@
     "notRight": "Stimmt etwas nicht?",
     "within24h": "Melde es innerhalb von 24 Std., dann wird die Zahlung angehalten.",
     "report": "Melden",
-    "reportedTitle": "Problem gemeldet."
+    "reportedTitle": "Problem gemeldet.",
+    "openConversation": "Unterhaltung mit MISK öffnen",
+    "revisit": "Kostenloser Nachbesuch am {{date}}. Dir wird nichts erneut berechnet.",
+    "refunded": "Von MISK erstattet"
   },
   "rating": {
     "title": "Wie war {{name}}?",
@@ -968,7 +977,10 @@
     "noShowTextNoDate": "Du erhältst {{amount}} mit deiner nächsten Auszahlung. Der Kunde wurde über den Grund informiert.",
     "earningsPendingHintNoDate": "Wird 24 Stunden nach dem Auftrag freigegeben, wenn der Kunde kein Problem meldet, und dann mit deiner nächsten Auszahlung ausgezahlt",
     "waitingPaid": "Wartezeit an der Tür: +{{price}} werden zu deinem Verdienst hinzugefügt.",
-    "yourPhotos": "Deine Fotos"
+    "yourPhotos": "Deine Fotos",
+    "messageSupport": "MISK-Support schreiben",
+    "revisit": "Nachbesuch am {{date}}, um die Arbeit nachzubessern",
+    "revisitNote": "MISK: {{note}}"
   },
   "week": {
     "title": "Meine Woche",
@@ -1228,7 +1240,11 @@
       "viewAll": "Alle ansehen ({{count}})",
       "showRecent": "Die {{count}} neuesten anzeigen",
       "proIssue": "Profi hat ein Problem gemeldet",
-      "urgent": "Dringend: Arbeit unsicher"
+      "urgent": "Dringend: Arbeit unsicher",
+      "issueMarker": {
+        "text": "Problem gemeldet",
+        "label": "Das gemeldete Problem von {{number}} im Support öffnen"
+      }
     },
     "booking": {
       "close": "Schließen",
@@ -1340,7 +1356,14 @@
         "no_show": "Der Profi ist nach „{{reason}}“ gegangen: Kunde nicht erschienen, {{charged}} belastet, {{paid}} an den Profi",
         "waiting_paid": "Warten an der Tür zum Auftrag hinzugefügt: {{amount}}, dem Kunden belastet",
         "waiting_paid_misk": "Warten an der Tür: {{amount}}, von MISK bezahlt, weil die Karte des Kunden abgelehnt wurde",
-        "late_warning": "Kunde automatisch gewarnt: Der Profi verspätet sich um {{minutes}} Minuten"
+        "late_warning": "Kunde automatisch gewarnt: Der Profi verspätet sich um {{minutes}} Minuten",
+        "payment_held": "Zahlung angehalten",
+        "payment_released": "Zahlung freigegeben",
+        "revisit_arranged": "Kostenlosen Nachbesuch für {{date}} geplant",
+        "problem_resolved": "Problem des Kunden als gelöst markiert",
+        "problem_reopened": "Problem des Kunden wieder geöffnet",
+        "issue_reopened": "Problem des Profis wieder geöffnet: {{reason}}",
+        "refundedPart": "{{amount}} der Zahlung erstattet"
       },
       "history": "Statusverlauf",
       "offers": "Angebote an Profis",
@@ -1380,7 +1403,12 @@
       "proCancelledLate": "{{name}} hat den Auftrag am {{date}} zurückgegeben, weniger als 24 Stunden vor dem Start: {{reason}}.",
       "customerRated": "{{name}} hat den Kunden mit {{stars}} von 5 bewertet",
       "proNote": "Notiz des Profis: {{note}}",
-      "preferredPro": "Kunde wünscht {{name}}"
+      "preferredPro": "Kunde wünscht {{name}}",
+      "paymentOnHold": "Die Zahlung ist angehalten, während MISK ein gemeldetes Problem prüft.",
+      "problemWaits": "Ein gemeldetes Problem ist offen: Die Abbuchung wartet, bis es im Support gelöst ist.",
+      "revisit": "Kostenloser Nachbesuch am {{date}}",
+      "refunded": "Erstattet",
+      "logReason": "Grund: {{reason}}"
     },
     "pros": {
       "tradeToCheck_one": "{{count}} Gewerk zu prüfen",
@@ -2511,7 +2539,7 @@
     },
     "support": {
       "title": "Support",
-      "intro": "Nachrichten, die Kunden über „Chatte mit uns“ gesendet haben.",
+      "intro": "Nachrichten, die Kunden und Profis mit „Chatte mit uns“ gesendet haben, und die Probleme, die sie gemeldet haben.",
       "search": "Nach Kundenname suchen",
       "list": "Support-Unterhaltungen",
       "more": "Mehr anzeigen",
@@ -2538,7 +2566,111 @@
       "suspendedNote": "Dieses Konto ist gesperrt: Der Kunde kann die App nicht öffnen. Deine Antwort erreicht ihn per SMS oder E-Mail, und er kann hier nicht antworten.",
       "notFound": "Diese Unterhaltung wurde nicht gefunden.",
       "notice": "Neue Nachricht von {{name}}",
-      "noticeClose": "Nachricht von {{name}} schließen"
+      "noticeClose": "Nachricht von {{name}} schließen",
+      "noticeIssue": "Neues zu einem gemeldeten Problem von {{name}}",
+      "reportWithoutText": "Hat ein Problem gemeldet",
+      "attach": "Datei anhängen",
+      "paymentStatus": {
+        "pending": "Wartet auf Zahlung",
+        "held": "Reserviert, noch nicht abgebucht",
+        "captured": "Abgebucht",
+        "released": "Reservierung aufgehoben, nicht abgebucht",
+        "refunded": "Erstattet",
+        "failed": "Zahlung fehlgeschlagen"
+      },
+      "issueOpen": "Offen",
+      "issueResolved": "Gelöst",
+      "accountType": {
+        "customer": "Kunde",
+        "pro": "Profi"
+      },
+      "tabs": {
+        "label": "Support-Bereiche",
+        "conversations": "Unterhaltungen",
+        "issues": "Gemeldete Probleme"
+      },
+      "issues": {
+        "list": "Gemeldete Probleme",
+        "search": "Nach Name oder Buchungsnummer suchen",
+        "emptyTitle": "Noch keine gemeldeten Probleme",
+        "emptyText": "Wenn ein Kunde oder Profi ein Problem mit einer Buchung meldet, erscheint die Unterhaltung hier.",
+        "chooseText": "Öffne links ein gemeldetes Problem, um es zu lesen, zu antworten und es zu bearbeiten."
+      },
+      "details": {
+        "title": "Details",
+        "person": "Kontakt",
+        "name": "Vollständiger Name",
+        "email": "E-Mail-Adresse",
+        "phone": "Telefonnummer",
+        "accountType": "Kontotyp",
+        "booking": "Buchung",
+        "bookingId": "Buchungs-ID",
+        "service": "Leistung",
+        "when": "Datum und Uhrzeit",
+        "customer": "Kunde",
+        "pro": "Zugewiesener Profi",
+        "noPro": "Nicht zugewiesen",
+        "status": "Buchungsstatus",
+        "total": "Gesamtbetrag",
+        "payment": "Zahlungsstatus",
+        "onHold": "Von MISK angehalten",
+        "refunded": "Erstattet",
+        "revisit": "Nachbesuch",
+        "viewBooking": "Buchung ansehen"
+      },
+      "manage": {
+        "menu": "Aktionen zum Problem",
+        "button": "Problem bearbeiten",
+        "cancel": "Abbrechen",
+        "done": "{{action}}: erledigt.",
+        "reason": "Grund",
+        "reasonOptional": "Grund (optional)",
+        "reasonMissing": "Bitte gib einen Grund an.",
+        "reasonHint": "Wird für das Team im Verlauf der Buchung gespeichert.",
+        "refund": {
+          "label": "Erstattung vornehmen",
+          "title": "Erstattung vornehmen",
+          "text": "Bis zu {{max}} können erstattet werden. Der Kunde erfährt den Betrag; das Problem bleibt offen.",
+          "do": "{{amount}} erstatten",
+          "amount": "Betrag (€)",
+          "amountHint": "Der volle Betrag ist {{max}}; ein kleinerer Betrag ist eine Teilerstattung.",
+          "amountInvalid": "Gib einen Betrag von 0,01 € bis {{max}} ein."
+        },
+        "hold": {
+          "label": "Zahlung anhalten",
+          "title": "Zahlung anhalten",
+          "text": "Die Abbuchung und die Auszahlungen an den Profi warten, bis du die Zahlung freigibst.",
+          "do": "Anhalten"
+        },
+        "release": {
+          "label": "Zahlung freigeben",
+          "title": "Zahlung freigeben",
+          "text": "Die Abbuchung und die Auszahlungen an den Profi laufen wie gewohnt weiter.",
+          "do": "Zahlung freigeben"
+        },
+        "revisit": {
+          "label": "Nachbesuch planen",
+          "title": "Nachbesuch planen",
+          "text": "{{name}} kommt noch einmal, um die Arbeit nachzubessern. Dem Kunden wird nichts erneut berechnet, und beide werden informiert. Das Problem bleibt offen.",
+          "do": "Nachbesuch planen",
+          "date": "Datum",
+          "time": "Uhrzeit",
+          "invalid": "Wähle eine Zeit in den nächsten {{days}} Tagen.",
+          "note": "Hinweis für den Profi (optional)"
+        },
+        "resolve": {
+          "label": "Als gelöst markieren",
+          "title": "Als gelöst markieren",
+          "text": "Das Problem wird geschlossen und seine Markierung verschwindet aus den Buchungen. Die Unterhaltung bleibt zum Lesen und Antworten offen.",
+          "do": "Als gelöst markieren"
+        },
+        "reopen": {
+          "label": "Problem wieder öffnen",
+          "title": "Problem wieder öffnen",
+          "text": "Das Problem ist wieder offen und erscheint in den Buchungen.",
+          "do": "Problem wieder öffnen"
+        }
+      }
     }
   },
   "signUp": {
@@ -3293,6 +3425,8 @@
     "photos": "Fotos",
     "takePhoto": "Foto aufnehmen",
     "choosePhotos": "Aus der Galerie wählen",
+    "addPhotos": "Fotos hinzufügen",
+    "addPhotosHint": "Mache ein Foto oder wähle eines aus deiner Galerie",
     "photosAttached_one": "{{count}} Foto angehängt",
     "photosAttached_other": "{{count}} Fotos angehängt",
     "planTitle": "Brauchst du das regelmäßig? Mach einen Plan daraus",
@@ -4080,5 +4214,37 @@
     "intro": "Schreib dem MISK-Team. Wir antworten so schnell wir können, und du bekommst dann eine Nachricht.",
     "empty": "Noch keine Nachrichten. Wie können wir helfen?",
     "earlier": "Frühere Nachrichten anzeigen"
+  },
+  "supportEvents": {
+    "report": "Hat ein Problem gemeldet",
+    "reportPro": "Hat ein Problem gemeldet: {{reason}}",
+    "refund": "MISK hat {{amount}} erstattet.",
+    "refundFull": "MISK hat den vollen Betrag erstattet, {{amount}}.",
+    "hold": "Zahlung angehalten.",
+    "release": "Zahlung freigegeben.",
+    "revisit": "Ein kostenloser Nachbesuch ist für {{date}} geplant.",
+    "resolved": "Problem als gelöst markiert.",
+    "reopened": "Problem wieder geöffnet.",
+    "file": "Hat eine Datei gesendet",
+    "document": "PDF-Dokument {{n}}",
+    "photos": "Fotos vom {{date}}",
+    "reason": "Grund: {{reason}}",
+    "teamOnly": "Nur das Team sieht das"
+  },
+  "supportCenter": {
+    "title": "Hilfe & Support",
+    "tabs": "Support-Bereiche",
+    "conversations": "Unterhaltungen",
+    "issues": "Gemeldete Probleme",
+    "issuesIntro": "Probleme, die du gemeldet hast, jedes mit einer eigenen Unterhaltung mit dem MISK-Support.",
+    "issuesEmpty": "Du hast noch keine Probleme gemeldet.",
+    "open": "Offen",
+    "resolved": "Gelöst",
+    "unread_one": "{{count}} ungelesene Nachricht",
+    "unread_other": "{{count}} ungelesene Nachrichten",
+    "notFound": "Diese Unterhaltung wurde nicht gefunden.",
+    "backToIssues": "Zurück zu den gemeldeten Problemen",
+    "viewBooking": "Buchung ansehen",
+    "resolvedNote": "Dieses Problem ist gelöst. Du kannst uns trotzdem schreiben, wenn etwas nicht stimmt."
   }
 }

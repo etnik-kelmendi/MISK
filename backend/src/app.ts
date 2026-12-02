@@ -53,6 +53,7 @@ import { subscriptionRoutes } from './subscriptions/routes.js';
 import { createDiskStorage, MAX_UPLOAD_BYTES, type FileStorage } from './uploads/storage.js';
 import { supportAdminRoutes } from './support/admin-routes.js';
 import { supportCustomerRoutes } from './support/customer-routes.js';
+import { supportIssueRoutes } from './support/issue-routes.js';
 import { uploadRoutes } from './uploads/uploads.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -219,6 +220,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     inboxRoutes,
     supportCustomerRoutes,
     supportAdminRoutes,
+    supportIssueRoutes,
     uploadRoutes,
     paymentRoutes,
   ]) {

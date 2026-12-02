@@ -249,8 +249,38 @@ function IssueState({ job, onChanged }: { job: ProJob; onChanged: (job: ProJob) 
           </span>
         )}
         <ErrorText error={leave.error} />
+        {job.issueConversationId && (
+          <span>
+            <Link className="mini-btn" to={`/pro/profile/help/issues/${encodeURIComponent(job.issueConversationId)}`}>
+              <Icon name="chat" /> {t('job.messageSupport')}
+            </Link>
+          </span>
+        )}
       </span>
     </section>
+  );
+}
+
+/** A free revisit MISK arranged to put the work right (D126): when, and the team's note. */
+function Revisits({ job }: { job: ProJob }) {
+  const { t } = useTranslation();
+  const { timezone } = useMarket();
+  const now = useNow(false);
+  // Shown until a day after its time.
+  const revisits = (job.revisits ?? []).filter((revisit) => new Date(revisit.startsAt).getTime() > now - 24 * 3600 * 1000);
+  if (revisits.length === 0) return null;
+  return (
+    <>
+      {revisits.map((revisit) => (
+        <p key={revisit.startsAt} className="info amber" role="status">
+          <Icon name="calendar" />
+          <span>
+            <b className="block">{t('job.revisit', { date: dateTime(revisit.startsAt, timezone) })}</b>
+            {revisit.note && <span className="block small">{t('job.revisitNote', { note: revisit.note })}</span>}
+          </span>
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -524,6 +554,7 @@ function JobView({
         </section>
 
         <IssueState job={job} onChanged={onChanged} />
+        <Revisits job={job} />
 
         {job.noShow && (
           <section className="card stack-tight" role="status" aria-labelledby="no-show-heading">

@@ -50,6 +50,7 @@ import { PersonalPage } from './pages/customer/profile/PersonalPage';
 import { ProfilePage } from './pages/customer/profile/ProfilePage';
 import { SavedAddressesPage } from './pages/customer/profile/SavedAddressesPage';
 import { SupportChatPage } from './pages/customer/profile/SupportChatPage';
+import { IssueChatPage, IssueListPage, PRO_HELP_PATH } from './support/IssuePages';
 import { TermsPrivacyPage } from './pages/customer/profile/TermsPrivacyPage';
 import { MyPlanPage } from './pages/customer/MyPlanPage';
 import { SubscribePage } from './pages/customer/SubscribePage';
@@ -139,6 +140,9 @@ function CustomerAndProRoutes() {
         <Route path="profile/language" element={<LanguagePage back="/profile" />} />
         <Route path="profile/help" element={<HelpPage />} />
         <Route path="profile/help/chat" element={<SupportChatPage />} />
+        {/* Reported problems, each a conversation with MISK support (D126). */}
+        <Route path="profile/help/issues" element={<IssueListPage />} />
+        <Route path="profile/help/issues/:id" element={<IssueChatPage />} />
         <Route path="profile/terms" element={<TermsPrivacyPage />} />
         <Route path="account" element={<Navigate to="/profile/personal" replace />} />
       </Route>
@@ -170,6 +174,10 @@ function CustomerAndProRoutes() {
         <Route path="profile/performance" element={<PerformancePage />} />
         <Route path="profile/notifications" element={<ProNotificationsPage />} />
         <Route path="profile/help" element={<ProHelpPage />} />
+        {/* "Chat with us" and reported issues in the pro app (D126). */}
+        <Route path="profile/help/chat" element={<SupportChatPage base={PRO_HELP_PATH} />} />
+        <Route path="profile/help/issues" element={<IssueListPage base={PRO_HELP_PATH} />} />
+        <Route path="profile/help/issues/:id" element={<IssueChatPage base={PRO_HELP_PATH} />} />
         <Route path="profile/terms" element={<ProTermsPage />} />
         {/* The pro's application and where it stands (D93). */}
         <Route path="apply" element={<ApplicationPage />} />
@@ -294,12 +302,21 @@ function AdminRoutes() {
           />
           <Route path="areas" element={<Navigate to="/admin/settings/area" replace />} />
         </Route>
-        {/* One page with or without an open conversation, so the list stays as it is (D115, D123). */}
+        {/* One page with or without an open conversation, so the list stays as it is (D115, D123). Reported issues are
+            the second tab (D126), before the ":id" of a conversation so "issues" is never taken for one. */}
+        <Route
+          path="support/issues/:id?"
+          element={
+            <AreaGuard area="support">
+              <SupportPage key="issue" kind="issue" />
+            </AreaGuard>
+          }
+        />
         <Route
           path="support/:id?"
           element={
             <AreaGuard area="support">
-              <SupportPage />
+              <SupportPage key="general" kind="general" />
             </AreaGuard>
           }
         />

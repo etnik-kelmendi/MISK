@@ -239,8 +239,9 @@ describe('reporting an issue reaches MISK support', () => {
     expect(list.slice(1).every((b) => !b.urgent)).toBe(true);
 
     expect((await post(`/pro/jobs/${job.bookingId}/status`, { status: 'working' }, job.pro.cookie)).json()).toEqual({ error: 'job_stopped' });
-    const issueId = (await get(`/admin/bookings/${job.bookingId}`, admin)).json().booking.issues[0].id as string;
-    await post(`/admin/bookings/${job.bookingId}/issues/${issueId}/resolve`, undefined, admin);
+    // Resolved in Support, Reported issues (D126).
+    const conversationId = (await get('/admin/support/conversations?kind=issue', admin)).json().conversations[0].id as string;
+    expect((await post(`/admin/support/conversations/${conversationId}/issue/resolve`, undefined, admin)).statusCode).toBe(200);
     expect((await post(`/pro/jobs/${job.bookingId}/status`, { status: 'working' }, job.pro.cookie)).json().job).toMatchObject({
       status: 'working',
       stopped: false,

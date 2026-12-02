@@ -544,17 +544,16 @@ describe('Help & support', () => {
     // No contact set up: both buttons are still there and explain how to reach the team.
     await user().click(screen.getByRole('button', { name: 'Call' }));
     expect(await screen.findByText(/Reply to any message from MISK/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chat with us' })).toBeInTheDocument();
+    // "Chat with us" is the chat in the app since D126, beside the issues the pro reported.
+    expect(screen.getByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/pro/profile/help/chat');
+    expect(screen.getByRole('link', { name: 'Reported issues' })).toHaveAttribute('href', '/pro/profile/help/issues');
   });
 
-  it('emails and calls the team when the contacts are set up', async () => {
+  it('opens the chat in the app, not an email, and calls the team when the phone is set up (D126)', async () => {
     const api = proApi();
     api.on('GET /pro/help', { body: { help: { ...helpFacts, support: { email: 'help@example.com', phone: '+493012345678' } } } });
     renderAt('/pro/profile/help');
-    expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute(
-      'href',
-      'mailto:help@example.com?subject=Help%20with%20MISK%20(pro)',
-    );
+    expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/pro/profile/help/chat');
     expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+493012345678');
   });
 });

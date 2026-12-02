@@ -101,33 +101,29 @@ function MoneyRow({ label, value, strong = false }: { label: string; value: stri
   );
 }
 
+/**
+ * When the money is taken. A reported problem, its photos and everything done about it are in its conversation under
+ * Support, Reported issues (D126); what that changed (a hold, a refund, a revisit) shows here as well.
+ */
 function ChargeNote({ booking }: { booking: AdminBooking }) {
   const { t } = useTranslation();
   const { timezone } = useMarket();
-  const problemPhotos = booking.photos.filter((p) => p.kind === 'problem').map((p) => p.id);
-  if (booking.problemReportedAt && !booking.problemResolvedAt) {
-    return (
-      <div className="note warn-note stack" role="status">
-        <p>{t('admin.booking.problemOpen', { date: dateTime(booking.problemReportedAt, timezone) })}</p>
-        <blockquote>{booking.problemNote}</blockquote>
-        {problemPhotos.length > 0 ? (
-          <PhotoGrid ids={problemPhotos} label={t('admin.booking.problemPhotos')} />
-        ) : (
-          <p className="small">{t('admin.booking.noProblemPhotos')}</p>
-        )}
-      </div>
-    );
-  }
+  const problemOpen = Boolean(booking.problemReportedAt) && !booking.problemResolvedAt;
   return (
     <>
-      {booking.problemResolvedAt && (
-        <div className="stack">
-          <p className="small muted">{t('admin.booking.problemResolved', { date: dateTime(booking.problemResolvedAt, timezone) })}</p>
-          {booking.problemNote && <blockquote className="small">{booking.problemNote}</blockquote>}
-          <PhotoGrid ids={problemPhotos} label={t('admin.booking.problemPhotos')} />
-        </div>
+      {booking.paymentOnHold && (
+        <p className="small warn-text" role="status">
+          {t('admin.booking.paymentOnHold')}
+        </p>
       )}
-      {booking.paymentStatus === 'held' && booking.status === 'completed' && booking.chargeAt && (
+      {problemOpen && <p className="small muted">{t('admin.booking.problemWaits')}</p>}
+      {(booking.revisits ?? []).map((revisit) => (
+        <p key={revisit.startsAt} className="small">
+          {t('admin.booking.revisit', { date: dateTime(revisit.startsAt, timezone) })}
+          {revisit.note && <span className="block muted">“{revisit.note}”</span>}
+        </p>
+      ))}
+      {!problemOpen && !booking.paymentOnHold && booking.paymentStatus === 'held' && booking.status === 'completed' && booking.chargeAt && (
         <p className="small">{t('admin.booking.chargeAt', { date: dateTime(booking.chargeAt, timezone) })}</p>
       )}
       {booking.paymentStatus === 'held' && booking.status !== 'completed' && booking.status !== 'cancelled' && (
@@ -151,9 +147,19 @@ function LogLine({ entry }: { entry: AdminAction }) {
           to: entry.details.to ? dateTime(entry.details.to, timezone) : '',
         });
       case 'refunded':
+        if (entry.details.full === false) return t('admin.booking.logAction.refundedPart', { amount });
         return entry.details.wasCharged
           ? t('admin.booking.logAction.refunded', { amount })
           : t('admin.booking.logAction.refundedHold', { amount });
+      // From Support, Reported issues (D126).
+      case 'revisit_arranged':
+        return t('admin.booking.logAction.revisit_arranged', {
+          date: entry.details.startsAt ? dateTime(entry.details.startsAt, timezone) : '',
+        });
+      case 'issue_reopened':
+        return t('admin.booking.logAction.issue_reopened', {
+          reason: t(`issue.reasons.${(entry.details.reason ?? 'other') as IssueReason}`),
+        });
       // What the pro did on the job (D86).
       case 'pro_cancelled':
         return t(entry.details.late ? 'admin.booking.logAction.pro_cancelled_late' : 'admin.booking.logAction.pro_cancelled', {
@@ -193,6 +199,12 @@ function LogLine({ entry }: { entry: AdminAction }) {
       {(entry.action === 'pro_cancelled' || entry.action === 'issue_reported') && entry.details.note && (
         <div className="small log-note">{t('admin.booking.proNote', { note: entry.details.note })}</div>
       )}
+      {(entry.action === 'refunded' || entry.action === 'payment_held') && entry.details.reason && (
+        <div className="small log-note">{t('admin.booking.logReason', { reason: entry.details.reason })}</div>
+      )}
+      {entry.action === 'revisit_arranged' && entry.details.note && (
+        <div className="small log-note">{t('admin.booking.proNote', { note: entry.details.note })}</div>
+      )}
       {entry.action === 'cancelled' && entry.details.note && (
         <div className="small log-note">
           {t('admin.booking.cancelNote.logged', { note: entry.details.note })}{' '}
@@ -209,44 +221,18 @@ function LogLine({ entry }: { entry: AdminAction }) {
 }
 
 /**
- * What the pro reported on site and the jobs pros gave back (D86). An open issue keeps the booking under
- * Needs action until someone in the team marks it resolved.
+ * The jobs pros gave back (D86). What a pro reported on site is handled in its conversation under Support, Reported
+ * issues (D126), which the booking's marker in the list and on the board opens.
  */
-function ProReports({ booking, onChanged }: { booking: AdminBooking; onChanged: (b: AdminBooking) => void }) {
+function ProReports({ booking }: { booking: AdminBooking }) {
   const { t } = useTranslation();
-  const api = useApi();
   const { timezone } = useMarket();
-  const action = useAction();
-  const issues = booking.issues ?? [];
   const cancellations = booking.proCancellations ?? [];
-  if (issues.length === 0 && cancellations.length === 0) return null;
-
-  async function resolve(issueId: string) {
-    const result = await action.run(() =>
-      api.post<{ booking: AdminBooking }>(`/admin/bookings/${encodeURIComponent(booking.id)}/issues/${encodeURIComponent(issueId)}/resolve`),
-    );
-    if (result) onChanged(result.booking);
-  }
+  if (cancellations.length === 0) return null;
 
   return (
     <section className="stack" aria-labelledby="pro-reports-heading">
       <h3 id="pro-reports-heading">{t('admin.booking.proReports')}</h3>
-      {issues.map((issue) => (
-        <div key={issue.id} className={`note stack ${issue.resolvedAt ? '' : 'warn-note'}`} role={issue.resolvedAt ? undefined : 'status'}>
-          <p>
-            <b>{t('admin.booking.issueBy', { name: issue.proName ?? '', reason: t(`issue.reasons.${issue.reason}`) })}</b>{' '}
-            <span className="small muted">{dateTime(issue.createdAt, timezone)}</span>
-          </p>
-          {issue.details && <blockquote className="small">{issue.details}</blockquote>}
-          {issue.resolvedAt ? (
-            <p className="small muted">{t('admin.booking.issueResolvedAt', { date: dateTime(issue.resolvedAt, timezone) })}</p>
-          ) : (
-            <button type="button" className="abtn" disabled={action.busy} onClick={() => void resolve(issue.id)}>
-              {t('admin.booking.resolveIssue')}
-            </button>
-          )}
-        </div>
-      ))}
       {cancellations.map((entry) => (
         <p key={entry.createdAt} className="small">
           {t(entry.late ? 'admin.booking.proCancelledLate' : 'admin.booking.proCancelled', {
@@ -257,7 +243,6 @@ function ProReports({ booking, onChanged }: { booking: AdminBooking; onChanged: 
           {entry.note && <span className="block muted">“{entry.note}”</span>}
         </p>
       ))}
-      <ErrorText error={action.error} />
     </section>
   );
 }
@@ -447,7 +432,8 @@ function MoveBooking({ booking, onChanged }: { booking: AdminBooking; onChanged:
   );
 }
 
-type Confirmable = 'cancel' | 'refund' | 'charge';
+/** Charging after a reported problem and refunding a reported booking are handled in Support since D126. */
+type Confirmable = 'cancel' | 'refund';
 /** Must match CANCEL_NOTE_MAX in the API: the note fits in one text message with the rest (D63). */
 const CANCEL_NOTE_MAX = 300;
 
@@ -462,11 +448,9 @@ function MoneyActions({ booking, onChanged }: { booking: AdminBooking; onChanged
   const noteId = useId();
   const available: Confirmable[] = [];
   if (booking.status !== 'completed' && booking.status !== 'cancelled') available.push('cancel');
-  if (booking.status === 'completed' && (booking.paymentStatus === 'held' || booking.paymentStatus === 'captured'))
+  const reported = Boolean(booking.problemReportedAt) || (booking.issues ?? []).length > 0;
+  if (!reported && booking.status === 'completed' && (booking.paymentStatus === 'held' || booking.paymentStatus === 'captured'))
     available.push('refund');
-  if (booking.status === 'completed' && booking.paymentStatus === 'held' && booking.problemReportedAt && !booking.problemResolvedAt) {
-    available.push('charge');
-  }
   if (available.length === 0) {
     return null;
   }
@@ -533,12 +517,7 @@ function MoneyActions({ booking, onChanged }: { booking: AdminBooking; onChanged
             <button type="button" className="abtn ghost" onClick={() => setConfirm(null)}>
               {t('admin.booking.keep')}
             </button>
-            <button
-              type="button"
-              className={confirm === 'charge' ? 'abtn' : 'abtn danger'}
-              disabled={action.busy}
-              onClick={() => void act(confirm)}
-            >
+            <button type="button" className="abtn danger" disabled={action.busy} onClick={() => void act(confirm)}>
               {t(`admin.booking.do.${confirm}`)}
             </button>
           </div>
@@ -630,7 +609,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
             ` · ${booking.customerRating.tags.map((tag) => t(`customerRating.tags.${tag}`)).join(', ')}`}
         </p>
       )}
-      <ProReports booking={booking} onChanged={onChanged} />
+      <ProReports booking={booking} />
 
       <section className="stack" aria-label={t('admin.booking.money')}>
         <h3>{t('admin.booking.money')}</h3>
@@ -642,6 +621,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           <MoneyRow label={t('admin.booking.splitPro', { pct: booking.proSharePct })} value={euro(booking.split.proCents)} />
           <MoneyRow label={t('admin.booking.splitMisk')} value={euro(booking.split.miskCents)} />
           <MoneyRow label={t('admin.booking.payment')} value={t(`payment.${booking.paymentStatus}`)} />
+          {(booking.refundedCents ?? 0) > 0 && <MoneyRow label={t('admin.booking.refunded')} value={euro(booking.refundedCents ?? 0)} />}
         </dl>
         <ChargeNote booking={booking} />
       </section>

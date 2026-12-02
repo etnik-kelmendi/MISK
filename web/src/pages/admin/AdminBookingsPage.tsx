@@ -24,7 +24,7 @@ import { toXlsx, XLSX_MIME } from '../../lib/xlsx';
 import { usePolling } from '../../lib/usePolling';
 import { RECENT_BOOKINGS } from '../../lib/recent';
 import { AdminBookingDrawer, REFRESH_MS, type OpenItem } from './AdminBookingDrawer';
-import { BoardCard } from './BoardCard';
+import { BoardCard, IssueMarker } from './BoardCard';
 import { KANBAN_COLUMNS, kanbanColumn } from './bookingsKanban';
 
 const SEARCH_DELAY_MS = 250;
@@ -385,9 +385,18 @@ export function AdminBookingsPage() {
                       <td>{item.pro ?? <span className="unassigned">{t('admin.bookings.unassigned')}</span>}</td>
                       <td>
                         <ItemStatus item={item} />
-                        {item.problem && <div className="small unassigned">{t('admin.bookings.problem')}</div>}
                         {item.urgent && <div className="badge r">{t('admin.bookings.urgent')}</div>}
-                        {item.proIssue && <div className="small unassigned">{t('admin.bookings.proIssue')}</div>}
+                        {/* A reported problem is handled in Support (D126): its marker opens the conversation. */}
+                        {item.issueConversationId ? (
+                          <div>
+                            <IssueMarker item={item}>{t(item.problem ? 'admin.bookings.problem' : 'admin.bookings.proIssue')}</IssueMarker>
+                          </div>
+                        ) : (
+                          <>
+                            {item.problem && <div className="small unassigned">{t('admin.bookings.problem')}</div>}
+                            {item.proIssue && <div className="small unassigned">{t('admin.bookings.proIssue')}</div>}
+                          </>
+                        )}
                       </td>
                       <td>{euro(item.valueCents)}</td>
                     </tr>

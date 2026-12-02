@@ -253,7 +253,13 @@
     "delete_not_confirmed": "Shkruaj DELETE me shkronja të mëdha për të konfirmuar.",
     "account_has_open_items": "Diçka është ende e hapur në llogarinë tënde. Përfundoje më parë.",
     "support_closed": "Kjo llogari u mbyll, prandaj nuk mund t’i përgjigjesh më.",
-    "support_limited": "Dërgove shumë mesazhe në pak kohë. Prit 15 minuta dhe provo përsëri."
+    "support_limited": "Dërgove shumë mesazhe në pak kohë. Prit 15 minuta dhe provo përsëri.",
+    "no_money_access": "Roli yt në ekip nuk mund të bëjë rimbursime ose të pezullojë pagesa. Pyet dikë nga Financat ose Operacionet.",
+    "action_not_available": "Ky veprim nuk vlen më për problemin. Faqja tani tregon çfarë mund të bëhet.",
+    "refund_too_large": "Kjo është më shumë sesa mund të rimbursohet ende për këtë rezervim.",
+    "reason_required": "Të lutem jep një arsye.",
+    "revisit_time": "Zgjidh një orë brenda 60 ditëve të ardhshme.",
+    "issue_in_support": "Ky rezervim ka një problem të raportuar: rimburso atë nga biseda e tij te Mbështetja, Problemet e raportuara."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -593,7 +599,10 @@
     "notRight": "Diçka nuk është në rregull?",
     "within24h": "Raportoje brenda 24 orësh dhe pagesa bllokohet.",
     "report": "Raporto",
-    "reportedTitle": "Problemi u raportua."
+    "reportedTitle": "Problemi u raportua.",
+    "openConversation": "Hap bisedën me MISK",
+    "revisit": "Vizitë e përsëritur falas më {{date}}. Nuk të tarifohet sërish.",
+    "refunded": "Rimbursuar nga MISK"
   },
   "rating": {
     "title": "Si ishte {{name}}?",
@@ -968,7 +977,10 @@
     "noShowTextNoDate": "Merr {{amount}} me pagesën tënde të radhës. Klientit iu tha pse.",
     "earningsPendingHintNoDate": "Lirohet 24 orë pas punës nëse klienti nuk raporton problem, pastaj paguhet me pagesën tënde të radhës",
     "waitingPaid": "Koha e pritjes te dera: +{{price}} shtohet te fitimet e tua.",
-    "yourPhotos": "Fotot e tua"
+    "yourPhotos": "Fotot e tua",
+    "messageSupport": "Shkruaji mbështetjes së MISK",
+    "revisit": "Vizitë e përsëritur më {{date}} për të ndrequr punën",
+    "revisitNote": "MISK: {{note}}"
   },
   "week": {
     "title": "Java ime",
@@ -1228,7 +1240,11 @@
       "viewAll": "Shiko të gjitha ({{count}})",
       "showRecent": "Shfaq {{count}} më të fundit",
       "proIssue": "Profesionisti raportoi një problem",
-      "urgent": "Urgjente: e pasigurt për të punuar"
+      "urgent": "Urgjente: e pasigurt për të punuar",
+      "issueMarker": {
+        "text": "Problem i raportuar",
+        "label": "Hap problemin e raportuar të {{number}} te Mbështetja"
+      }
     },
     "booking": {
       "close": "Mbyll",
@@ -1340,7 +1356,14 @@
         "no_show": "Profesionisti u largua pas \"{{reason}}\": mungesë e klientit, {{charged}} ngarkuar, {{paid}} për profesionistin",
         "waiting_paid": "Pritja te dera u shtua te puna: {{amount}}, ngarkuar klientit",
         "waiting_paid_misk": "Pritja te dera: {{amount}}, paguar nga MISK sepse karta e klientit e refuzoi",
-        "late_warning": "Klienti u njoftua automatikisht: profesionisti po vonohet {{minutes}} minuta"
+        "late_warning": "Klienti u njoftua automatikisht: profesionisti po vonohet {{minutes}} minuta",
+        "payment_held": "Pezulloi pagesën",
+        "payment_released": "Liroi pagesën",
+        "revisit_arranged": "Caktoi një vizitë të përsëritur falas për {{date}}",
+        "problem_resolved": "Shënoi problemin e klientit si të zgjidhur",
+        "problem_reopened": "Rihapi problemin e klientit",
+        "issue_reopened": "Rihapi problemin e profesionistit: {{reason}}",
+        "refundedPart": "Rimbursoi {{amount}} nga pagesa"
       },
       "history": "Historiku i statusit",
       "offers": "Ofertat për profesionistët",
@@ -1380,7 +1403,12 @@
       "proCancelledLate": "{{name}} e ktheu punën më {{date}}, më pak se 24 orë para fillimit: {{reason}}.",
       "customerRated": "{{name}} e vlerësoi klientin {{stars}} nga 5",
       "proNote": "Shënimi i profesionistit: {{note}}",
-      "preferredPro": "Klienti kërkoi {{name}}"
+      "preferredPro": "Klienti kërkoi {{name}}",
+      "paymentOnHold": "Pagesa është pezulluar ndërsa MISK shqyrton një problem të raportuar.",
+      "problemWaits": "Një problem i raportuar është i hapur: tarifimi pret derisa të zgjidhet te Mbështetja.",
+      "revisit": "Vizitë e përsëritur falas më {{date}}",
+      "refunded": "Rimbursuar",
+      "logReason": "Arsyeja: {{reason}}"
     },
     "pros": {
       "tradeToCheck_one": "{{count}} profesion për t'u kontrolluar",
@@ -2511,7 +2539,7 @@
     },
     "support": {
       "title": "Mbështetja",
-      "intro": "Mesazhet që klientët dërguan me «Bisedo me ne».",
+      "intro": "Mesazhet që klientët dhe profesionistët dërguan me “Bisedo me ne”, dhe problemet që raportuan.",
       "search": "Kërko sipas emrit të klientit",
       "list": "Bisedat e mbështetjes",
       "more": "Shfaq më shumë",
@@ -2538,7 +2566,111 @@
       "suspendedNote": "Kjo llogari është pezulluar: klienti nuk e hap dot aplikacionin. Përgjigjja jote i arrin me SMS ose email dhe ai nuk mund të përgjigjet këtu.",
       "notFound": "Kjo bisedë nuk u gjet.",
       "notice": "Mesazh i ri nga {{name}}",
-      "noticeClose": "Mbyll mesazhin nga {{name}}"
+      "noticeClose": "Mbyll mesazhin nga {{name}}",
+      "noticeIssue": "E re në një problem të raportuar nga {{name}}",
+      "reportWithoutText": "Raportoi një problem",
+      "attach": "Bashkëngjit një skedar",
+      "paymentStatus": {
+        "pending": "Në pritje të pagesës",
+        "held": "E rezervuar, ende e patarifuar",
+        "captured": "E tarifuar",
+        "released": "Rezervimi u lirua, e patarifuar",
+        "refunded": "E rimbursuar",
+        "failed": "Pagesa dështoi"
+      },
+      "issueOpen": "I hapur",
+      "issueResolved": "I zgjidhur",
+      "accountType": {
+        "customer": "Klient",
+        "pro": "Profesionist"
+      },
+      "tabs": {
+        "label": "Seksionet e mbështetjes",
+        "conversations": "Bisedat",
+        "issues": "Problemet e raportuara"
+      },
+      "issues": {
+        "list": "Problemet e raportuara",
+        "search": "Kërko sipas emrit ose numrit të rezervimit",
+        "emptyTitle": "Ende asnjë problem i raportuar",
+        "emptyText": "Kur një klient ose profesionist raporton një problem me një rezervim, biseda e tij shfaqet këtu.",
+        "chooseText": "Hap një problem të raportuar në të majtë për ta lexuar, për t’u përgjigjur dhe për ta menaxhuar."
+      },
+      "details": {
+        "title": "Detajet",
+        "person": "Kontakti",
+        "name": "Emri i plotë",
+        "email": "Adresa e email-it",
+        "phone": "Numri i telefonit",
+        "accountType": "Lloji i llogarisë",
+        "booking": "Rezervimi",
+        "bookingId": "ID e rezervimit",
+        "service": "Shërbimi",
+        "when": "Data dhe ora",
+        "customer": "Klienti",
+        "pro": "Profesionisti i caktuar",
+        "noPro": "I pacaktuar",
+        "status": "Statusi i rezervimit",
+        "total": "Shuma totale",
+        "payment": "Statusi i pagesës",
+        "onHold": "Pezulluar nga MISK",
+        "refunded": "Rimbursuar",
+        "revisit": "Vizitë e përsëritur",
+        "viewBooking": "Shiko rezervimin"
+      },
+      "manage": {
+        "menu": "Veprimet për problemin",
+        "button": "Menaxho problemin",
+        "cancel": "Anulo",
+        "done": "{{action}}: u krye.",
+        "reason": "Arsyeja",
+        "reasonOptional": "Arsyeja (opsionale)",
+        "reasonMissing": "Të lutem jep një arsye.",
+        "reasonHint": "Ruhet për ekipin në regjistrin e rezervimit.",
+        "refund": {
+          "label": "Bëj rimbursim",
+          "title": "Bëj një rimbursim",
+          "text": "Mund të rimbursohen deri në {{max}}. Klienti njoftohet për shumën; problemi mbetet i hapur.",
+          "do": "Rimburso {{amount}}",
+          "amount": "Shuma (€)",
+          "amountHint": "Shuma e plotë është {{max}}; një shumë më e vogël është rimbursim i pjesshëm.",
+          "amountInvalid": "Shkruaj një shumë nga 0,01 € deri në {{max}}."
+        },
+        "hold": {
+          "label": "Pezullo pagesën",
+          "title": "Pezullo pagesën",
+          "text": "Tarifimi dhe pagesat për profesionistin presin derisa ta lirosh pagesën.",
+          "do": "Pezullo"
+        },
+        "release": {
+          "label": "Liro pagesën",
+          "title": "Liro pagesën",
+          "text": "Tarifimi dhe pagesat për profesionistin vazhdojnë si zakonisht.",
+          "do": "Liro pagesën"
+        },
+        "revisit": {
+          "label": "Cakto një vizitë të përsëritur",
+          "title": "Cakto një vizitë të përsëritur",
+          "text": "{{name}} kthehet për të ndrequr punën. Klienti nuk tarifohet sërish dhe të dy njoftohen. Problemi mbetet i hapur.",
+          "do": "Cakto vizitën",
+          "date": "Data",
+          "time": "Ora",
+          "invalid": "Zgjidh një orë brenda {{days}} ditëve të ardhshme.",
+          "note": "Shënim për profesionistin (opsional)"
+        },
+        "resolve": {
+          "label": "Shëno si të zgjidhur",
+          "title": "Shëno si të zgjidhur",
+          "text": "Problemi mbyllet dhe shenja e tij largohet nga Rezervimet. Biseda mbetet e hapur për lexim dhe përgjigje.",
+          "do": "Shëno si të zgjidhur"
+        },
+        "reopen": {
+          "label": "Rihap problemin",
+          "title": "Rihap problemin",
+          "text": "Problemi është sërish i hapur dhe shfaqet te Rezervimet.",
+          "do": "Rihap problemin"
+        }
+      }
     }
   },
   "signUp": {
@@ -3293,6 +3425,8 @@
     "photos": "Foto",
     "takePhoto": "Bëj një foto",
     "choosePhotos": "Zgjidh nga galeria",
+    "addPhotos": "Shto foto",
+    "addPhotosHint": "Bëj një foto ose zgjidh nga galeria jote",
     "photosAttached_one": "{{count}} foto e bashkëngjitur",
     "photosAttached_other": "{{count}} foto të bashkëngjitura",
     "planTitle": "Të duhet rregullisht? Bëje plan",
@@ -4080,5 +4214,37 @@
     "intro": "Shkruaji ekipit të MISK. Përgjigjemi sa më shpejt që të mundemi dhe të vjen një mesazh kur përgjigjemi.",
     "empty": "Ende nuk ka mesazhe. Si mund të të ndihmojmë?",
     "earlier": "Shfaq mesazhet e mëparshme"
+  },
+  "supportEvents": {
+    "report": "Raportoi një problem",
+    "reportPro": "Raportoi një problem: {{reason}}",
+    "refund": "MISK rimbursoi {{amount}}.",
+    "refundFull": "MISK rimbursoi shumën e plotë, {{amount}}.",
+    "hold": "Pagesa u pezullua.",
+    "release": "Pagesa u lirua.",
+    "revisit": "Një vizitë e përsëritur falas është caktuar për {{date}}.",
+    "resolved": "Problemi u shënua si i zgjidhur.",
+    "reopened": "Problemi u rihap.",
+    "file": "Dërgoi një skedar",
+    "document": "Dokument PDF {{n}}",
+    "photos": "Foto të dërguara {{date}}",
+    "reason": "Arsyeja: {{reason}}",
+    "teamOnly": "Këtë e sheh vetëm ekipi"
+  },
+  "supportCenter": {
+    "title": "Ndihmë & mbështetje",
+    "tabs": "Seksionet e mbështetjes",
+    "conversations": "Bisedat",
+    "issues": "Problemet e raportuara",
+    "issuesIntro": "Problemet që ke raportuar, secili me bisedën e vet me mbështetjen e MISK.",
+    "issuesEmpty": "Nuk ke raportuar asnjë problem.",
+    "open": "I hapur",
+    "resolved": "I zgjidhur",
+    "unread_one": "{{count}} mesazh i palexuar",
+    "unread_other": "{{count}} mesazhe të palexuara",
+    "notFound": "Kjo bisedë nuk u gjet.",
+    "backToIssues": "Kthehu te problemet e raportuara",
+    "viewBooking": "Shiko rezervimin",
+    "resolvedNote": "Ky problem është zgjidhur. Mund të na shkruash ende nëse diçka nuk shkon."
   }
 }

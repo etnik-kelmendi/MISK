@@ -838,6 +838,9 @@ describe('booking a job', () => {
     expect(screen.getByRole('button', { name: 'Continue · €45.50' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /Need this regularly\? Make it a plan/ })).toHaveAttribute('href', '/plans/plan-lawn');
 
+    await user().click(screen.getByRole('button', { name: /Add photos/ }));
+    await user().click(within(screen.getByRole('dialog', { name: 'Add photos' })).getByRole('button', { name: 'Choose from gallery' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user().upload(screen.getByLabelText('Choose from gallery'), [
       new File(['a'], 'lawn.jpg', { type: 'image/jpeg' }),
       new File(['b'], 'gate.png', { type: 'image/png' }),
@@ -989,15 +992,37 @@ describe('booking a job', () => {
     api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
     api.on('GET /bookings', { body: { bookings: [] } });
     renderAt('/book/svc-mow');
-    await user().upload(await screen.findByLabelText('Take a photo'), new File(['a'], 'one.jpg', { type: 'image/jpeg' }));
+    const area = await screen.findByRole('button', { name: /Add photos/ });
+    expect(area).toHaveTextContent('Take a photo or choose from your gallery');
+    // The sheet offers both ways, and closes on Escape, on a tap outside and on choosing one.
+    await user().click(area);
+    const sheet = screen.getByRole('dialog', { name: 'Add photos' });
+    expect(within(sheet).getByRole('button', { name: 'Take a photo' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Choose from gallery' })).toBeInTheDocument();
+    await user().keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: /Add photos/ }));
+    await user().click(screen.getByRole('dialog').parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: /Add photos/ }));
+    await user().click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take a photo' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user().upload(screen.getByLabelText('Take a photo'), new File(['a'], 'one.jpg', { type: 'image/jpeg' }));
     expect(screen.getByRole('img', { name: 'one.jpg' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove one.jpg' })).toBeInTheDocument();
     await user().upload(screen.getByLabelText('Choose from gallery'), [
       new File(['b'], 'two.jpg', { type: 'image/jpeg' }),
       new File(['c'], 'three.jpg', { type: 'image/jpeg' }),
     ]);
     expect(screen.getByRole('img', { name: 'three.jpg' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add photos/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Take a photo')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Choose from gallery')).not.toBeInTheDocument();
+    // Removing one brings the upload area back.
+    await user().click(screen.getByRole('button', { name: 'Remove two.jpg' }));
+    expect(screen.queryByRole('img', { name: 'two.jpg' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add photos/ })).toBeInTheDocument();
   });
 
   it('says so when the slot was just taken', async () => {

@@ -3,6 +3,7 @@ import type { AppContext } from '../context.js';
 import { notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
 import { proShareCents } from '../catalogue/pricing.js';
+import { ISSUE_OPEN } from '../support/issues.js';
 import { VISITS_PER_MONTH, type Frequency } from '../plans/routes.js';
 import { loadCustomerProfile } from './customer-profile.js';
 
@@ -117,7 +118,11 @@ export const ITEMS = `
       (b.late_warned_at IS NOT NULL AND b.status IN ('accepted', 'on_the_way')) AS late_warned,
       EXISTS (SELECT 1 FROM extra_requests e WHERE e.booking_id = b.id AND e.status = 'pending') AS extra_pending,
       EXISTS (SELECT 1 FROM payouts p WHERE p.booking_id = b.id AND p.status = 'failed') AS payout_failed,
-      false AS stand_in_needed
+      false AS stand_in_needed,
+      -- The reported problem's conversation in Support (D126), the newest while one is open: the marker of the list and
+      -- the board opens it. None once every issue of the booking is resolved, and again when one is reopened.
+      (SELECT c.id FROM support_conversations c WHERE c.booking_id = b.id AND c.kind = 'issue' AND ${ISSUE_OPEN}
+       ORDER BY c.last_message_id DESC LIMIT 1) AS issue_conversation_id
     FROM bookings b
     JOIN users cu ON cu.id = b.customer_id
     LEFT JOIN users pu ON pu.id = b.pro_id
@@ -135,7 +140,7 @@ export const ITEMS = `
       END,
       concat_ws(' ', cu.first_name, cu.last_name), concat_ws(' ', pu.first_name, pu.last_name),
       ${PRO_INITIALS}, NULL, NULL, false, false, false,
-      (v.status = 'planned' AND v.handover_requested_at IS NOT NULL)
+      (v.status = 'planned' AND v.handover_requested_at IS NOT NULL), NULL::uuid
     FROM subscription_visits v
     JOIN subscriptions s ON s.id = v.subscription_id
     JOIN users cu ON cu.id = s.customer_id
@@ -185,7 +190,8 @@ export async function adminListRoutes(app: FastifyInstance, ctx: AppContext) {
              customer, address, postcode, pro, status, value_cents AS "valueCents", payment_status AS "paymentStatus",
              problem, pro_issue AS "proIssue", urgent, tab, pro_initials AS "proInitials",
              problem_note AS "problemNote", issue_reason AS "issueReason", late_warned AS "lateWarned",
-             extra_pending AS "extraPending", payout_failed AS "payoutFailed", stand_in_needed AS "standInNeeded"
+             extra_pending AS "extraPending", payout_failed AS "payoutFailed", stand_in_needed AS "standInNeeded",
+             issue_conversation_id AS "issueConversationId"
            FROM items
            WHERE ${FILTERS} AND ($4::text = 'all' OR tab = $4)
            ORDER BY urgent DESC, (tab = 'needs_action') DESC, abs(extract(epoch FROM starts_at - now())) ASC

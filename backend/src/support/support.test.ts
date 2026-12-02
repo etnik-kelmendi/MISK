@@ -61,7 +61,7 @@ async function onlyConversation(): Promise<Row> {
 }
 const reply = (id: string, body: string, cookie = admin) => post(`/admin/support/conversations/${id}/messages`, { body }, cookie);
 const open = async (id: string, query = '') => (await get(`/admin/support/conversations/${id}${query}`, admin)).json();
-const unread = async (after?: string) => (await get(`/admin/support/unread${after ? `?after=${after}` : ''}`, admin)).json();
+const unread = async (after?: string, cookie = admin) => (await get(`/admin/support/unread${after ? `?after=${after}` : ''}`, cookie)).json();
 const userId = async (phone: string) => (await t.pool.query<{ id: string }>('SELECT id FROM users WHERE phone = $1', [phone])).rows[0]?.id ?? '';
 const count = async (table: 'support_conversations' | 'support_messages') =>
   (await t.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]?.n;
@@ -102,7 +102,14 @@ describe('the customer', () => {
     expect(await count('support_conversations')).toBe(0);
 
     const first = await write(sara, '  Hello, can you help me?\n  ');
-    expect(first).toEqual({ id: expect.any(String), from: 'customer', body: 'Hello, can you help me?', createdAt: expect.any(String) });
+    expect(first).toEqual({
+      id: expect.any(String),
+      from: 'customer',
+      body: 'Hello, can you help me?',
+      createdAt: expect.any(String),
+      event: null,
+      attachments: [],
+    });
     await write(sara, 'It is about my booking.');
     expect(await count('support_conversations')).toBe(1);
 
@@ -192,7 +199,7 @@ describe('the customer', () => {
 });
 
 describe('who on the team may open it', () => {
-  it('is for the admin, operations and support roles, not finance', async () => {
+  it('is for the admin, operations and support roles; finance sees reported issues only (D126)', async () => {
     await write(sara, 'Hello');
     const { id } = await onlyConversation();
     for (const role of ['operations', 'support']) {
@@ -203,19 +210,22 @@ describe('who on the team may open it', () => {
       expect((await reply(id, `Hello from ${role}`, cookie)).statusCode).toBe(201);
     }
     const finance = await teamMember('fiona.finance', 'finance');
-    expect((await get('/auth/me', finance)).json().user.areas).not.toContain('support');
-    for (const url of ['/admin/support/conversations', '/admin/support/unread', `/admin/support/conversations/${id}`]) {
+    expect((await get('/auth/me', finance)).json().user.areas).toContain('support');
+    for (const url of ['/admin/support/conversations', '/admin/support/conversations?kind=general', `/admin/support/conversations/${id}`]) {
       expect((await get(url, finance)).json()).toEqual({ error: 'no_access' });
     }
     expect((await reply(id, 'Hello', finance)).statusCode).toBe(403);
     expect((await post(`/admin/support/conversations/${id}/read`, { upTo: '1' }, finance)).statusCode).toBe(403);
+    // Someone's "Chat with us" is not counted or announced for finance; reported issues are.
+    expect(await unread(undefined, finance)).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0', arrived: [] });
+    expect((await get('/admin/support/conversations?kind=issue', finance)).json()).toEqual({ conversations: [], hasMore: false });
   });
 });
 
 describe('the list', () => {
   it('is empty until a customer writes', async () => {
     expect((await get('/admin/support/conversations', admin)).json()).toEqual({ conversations: [], hasMore: false });
-    expect(await unread()).toEqual({ unread: 0, newestId: '0', arrived: [] });
+    expect(await unread()).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0', arrived: [] });
   });
 
   it('shows name, latest message with its time, and unread count, newest message first', async () => {
@@ -227,10 +237,14 @@ describe('the list', () => {
     const [first, second] = await list();
     expect(first).toEqual({
       id: expect.any(String),
+      kind: 'general',
       firstName: 'Sara',
       lastName: null,
       photoId: null,
       account: 'active',
+      accountType: 'customer',
+      lastEvent: null,
+      issue: null,
       lastMessageId: again.id,
       lastMessageAt: again.createdAt,
       lastFrom: 'customer',
@@ -286,7 +300,18 @@ describe('a conversation', () => {
     const id = await seededConversation(1, 'Anna');
     for (let i = 2; i <= THREAD_PAGE_SIZE + 10; i += 1) await seededMessage(id, `Message ${i}`);
     const newest = await open(id);
-    expect(newest.conversation).toEqual({ id, firstName: 'Anna', lastName: null, photoId: null, account: 'active' });
+    expect(newest.conversation).toEqual({
+      id,
+      kind: 'general',
+      firstName: 'Anna',
+      lastName: null,
+      photoId: null,
+      account: 'active',
+      accountType: 'customer',
+      email: null,
+      phone: '+491530000001',
+      issue: null,
+    });
     expect(newest.messages).toHaveLength(THREAD_PAGE_SIZE);
     expect(newest.hasMore).toBe(true);
     expect(newest.messages.at(-1)).toMatchObject({ body: `Message ${THREAD_PAGE_SIZE + 10}`, createdAt: expect.any(String), authorName: null });
@@ -350,7 +375,7 @@ describe('what is new', () => {
     const before = await write(sara, 'Before the page was opened');
     const opened = await unread();
     // Never messages that were already there.
-    expect(opened).toEqual({ unread: 1, newestId: before.id, arrived: [] });
+    expect(opened).toEqual({ unread: 1, unreadGeneral: 1, unreadIssues: 0, newestId: before.id, arrived: [] });
 
     const mila = await signIn(t, '+4915100000002', 'customer', 'Mila');
     await write(sara, 'One');
@@ -360,8 +385,8 @@ describe('what is new', () => {
     const next = await unread(opened.newestId);
     expect(next).toMatchObject({ unread: 4, newestId: three.id });
     expect(next.arrived).toEqual([
-      { id: three.id, conversationId: rows[0]?.id, firstName: 'Mila', lastName: null, photoId: null, preview: 'Three' },
-      { id: two.id, conversationId: rows[1]?.id, firstName: 'Sara', lastName: null, photoId: null, preview: 'Two' },
+      { id: three.id, conversationId: rows[0]?.id, kind: 'general', firstName: 'Mila', lastName: null, photoId: null, preview: 'Three' },
+      { id: two.id, conversationId: rows[1]?.id, kind: 'general', firstName: 'Sara', lastName: null, photoId: null, preview: 'Two' },
     ]);
     // The team's own replies are not news, and what a teammate read meanwhile is not announced.
     await reply(rows[0]?.id ?? '', 'Hello Mila');

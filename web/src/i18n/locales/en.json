@@ -253,7 +253,13 @@
     "delete_not_confirmed": "Type DELETE in capital letters to confirm.",
     "account_has_open_items": "Something is still open on your account. Please finish it first.",
     "support_closed": "This account was closed, so it can no longer be answered.",
-    "support_limited": "You sent many messages in a short time. Please wait 15 minutes and try again."
+    "support_limited": "You sent many messages in a short time. Please wait 15 minutes and try again.",
+    "no_money_access": "Your team role can't refund or hold payments. Ask a teammate in Finance or Operations.",
+    "action_not_available": "This action no longer applies to the issue. The page now shows what can be done.",
+    "refund_too_large": "That is more than can still be refunded for this booking.",
+    "reason_required": "Please give a reason.",
+    "revisit_time": "Pick a time in the next 60 days.",
+    "issue_in_support": "This booking has a reported problem: refund it from its conversation in Support, Reported issues."
   },
   "nav": {
     "customer": "Main menu",
@@ -593,7 +599,10 @@
     "notRight": "Something not right?",
     "within24h": "Report it within 24 h and the payment is put on hold.",
     "report": "Report",
-    "reportedTitle": "Problem reported."
+    "reportedTitle": "Problem reported.",
+    "openConversation": "Open the conversation with MISK",
+    "revisit": "Free revisit on {{date}}. You are not charged again.",
+    "refunded": "Refunded by MISK"
   },
   "rating": {
     "title": "How was {{name}}?",
@@ -968,7 +977,10 @@
     "noShowTextNoDate": "You get {{amount}} with your next payout. The customer was told why.",
     "earningsPendingHintNoDate": "Released 24 hours after the job if the customer doesn't report a problem, then paid out with your next payout",
     "waitingPaid": "Waiting time at the door: +{{price}} is added to your earnings.",
-    "yourPhotos": "Your photos"
+    "yourPhotos": "Your photos",
+    "messageSupport": "Message MISK support",
+    "revisit": "Revisit on {{date}} to put the work right",
+    "revisitNote": "MISK: {{note}}"
   },
   "week": {
     "title": "My week",
@@ -1228,7 +1240,11 @@
       "viewAll": "View all ({{count}})",
       "showRecent": "Show the {{count}} most recent",
       "proIssue": "Pro reported an issue",
-      "urgent": "Urgent: unsafe to work"
+      "urgent": "Urgent: unsafe to work",
+      "issueMarker": {
+        "text": "Reported problem",
+        "label": "Open the reported problem of {{number}} in Support"
+      }
     },
     "booking": {
       "close": "Close",
@@ -1340,7 +1356,14 @@
         "no_show": "The pro left after \"{{reason}}\": customer no-show, {{charged}} charged, {{paid}} to the pro",
         "waiting_paid": "Waiting at the door added to the job: {{amount}}, charged to the customer",
         "waiting_paid_misk": "Waiting at the door: {{amount}}, paid by MISK because the customer's card refused it",
-        "late_warning": "Customer warned automatically: the pro runs {{minutes}} minutes late"
+        "late_warning": "Customer warned automatically: the pro runs {{minutes}} minutes late",
+        "payment_held": "Put the payment on hold",
+        "payment_released": "Released the payment",
+        "revisit_arranged": "Arranged a free revisit for {{date}}",
+        "problem_resolved": "Marked the customer's problem as resolved",
+        "problem_reopened": "Reopened the customer's problem",
+        "issue_reopened": "Reopened the pro's issue: {{reason}}",
+        "refundedPart": "Refunded {{amount}} of the payment"
       },
       "history": "Status history",
       "offers": "Offers to pros",
@@ -1380,7 +1403,12 @@
       "proCancelledLate": "{{name}} gave the job back on {{date}}, less than 24 hours before the start: {{reason}}.",
       "customerRated": "{{name}} rated the customer {{stars}} out of 5",
       "proNote": "Pro's note: {{note}}",
-      "preferredPro": "Customer asked for {{name}}"
+      "preferredPro": "Customer asked for {{name}}",
+      "paymentOnHold": "The payment is on hold while MISK looks into a reported issue.",
+      "problemWaits": "A reported problem is open: the charge waits until it is resolved in Support.",
+      "revisit": "Free revisit on {{date}}",
+      "refunded": "Refunded",
+      "logReason": "Reason: {{reason}}"
     },
     "pros": {
       "tradeToCheck_one": "{{count}} trade to check",
@@ -2511,7 +2539,7 @@
     },
     "support": {
       "title": "Support",
-      "intro": "Messages customers sent with Chat with us.",
+      "intro": "Messages customers and pros sent with Chat with us, and the problems they reported.",
       "search": "Search by customer name",
       "list": "Support conversations",
       "more": "Show more",
@@ -2538,7 +2566,111 @@
       "suspendedNote": "This account is suspended: the customer cannot open the app. Your reply reaches them by text or email, and they cannot answer here.",
       "notFound": "This conversation could not be found.",
       "notice": "New message from {{name}}",
-      "noticeClose": "Close the message from {{name}}"
+      "noticeClose": "Close the message from {{name}}",
+      "noticeIssue": "New on a reported issue from {{name}}",
+      "reportWithoutText": "Reported an issue",
+      "attach": "Attach a file",
+      "paymentStatus": {
+        "pending": "Waiting for payment",
+        "held": "Held, not charged yet",
+        "captured": "Charged",
+        "released": "Hold released, not charged",
+        "refunded": "Refunded",
+        "failed": "Payment failed"
+      },
+      "issueOpen": "Open",
+      "issueResolved": "Resolved",
+      "accountType": {
+        "customer": "Customer",
+        "pro": "Pro"
+      },
+      "tabs": {
+        "label": "Support sections",
+        "conversations": "Conversations",
+        "issues": "Reported issues"
+      },
+      "issues": {
+        "list": "Reported issues",
+        "search": "Search by name or booking number",
+        "emptyTitle": "No reported issues yet",
+        "emptyText": "When a customer or pro reports a problem with a booking, its conversation appears here.",
+        "chooseText": "Open a reported issue on the left to read it, reply and manage it."
+      },
+      "details": {
+        "title": "Details",
+        "person": "Contact",
+        "name": "Full name",
+        "email": "Email address",
+        "phone": "Phone number",
+        "accountType": "Account type",
+        "booking": "Booking",
+        "bookingId": "Booking ID",
+        "service": "Service",
+        "when": "Date and time",
+        "customer": "Customer",
+        "pro": "Assigned pro",
+        "noPro": "Not assigned",
+        "status": "Booking status",
+        "total": "Total amount",
+        "payment": "Payment status",
+        "onHold": "On hold by MISK",
+        "refunded": "Refunded",
+        "revisit": "Revisit",
+        "viewBooking": "View booking"
+      },
+      "manage": {
+        "menu": "Issue actions",
+        "button": "Manage issue",
+        "cancel": "Cancel",
+        "done": "{{action}}: done.",
+        "reason": "Reason",
+        "reasonOptional": "Reason (optional)",
+        "reasonMissing": "Please give a reason.",
+        "reasonHint": "Kept in the booking's log for the team.",
+        "refund": {
+          "label": "Issue refund",
+          "title": "Issue a refund",
+          "text": "Up to {{max}} can be refunded. The customer is told the amount; the issue stays open.",
+          "do": "Refund {{amount}}",
+          "amount": "Amount (€)",
+          "amountHint": "The full amount is {{max}}; a smaller amount is a partial refund.",
+          "amountInvalid": "Enter an amount from €0.01 to {{max}}."
+        },
+        "hold": {
+          "label": "Place payment on hold",
+          "title": "Place payment on hold",
+          "text": "The charge and the pro's payouts wait until you release the payment.",
+          "do": "Place on hold"
+        },
+        "release": {
+          "label": "Release payment",
+          "title": "Release payment",
+          "text": "The charge and the pro's payouts go ahead as usual.",
+          "do": "Release payment"
+        },
+        "revisit": {
+          "label": "Arrange a revisit",
+          "title": "Arrange a revisit",
+          "text": "{{name}} goes back to put the work right. The customer is not charged again, and both are told. The issue stays open.",
+          "do": "Arrange revisit",
+          "date": "Date",
+          "time": "Time",
+          "invalid": "Pick a time in the next {{days}} days.",
+          "note": "Note for the pro (optional)"
+        },
+        "resolve": {
+          "label": "Mark as resolved",
+          "title": "Mark as resolved",
+          "text": "The issue is closed and its marker leaves Bookings. The conversation stays open to read and reply.",
+          "do": "Mark as resolved"
+        },
+        "reopen": {
+          "label": "Reopen issue",
+          "title": "Reopen issue",
+          "text": "The issue is open again and shows in Bookings.",
+          "do": "Reopen issue"
+        }
+      }
     }
   },
   "signUp": {
@@ -3293,6 +3425,8 @@
     "photos": "Photos",
     "takePhoto": "Take a photo",
     "choosePhotos": "Choose from gallery",
+    "addPhotos": "Add photos",
+    "addPhotosHint": "Take a photo or choose from your gallery",
     "photosAttached_one": "{{count}} photo attached",
     "photosAttached_other": "{{count}} photos attached",
     "planTitle": "Need this regularly? Make it a plan",
@@ -4080,5 +4214,37 @@
     "intro": "Write to the MISK team. We answer as soon as we can, and you get a message when we do.",
     "empty": "No messages yet. How can we help?",
     "earlier": "Show earlier messages"
+  },
+  "supportEvents": {
+    "report": "Reported a problem",
+    "reportPro": "Reported an issue: {{reason}}",
+    "refund": "MISK refunded {{amount}}.",
+    "refundFull": "MISK refunded the full amount, {{amount}}.",
+    "hold": "Payment put on hold.",
+    "release": "Payment released.",
+    "revisit": "A free revisit is arranged for {{date}}.",
+    "resolved": "Issue marked as resolved.",
+    "reopened": "Issue reopened.",
+    "file": "Sent a file",
+    "document": "PDF document {{n}}",
+    "photos": "Photos sent {{date}}",
+    "reason": "Reason: {{reason}}",
+    "teamOnly": "Only the team sees this"
+  },
+  "supportCenter": {
+    "title": "Help & support",
+    "tabs": "Support sections",
+    "conversations": "Conversations",
+    "issues": "Reported issues",
+    "issuesIntro": "Problems you reported, each with its own conversation with MISK support.",
+    "issuesEmpty": "You haven't reported any problems.",
+    "open": "Open",
+    "resolved": "Resolved",
+    "unread_one": "{{count}} unread message",
+    "unread_other": "{{count}} unread messages",
+    "notFound": "This conversation could not be found.",
+    "backToIssues": "Back to reported issues",
+    "viewBooking": "View booking",
+    "resolvedNote": "This issue is resolved. You can still write to us if something is not right."
   }
 }

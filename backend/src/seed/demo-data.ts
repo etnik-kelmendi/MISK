@@ -5,6 +5,8 @@ import { withTransaction } from '../db.js';
 import type { FileStorage } from '../uploads/storage.js';
 import { makeDocument, makePhoto } from './images.js';
 import { planVisits } from '../subscriptions/service.js';
+import { addAttachments } from '../support/conversations.js';
+import { addReport } from '../support/issues.js';
 
 /**
  * Demo data for development and the preview: a served city, the demo's catalogue and plans, pros in
@@ -760,12 +762,25 @@ async function fill(
     [problem.id],
   );
   // The customer's photos of it, for the team only.
+  const problemPhotos: string[] = [];
   for (const colour of [[96, 128, 70], [120, 150, 84]] as [number, number, number][]) {
-    await db.query("INSERT INTO booking_photos (upload_id, booking_id, kind) VALUES ($1, $2, 'problem')", [
-      await upload(customerIds.get('clara') ?? '', 'photo', makePhoto(colour), 'image/png'),
-      problem.id,
-    ]);
+    const photo = await upload(customerIds.get('clara') ?? '', 'photo', makePhoto(colour), 'image/png');
+    problemPhotos.push(photo);
+    await db.query("INSERT INTO booking_photos (upload_id, booking_id, kind) VALUES ($1, $2, 'problem')", [photo, problem.id]);
   }
+  // The report is a conversation under Support, Reported issues, with its text and photos first (D126).
+  const report = await addReport(db, {
+    bookingId: problem.id,
+    userId: customerIds.get('clara') ?? '',
+    reporter: 'customer',
+    text: 'The hedge at the back of the garden was not trimmed at all.',
+  });
+  await addAttachments(db, report.message.id, problemPhotos);
+  await db.query("UPDATE support_messages SET created_at = now() - interval '2 hours' WHERE id = $1", [report.message.id]);
+  await db.query(
+    "UPDATE support_conversations SET last_message_at = now() - interval '2 hours', created_at = now() - interval '2 hours' WHERE id = $1",
+    [report.conversationId],
+  );
 
   // Cancelled by the customer six hours before the start: the full price was charged and the pro paid.
   const lateCancel = await addBooking({

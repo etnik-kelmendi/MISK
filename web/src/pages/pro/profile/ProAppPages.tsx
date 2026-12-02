@@ -12,6 +12,7 @@ import { SupportContact } from '../../../components/SupportContact';
 import { euro } from '../../../lib/format';
 import { useAction } from '../../../lib/useAction';
 import { AppHeader } from '../../../shells/Shells';
+import { PRO_HELP_PATH } from '../../../support/IssuePages';
 import { PRO_PROFILE_PATHS, type PayoutInterval } from './types';
 
 /** The pro's switches, in the order shown (D100); the API keeps the same topics. */
@@ -102,7 +103,8 @@ export interface ProHelpFacts {
 
 /**
  * Help & support in the pro app (D100): the pros' common questions, each opening its answer under it, with the
- * real numbers from Settings, then "Chat with us" and "Call", always both shown (shared with customers).
+ * real numbers from Settings, then "Chat with us" and "Call", always both shown (shared with customers). "Chat with us"
+ * opens the chat in the app and Reported issues the pro's reports (D126).
  */
 export function ProHelpPage() {
   const { t } = useTranslation();
@@ -164,7 +166,16 @@ export function ProHelpPage() {
                   );
                 })}
               </ul>
-              <SupportContact support={facts.support} mailSubject={t('proHelp.mailSubject')} chatClassName="cta dark grow" />
+              {/* "Chat with us" is in the app since D126, beside the issues the pro reported. */}
+              <SupportContact
+                support={facts.support}
+                mailSubject={t('proHelp.mailSubject')}
+                chatClassName="cta dark grow"
+                chatTo={`${PRO_HELP_PATH}/chat`}
+              />
+              <Link to={`${PRO_HELP_PATH}/issues`} className="cta ghost">
+                {t('supportCenter.issues')}
+              </Link>
             </>
           )}
         </ResourceState>

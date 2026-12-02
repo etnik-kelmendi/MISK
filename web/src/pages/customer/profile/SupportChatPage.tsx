@@ -7,14 +7,16 @@ import { Icon } from '../../../components/Icon';
 import { ResourceState } from '../../../components/ResourceState';
 import { useAction } from '../../../lib/useAction';
 import { AppHeader } from '../../../shells/Shells';
+import { CUSTOMER_HELP_PATH, SupportCenterTabs } from '../../../support/IssuePages';
 import { SupportMessages } from '../../../support/SupportMessages';
 import { SUPPORT_MESSAGE_MAX, useThread } from '../../../support/useThread';
 
 /**
  * "Chat with us" (D115): the customer's conversation with the MISK team, opened from Help & support or from a
- * notification about a reply. The first message starts it. Replies come from "MISK support", without a name.
+ * notification about a reply. The first message starts it. Replies come from "MISK support", without a name. Since D126
+ * the Conversations tab of the person's support, beside Reported issues, and in the pro app too (`base`).
  */
-export function SupportChatPage() {
+export function SupportChatPage({ base = CUSTOMER_HELP_PATH }: { base?: string }) {
   const { t } = useTranslation();
   const api = useApi();
   const { state, reload, add, loadOlder, older } = useThread<SupportThread>({
@@ -48,7 +50,10 @@ export function SupportChatPage() {
 
   return (
     <div className="chat support-app">
-      <AppHeader title={t('supportChat.title')} back="/profile/help" />
+      <AppHeader title={t('supportChat.title')} back={base} />
+      <div className="support-center-bar">
+        <SupportCenterTabs base={base} />
+      </div>
       <ResourceState state={state} reload={reload}>
         {({ messages, hasMore }) => (
           <>

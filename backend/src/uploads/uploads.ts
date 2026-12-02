@@ -63,7 +63,7 @@ export async function storeUpload(
  * Who may see a file: its owner and admins always; for a job photo also the booking's customer,
  * its assigned pro, and a pro who currently has the job on offer; a pro's profile photo also their
  * customers and, while the pro is approved, customers with a saved address in the pro's area (D89); a chat
- * photo also the booking's customer and pro.
+ * photo also the booking's customer and pro; a file in a support conversation also its person (D126).
  */
 async function findReadableUpload(db: Queryable, user: User, uploadId: string) {
   const result = await db.query<{ mime: string; storage_key: string }>(
@@ -110,6 +110,12 @@ async function findReadableUpload(db: Queryable, user: User, uploadId: string) {
        OR EXISTS (
          SELECT 1 FROM pro_profiles pp JOIN subscriptions s ON s.pro_id = pp.user_id
          WHERE pp.photo_upload_id = u.id AND s.customer_id = $2
+       )
+       -- A photo or file in the person's own support conversation (D126), never one of the team's own notes.
+       OR EXISTS (
+         SELECT 1 FROM support_message_attachments a JOIN support_messages m ON m.id = a.message_id
+         JOIN support_conversations c ON c.id = m.conversation_id
+         WHERE a.upload_id = u.id AND c.user_id = $2 AND NOT m.team_only
        )
      )`,
     [uploadId, user.id, user.role],

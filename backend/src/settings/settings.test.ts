@@ -419,7 +419,7 @@ describe('team and access', () => {
       role: 'support',
       lastActive: expect.any(String),
     });
-    expect(members.access.finance).toEqual(['overview', 'bookings', 'fees']);
+    expect(members.access.finance).toEqual(['overview', 'bookings', 'fees', 'support']);
     expect(members.access.support).toEqual(['overview', 'bookings', 'providers', 'users', 'support']);
 
     expect((await get('/admin/bookings', support)).statusCode).toBe(200);

@@ -14,9 +14,12 @@ export const PAYMENT_WINDOW_MINUTES = 30;
 /** The customer is charged this long after the job is done, unless they report a problem first (D25). */
 export const CHARGE_DELAY_HOURS = 24;
 
-/** SQL: a completed booking whose money may be taken now. */
+/**
+ * SQL: a completed booking whose money may be taken now: its 24 hours are over, no problem the customer reported is
+ * open, and the team has not put its payment on hold while it looks into an issue (D126).
+ */
 const READY_TO_CHARGE = `b.completed_at <= now() - make_interval(hours => ${CHARGE_DELAY_HOURS})
-  AND (b.problem_reported_at IS NULL OR b.problem_resolved_at IS NOT NULL)`;
+  AND (b.problem_reported_at IS NULL OR b.problem_resolved_at IS NOT NULL) AND b.payment_hold_at IS NULL`;
 
 /** Customers may cancel an assigned job until this long before it starts (QUESTIONS Q3). */
 export const FREE_CANCEL_HOURS = 24;
@@ -212,7 +215,7 @@ export async function settleLateCancellation(deps: BookingDeps, bookingId: strin
     service_name: string;
   }>(
     `SELECT pro_id, customer_id, payment_intent_id, payment_status, price_cents, fee_cents, pro_share_pct, service_name
-     FROM bookings WHERE id = $1 AND status = 'cancelled' AND late_cancel AND pro_id IS NOT NULL`,
+     FROM bookings WHERE id = $1 AND status = 'cancelled' AND late_cancel AND pro_id IS NOT NULL AND payment_hold_at IS NULL`,
     [bookingId],
   );
   const booking = found.rows[0];
@@ -267,7 +270,7 @@ export async function settleNoShow(deps: BookingDeps, bookingId: string): Promis
     no_show_waiting_cents: number | null;
   }>(
     `SELECT payment_intent_id, payment_status, pro_id, price_cents, fee_cents, pro_share_pct, no_show_fee_cents, no_show_waiting_cents
-     FROM bookings WHERE id = $1 AND status = 'cancelled' AND no_show_at IS NOT NULL AND pro_id IS NOT NULL`,
+     FROM bookings WHERE id = $1 AND status = 'cancelled' AND no_show_at IS NOT NULL AND pro_id IS NOT NULL AND payment_hold_at IS NULL`,
     [bookingId],
   );
   const booking = found.rows[0];
@@ -322,6 +325,8 @@ interface Charge {
   intentId: string;
   table: 'bookings' | 'extra_requests';
   shareCents: number;
+  /** Less than the hold after a partial refund from a reported issue (D126); the rest of the hold is released. */
+  amountCents?: number;
 }
 
 /**
@@ -339,10 +344,13 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
     payment_intent_id: string;
     payment_status: string;
     price_cents: number;
+    fee_cents: number;
+    refunded_cents: number;
     pro_share_pct: number;
     stripe_account_id: string | null;
   }>(
-    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.price_cents, b.pro_share_pct, p.stripe_account_id
+    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.price_cents, b.fee_cents, b.refunded_cents, b.pro_share_pct,
+       p.stripe_account_id
      FROM bookings b JOIN pro_profiles p ON p.user_id = b.pro_id WHERE b.id = $1`,
     [bookingId],
   );
@@ -357,10 +365,14 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
   );
   const toCapture: Charge[] = [];
   if (booking.payment_status === 'held') {
+    const share = proShareCents(booking.price_cents, booking.pro_share_pct);
+    // A partial refund before the charge (D126) is taken off what is charged; the pro never gets more than is taken.
+    const charged = booking.price_cents + booking.fee_cents - booking.refunded_cents;
     toCapture.push({
       intentId: booking.payment_intent_id,
       table: 'bookings',
-      shareCents: proShareCents(booking.price_cents, booking.pro_share_pct),
+      shareCents: booking.refunded_cents > 0 ? Math.min(share, charged) : share,
+      ...(booking.refunded_cents > 0 ? { amountCents: charged } : {}),
     });
   }
   for (const extra of extras.rows) {
@@ -372,7 +384,7 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
   }
 
   for (const charge of toCapture) {
-    const { chargeId } = await deps.gateway.capture(charge.intentId);
+    const { chargeId } = await deps.gateway.capture(charge.intentId, charge.amountCents);
     await withTransaction(deps.pool, async (client) => {
       await client.query(`UPDATE ${charge.table} SET payment_status = 'captured' WHERE payment_intent_id = $1`, [
         charge.intentId,
@@ -403,13 +415,25 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
  * and tells them when it reaches their bank. Failed transfers are retried by the settlement worker.
  */
 export async function payPro(deps: BookingDeps, bookingId: string): Promise<void> {
-  const found = await deps.pool.query<{ pro_id: string; stripe_account_id: string | null; service_name: string; interval: PayoutInterval }>(
-    `SELECT b.pro_id, p.stripe_account_id, b.service_name, (SELECT payout_interval FROM settings) AS interval
+  const found = await deps.pool.query<{
+    pro_id: string;
+    stripe_account_id: string | null;
+    service_name: string;
+    interval: PayoutInterval;
+    on_hold: boolean;
+  }>(
+    `SELECT b.pro_id, p.stripe_account_id, b.service_name, (SELECT payout_interval FROM settings) AS interval,
+       b.payment_hold_at IS NOT NULL AS on_hold
      FROM bookings b JOIN pro_profiles p ON p.user_id = b.pro_id WHERE b.id = $1`,
     [bookingId],
   );
   const booking = found.rows[0];
   if (!booking) {
+    return;
+  }
+  // The team holds the payouts of a booking while it looks into a reported issue (D126); releasing pays them.
+  if (booking.on_hold) {
+    deps.log.info({ event: 'payout_on_hold', bookingId });
     return;
   }
   if (!booking.stripe_account_id) {
@@ -479,7 +503,7 @@ export async function settleTick(deps: BookingDeps): Promise<number> {
   }
   const lateCancels = await deps.pool.query<{ id: string }>(
     `SELECT b.id FROM bookings b
-     WHERE b.status = 'cancelled' AND b.late_cancel AND (
+     WHERE b.status = 'cancelled' AND b.late_cancel AND b.payment_hold_at IS NULL AND (
        b.payment_status = 'held'
        OR EXISTS (SELECT 1 FROM payouts p WHERE p.booking_id = b.id AND p.status IN ('pending', 'failed')
                   AND p.updated_at < now() - interval '10 minutes'))
@@ -495,7 +519,7 @@ export async function settleTick(deps: BookingDeps): Promise<number> {
   // Customer no-shows (D94): the call-out fee is taken and the pro paid.
   const noShows = await deps.pool.query<{ id: string }>(
     `SELECT b.id FROM bookings b
-     WHERE b.status = 'cancelled' AND b.no_show_at IS NOT NULL AND (
+     WHERE b.status = 'cancelled' AND b.no_show_at IS NOT NULL AND b.payment_hold_at IS NULL AND (
        b.payment_status = 'held'
        OR EXISTS (SELECT 1 FROM payouts p WHERE p.booking_id = b.id AND p.status IN ('pending', 'failed')
                   AND p.updated_at < now() - interval '10 minutes'))

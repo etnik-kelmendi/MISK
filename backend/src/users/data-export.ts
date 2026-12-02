@@ -110,9 +110,11 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
           ) x ORDER BY x.created_at DESC`),
     many(`SELECT b.number AS "bookingNumber", t.amount_cents AS "amountCents", t.status, t.created_at AS "createdAt"
           FROM tips t JOIN bookings b ON b.id = t.booking_id WHERE b.customer_id = $1 ORDER BY t.created_at DESC`),
-    many(`SELECT CASE m.sender WHEN 'customer' THEN 'you' ELSE 'MISK support' END AS "from", m.body AS text, m.created_at AS "sentAt"
+    // Every support conversation, reported issues too (D126); a file the team sent is listed, never the team's own notes.
+    many(`SELECT CASE m.sender WHEN 'customer' THEN 'you' ELSE 'MISK support' END AS "from", COALESCE(m.body, '(a file)') AS text,
+            m.created_at AS "sentAt"
           FROM support_messages m JOIN support_conversations c ON c.id = m.conversation_id
-          WHERE c.user_id = $1 ORDER BY m.id DESC`),
+          WHERE c.user_id = $1 AND NOT m.team_only ORDER BY m.id DESC`),
   ]);
   return {
     about: 'Your data at MISK. Other people are named by first name only; uploaded files are listed, not attached.',

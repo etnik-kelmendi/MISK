@@ -9,7 +9,8 @@ import { bookingWhen, formatSlot, messages } from '../notifications/messages.js'
 import { enqueue } from '../notifications/outbox.js';
 import { offerNext } from './dispatch.js';
 import { setStatus, type BookingDeps } from './events.js';
-import { cancelBooking, settleBooking } from './lifecycle.js';
+import { cancelBooking } from './lifecycle.js';
+import { refundBooking } from './refunds.js';
 import { loadBooking } from './views.js';
 
 /** A cancellation note fits in one text message with the rest of the message (D63). */
@@ -31,7 +32,14 @@ export type AdminAction =
   | 'issue_resolved'
   | 'no_show'
   | 'waiting_paid'
-  | 'late_warning';
+  | 'late_warning'
+  // Handling a reported issue in Support (D126).
+  | 'payment_held'
+  | 'payment_released'
+  | 'revisit_arranged'
+  | 'problem_resolved'
+  | 'problem_reopened'
+  | 'issue_reopened';
 
 /** Every change the team makes to a booking is written down, with who made it. */
 export async function logAction(
@@ -261,94 +269,21 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
   );
 
   // Gives a finished job's money back: held money is released, taken money is refunded and the pro's payouts reversed.
+  // A booking with a reported problem is refunded from its conversation in Support instead (D126), where the refund
+  // is part of handling the issue; this stays for jobs nobody reported a problem with.
   app.post<{ Params: { id: string } }>(
     '/admin/bookings/:id/refund',
     { preHandler: guards.admin, schema: { params: uuidParams } },
     async (request) => {
       const bookingId = request.params.id;
-      const found = await pool.query<{
-        status: string;
-        payment_intent_id: string | null;
-        payment_status: string;
-      }>('SELECT status, payment_intent_id, payment_status FROM bookings WHERE id = $1', [bookingId]);
-      const booking = found.rows[0];
-      if (!booking) {
-        throw notFound();
+      const reported = await pool.query("SELECT 1 FROM support_conversations WHERE booking_id = $1 AND kind = 'issue' LIMIT 1", [bookingId]);
+      if (reported.rowCount) {
+        throw conflict('issue_in_support');
       }
-      if (booking.status !== 'completed' || !booking.payment_intent_id || !['held', 'captured'].includes(booking.payment_status)) {
-        throw conflict('not_refundable');
-      }
-      const totals = await pool.query<{ cents: number }>(
-        `SELECT (b.price_cents + b.fee_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
-           WHERE e.booking_id = b.id AND e.payment_status IN ('held', 'captured')), 0))::int AS cents
-         FROM bookings b WHERE b.id = $1`,
-        [bookingId],
-      );
-      try {
-        if (booking.payment_status === 'held') {
-          // Claim the hold first so the 24-hour charge cannot take it at the same time.
-          const claimed = await pool.query(
-            "UPDATE bookings SET payment_status = 'released', updated_at = now() WHERE id = $1 AND payment_status = 'held'",
-            [bookingId],
-          );
-          if (!claimed.rowCount) {
-            throw conflict('not_refundable');
-          }
-          await gateway.release(booking.payment_intent_id);
-        } else {
-          const transfers = await pool.query<{ transfer_id: string }>(
-            // Tips stay with the pro: a refund gives back what the job cost, not what the customer gave.
-            `SELECT transfer_id FROM payouts WHERE booking_id = $1 AND status = 'sent' AND transfer_id IS NOT NULL
-               AND payment_intent_id NOT IN (SELECT payment_intent_id FROM tips WHERE booking_id = $1 AND payment_intent_id IS NOT NULL)`,
-            [bookingId],
-          );
-          for (const { transfer_id } of transfers.rows) {
-            await gateway.reverseTransfer(transfer_id);
-            await pool.query("UPDATE payouts SET status = 'reversed', updated_at = now() WHERE transfer_id = $1", [transfer_id]);
-          }
-          // Payouts not sent yet must never be sent now.
-          await pool.query(
-            `UPDATE payouts SET status = 'reversed', updated_at = now() WHERE booking_id = $1 AND status IN ('pending', 'failed')
-               AND payment_intent_id NOT IN (SELECT payment_intent_id FROM tips WHERE booking_id = $1 AND payment_intent_id IS NOT NULL)`,
-            [bookingId],
-          );
-          await gateway.refund(booking.payment_intent_id);
-          await pool.query("UPDATE bookings SET payment_status = 'refunded', updated_at = now() WHERE id = $1", [bookingId]);
-        }
-        const extras = await pool.query<{
-          payment_intent_id: string;
-          payment_status: string;
-        }>(
-          "SELECT payment_intent_id, payment_status FROM extra_requests WHERE booking_id = $1 AND payment_status IN ('held', 'captured')",
-          [bookingId],
-        );
-        for (const extra of extras.rows) {
-          if (extra.payment_status === 'held') {
-            await gateway.release(extra.payment_intent_id);
-            await pool.query("UPDATE extra_requests SET payment_status = 'released' WHERE payment_intent_id = $1", [
-              extra.payment_intent_id,
-            ]);
-          } else {
-            await gateway.refund(extra.payment_intent_id);
-            await pool.query("UPDATE extra_requests SET payment_status = 'refunded' WHERE payment_intent_id = $1", [
-              extra.payment_intent_id,
-            ]);
-          }
-        }
-      } catch (error) {
-        if (error instanceof ApiError) {
-          throw error;
-        }
-        request.log.error({ event: 'refund_failed', bookingId, err: error });
-        throw new ApiError(502, 'payment_unavailable');
-      }
-      await pool.query(
-        'UPDATE bookings SET problem_resolved_at = now() WHERE id = $1 AND problem_reported_at IS NOT NULL AND problem_resolved_at IS NULL',
-        [bookingId],
-      );
+      const refund = await refundBooking(deps(), bookingId);
       await logAction(pool, bookingId, currentUser(request).id, 'refunded', {
-        amountCents: onlyRow(totals).cents,
-        wasCharged: booking.payment_status === 'captured',
+        amountCents: refund.amountCents,
+        wasCharged: refund.wasCharged,
       });
       request.log.info({
         event: 'admin_refunded_booking',
@@ -434,60 +369,6 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
     },
   );
 
-  // The team looked at the customer's problem and found the job fine: the money is taken as usual.
-  app.post<{ Params: { id: string } }>(
-    '/admin/bookings/:id/charge',
-    { preHandler: guards.admin, schema: { params: uuidParams } },
-    async (request) => {
-      const bookingId = request.params.id;
-      const resolved = await pool.query(
-        `UPDATE bookings SET problem_resolved_at = now(), updated_at = now()
-         WHERE id = $1 AND status = 'completed' AND payment_status = 'held'
-           AND problem_reported_at IS NOT NULL AND problem_resolved_at IS NULL`,
-        [bookingId],
-      );
-      if (!resolved.rowCount) {
-        throw conflict('nothing_to_charge');
-      }
-      await logAction(pool, bookingId, currentUser(request).id, 'charged_after_problem');
-      try {
-        // Charges now if the 24 hours have passed; otherwise the settlement worker charges when they do.
-        await settleBooking(deps(), bookingId);
-      } catch (error) {
-        request.log.error({ event: 'settle_failed', bookingId, err: error });
-      }
-      return { booking: await adminView(bookingId) };
-    },
-  );
-  // The team has dealt with an issue the pro reported on site (D86): it leaves Needs action.
-  app.post<{ Params: { id: string; issueId: string } }>(
-    '/admin/bookings/:id/issues/:issueId/resolve',
-    {
-      preHandler: guards.admin,
-      schema: {
-        params: {
-          type: 'object',
-          properties: { id: { type: 'string', format: 'uuid' }, issueId: { type: 'string', format: 'uuid' } },
-        },
-      },
-    },
-    async (request) => {
-      const bookingId = request.params.id;
-      const adminId = currentUser(request).id;
-      await withTransaction(pool, async (client) => {
-        const resolved = await client.query<{ reason: string }>(
-          `UPDATE booking_issues SET resolved_at = now(), resolved_by = $3
-           WHERE id = $1 AND booking_id = $2 AND resolved_at IS NULL RETURNING reason`,
-          [request.params.issueId, bookingId, adminId],
-        );
-        const issue = resolved.rows[0];
-        if (!issue) {
-          throw conflict('issue_not_open');
-        }
-        await logAction(client, bookingId, adminId, 'issue_resolved', { reason: issue.reason });
-      });
-      request.log.info({ event: 'pro_issue_resolved', bookingId, by: adminId });
-      return { booking: await adminView(bookingId) };
-    },
-  );
+  // Handling what a customer or pro reported (charging after a problem, resolving a pro's issue) moved to Support,
+  // Reported issues (D126): see support/issue-routes.ts.
 }

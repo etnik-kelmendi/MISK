@@ -57,6 +57,10 @@ export function HelpPage() {
         <Link to="/bookings" className="cta ghost help-bookings">
           {t('help.bookingProblem')}
         </Link>
+        {/* The problems the customer reported, each a conversation with the team (D126). */}
+        <Link to="/profile/help/issues" className="cta ghost">
+          {t('supportCenter.issues')}
+        </Link>
       </div>
     </>
   );

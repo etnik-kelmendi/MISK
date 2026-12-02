@@ -269,10 +269,15 @@ describe('reporting an issue on site', () => {
     expect(drawer.issues).toEqual([expect.objectContaining({ reason: 'customer_not_home', details: 'Rang twice', proName: 'Daniel', resolvedAt: null })]);
     expect(drawer.actions[0]).toMatchObject({ action: 'issue_reported', adminName: null, details: { proName: 'Daniel', reason: 'customer_not_home' } });
 
-    const issueId = drawer.issues[0].id as string;
-    const resolved = await post(`/admin/bookings/${job.bookingId}/issues/${issueId}/resolve`, undefined, admin);
-    expect(resolved.json().booking.actions[0]).toMatchObject({ action: 'issue_resolved' });
-    expect((await post(`/admin/bookings/${job.bookingId}/issues/${issueId}/resolve`, undefined, admin)).json()).toEqual({ error: 'issue_not_open' });
+    // The report is a conversation in Support, Reported issues, where the team resolves it (D126).
+    const [conversation] = (await get('/admin/support/conversations?kind=issue', admin)).json().conversations;
+    expect(conversation).toMatchObject({ kind: 'issue', accountType: 'pro', issue: { bookingId: job.bookingId, reporter: 'pro', open: true } });
+    const resolved = await post(`/admin/support/conversations/${conversation.id}/issue/resolve`, undefined, admin);
+    expect(resolved.json().issue).toMatchObject({ open: false, actions: ['reopen'] });
+    expect((await get(`/admin/bookings/${job.bookingId}`, admin)).json().booking.actions[0]).toMatchObject({ action: 'issue_resolved' });
+    expect((await post(`/admin/support/conversations/${conversation.id}/issue/resolve`, undefined, admin)).json()).toEqual({
+      error: 'action_not_available',
+    });
     expect((await get('/admin/bookings?tab=needs_action', admin)).json().bookings).toEqual([]);
     expect((await get(`/pro/jobs/${job.bookingId}`, job.pro.cookie)).json().job.openIssue).toBeNull();
     // A new issue can be reported after the first one was dealt with.
@@ -288,7 +293,10 @@ describe('reporting an issue on site', () => {
     expect((await post(`/pro/jobs/${job.bookingId}/issue`, { reason: 'bigger_job' }, job.pro.cookie)).json()).toEqual({ error: 'too_many_issues' });
     const other = await leon();
     expect((await post(`/pro/jobs/${job.bookingId}/issue`, { reason: 'unsafe' }, other.cookie)).statusCode).toBe(404);
-    expect((await post(`/admin/bookings/${job.bookingId}/issues/${job.bookingId}/resolve`, undefined, job.pro.cookie)).statusCode).toBe(403);
+    const conversationId = (await t.pool.query<{ id: string }>("SELECT id FROM support_conversations WHERE kind = 'issue'")).rows[0]?.id;
+    expect((await post(`/admin/support/conversations/${conversationId}/issue/resolve`, undefined, job.pro.cookie)).statusCode).toBe(403);
+    // Every report of the same pro on the same job continues one conversation.
+    expect((await t.pool.query("SELECT 1 FROM support_conversations WHERE kind = 'issue'")).rowCount).toBe(1);
   });
 });
 

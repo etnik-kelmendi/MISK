@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useTranslation } from 'react-i18next';
 import { Link, matchPath, useLocation } from 'react-router';
 import { useApi } from '../api/ApiContext';
-import type { SupportArrival, SupportUnread } from '../api/types';
+import type { SupportArrival, SupportKind, SupportUnread, User } from '../api/types';
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/Photos';
 import { usePolling } from '../lib/usePolling';
@@ -16,10 +16,21 @@ export const NOTICE_MS = 10_000;
 const MAX_NOTICES = 3;
 /** Where Support lives in the menu (D123). The earlier /admin/settings/support addresses redirect here. */
 export const SUPPORT_PATH = '/admin/support';
+/** The Reported issues tab of Support (D126); "Chat with us" conversations are at SUPPORT_PATH. */
+export const ISSUES_PATH = `${SUPPORT_PATH}/issues`;
+
+/** Where a conversation opens in the control panel. */
+export const conversationPath = (kind: SupportKind | undefined, id: string) =>
+  `${kind === 'issue' ? ISSUES_PATH : SUPPORT_PATH}/${encodeURIComponent(id)}`;
+
+/** Finance opens Support for reported issues only (D126); the API checks the same. */
+export const seesConversations = (user: User) => user.adminRole !== 'finance';
 
 interface SupportInbox {
-  /** Unread messages from customers, for the menu and the tab. */
+  /** Unread messages from customers and pros, for the menu, and per tab of Support (D126). */
   unread: number;
+  unreadGeneral: number;
+  unreadIssues: number;
   /** The newest message a customer sent: when it changes, there is something new to load. */
   newestId: string;
   /** Checks again at once, e.g. after a conversation was marked read. */
@@ -28,7 +39,14 @@ interface SupportInbox {
   dismiss: (conversationId: string) => void;
 }
 
-const NOTHING: SupportInbox = { unread: 0, newestId: '0', refresh: () => undefined, dismiss: () => undefined };
+const NOTHING: SupportInbox = {
+  unread: 0,
+  unreadGeneral: 0,
+  unreadIssues: 0,
+  newestId: '0',
+  refresh: () => undefined,
+  dismiss: () => undefined,
+};
 const SupportInboxContext = createContext<SupportInbox>(NOTHING);
 
 export const useSupportInbox = () => useContext(SupportInboxContext);
@@ -36,7 +54,10 @@ export const useSupportInbox = () => useContext(SupportInboxContext);
 /** The conversation open in the control panel, from the address; undefined on every other page. */
 function useOpenConversation(): string | undefined {
   const { pathname } = useLocation();
-  return matchPath(`${SUPPORT_PATH}/:id`, pathname)?.params.id;
+  const issue = matchPath(`${ISSUES_PATH}/:id`, pathname)?.params.id;
+  if (issue) return issue;
+  const general = matchPath(`${SUPPORT_PATH}/:id`, pathname)?.params.id;
+  return general === 'issues' ? undefined : general;
 }
 
 /** One new message: who wrote, how it begins, and a way to open or close it. */
@@ -50,20 +71,22 @@ function Notice({ arrival, onDismiss }: { arrival: SupportArrival; onDismiss: (c
     return () => clearTimeout(timer);
   }, [held, conversationId, onDismiss]);
   const name = fullName(arrival) || t('admin.users.noName');
+  // A reported issue (D126) says so, so the team knows at once which tab it is in.
+  const title = t(arrival.kind === 'issue' ? 'admin.support.noticeIssue' : 'admin.support.notice', { name });
   return (
     <div
       className="admin-notice"
       role="status"
-      aria-label={t('admin.support.notice', { name })}
+      aria-label={title}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
     >
       <Avatar name={name} photoId={arrival.photoId} size="sm" />
-      <Link to={`${SUPPORT_PATH}/${conversationId}`} className="grow" onClick={() => onDismiss(conversationId)}>
-        <span className="b small">{t('admin.support.notice', { name })}</span>
-        <span className="small admin-notice-text">{arrival.preview}</span>
+      <Link to={conversationPath(arrival.kind, conversationId)} className="grow" onClick={() => onDismiss(conversationId)}>
+        <span className="b small">{title}</span>
+        <span className="small admin-notice-text">{arrival.preview ?? t('admin.support.reportWithoutText')}</span>
       </Link>
       <button
         type="button"
@@ -85,7 +108,7 @@ function Notice({ arrival, onDismiss }: { arrival: SupportArrival; onDismiss: (c
 export function SupportInboxProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const api = useApi();
   const open = useOpenConversation();
-  const [latest, setLatest] = useState({ unread: 0, newestId: '0' });
+  const [latest, setLatest] = useState({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0' });
   const [notices, setNotices] = useState<SupportArrival[]>([]);
   const openId = useRef(open);
   const known = useRef<string | null>(null);
@@ -107,7 +130,12 @@ export function SupportInboxProvider({ active, children }: { active: boolean; ch
         again.current = false;
         const after = known.current;
         const answer = await api.get<SupportUnread>(`/admin/support/unread${after === null ? '' : `?after=${after}`}`);
-        setLatest({ unread: answer.unread, newestId: answer.newestId });
+        setLatest({
+          unread: answer.unread,
+          unreadGeneral: answer.unreadGeneral ?? answer.unread,
+          unreadIssues: answer.unreadIssues ?? 0,
+          newestId: answer.newestId,
+        });
         // The first answer is what was there already.
         if (after !== null) {
           const arrived = answer.arrived.filter((a) => a.conversationId !== openId.current);

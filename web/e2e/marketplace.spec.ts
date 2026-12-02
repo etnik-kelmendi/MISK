@@ -252,6 +252,10 @@ test.describe.serial('MISK marketplace', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Support' })).toBeVisible();
     await expect(page.getByText('No support conversations yet')).toBeVisible();
     await expectAccessible(page);
+    // Reported problems are the second tab (D126); nobody reported one in this run.
+    await page.getByRole('navigation', { name: 'Support sections' }).getByRole('link', { name: 'Reported issues' }).click();
+    await expect(page.getByText('No reported issues yet')).toBeVisible();
+    await expectAccessible(page);
 
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page.getByText('All changes saved')).toBeVisible();

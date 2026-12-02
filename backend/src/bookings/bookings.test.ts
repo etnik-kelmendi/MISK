@@ -69,6 +69,14 @@ async function pendingOffer(proCookie: string) {
   return response.json().offers[0] as { id: string; bookingId: string; earningsCents: number } | undefined;
 }
 
+/** The conversation in Support that a reported problem of this booking started (D126). */
+async function issueConversation(bookingId: string): Promise<string> {
+  const found = await t.pool.query<{ id: string }>("SELECT id FROM support_conversations WHERE booking_id = $1 AND kind = 'issue'", [
+    bookingId,
+  ]);
+  return found.rows[0]?.id ?? '';
+}
+
 async function booking(id: string, cookie = customer) {
   return (await call(t, 'GET', `/bookings/${id}`, { cookie })).json().booking;
 }
@@ -955,10 +963,14 @@ describe('admin booking actions', () => {
     expect(listed.bookings).toEqual([expect.objectContaining({ id: bookingId, problem: true })]);
 
     await t.pool.query("UPDATE bookings SET completed_at = now() - interval '25 hours' WHERE id = $1", [bookingId]);
-    const charged = await call(t, 'POST', `/admin/bookings/${bookingId}/charge`, { cookie: admin });
-    expect(charged.json().booking).toMatchObject({ paymentStatus: 'captured' });
-    expect(charged.json().booking.actions[0].action).toBe('charged_after_problem');
-    expect(errorOf(await call(t, 'POST', `/admin/bookings/${bookingId}/charge`, { cookie: admin }))).toBe('nothing_to_charge');
+    // The team resolves it in Support, Reported issues (D126): the charge then goes ahead as usual.
+    const resolve = async () =>
+      call(t, 'POST', `/admin/support/conversations/${await issueConversation(bookingId)}/issue/resolve`, { cookie: admin });
+    expect((await resolve()).statusCode).toBe(200);
+    const charged = (await call(t, 'GET', `/admin/bookings/${bookingId}`, { cookie: admin })).json().booking;
+    expect(charged).toMatchObject({ paymentStatus: 'captured' });
+    expect(charged.actions[0].action).toBe('problem_resolved');
+    expect(errorOf(await resolve())).toBe('action_not_available');
   });
 
   it('shows the team the photos a customer adds to a problem, and keeps them from the pro', async () => {
@@ -991,7 +1003,7 @@ describe('admin booking actions', () => {
 
     // Once the team has settled the problem, no more photos can be added.
     await t.pool.query("UPDATE bookings SET completed_at = now() - interval '25 hours' WHERE id = $1", [bookingId]);
-    await call(t, 'POST', `/admin/bookings/${bookingId}/charge`, { cookie: admin });
+    await call(t, 'POST', `/admin/support/conversations/${await issueConversation(bookingId)}/issue/resolve`, { cookie: admin });
     await t.pool.query("DELETE FROM booking_photos WHERE booking_id = $1 AND kind = 'problem'", [bookingId]);
     expect(errorOf(await addProblemPhoto())).toBe('no_open_problem');
   });

@@ -104,6 +104,18 @@ export const messages = {
   fromTeam: (text: string) => `MISK team: ${text}`,
   // A reply in the support chat (D115): its beginning, or as much as a text holds (`full`) to someone who cannot open the app.
   supportReply: (text: string, full: boolean) => `MISK: our support team replied: ${full ? text : excerpt(text, SUPPORT_REPLY_EXCERPT)}`,
+  supportFile: () => 'MISK: our support team sent you a file. Open the app to see it.',
+  // What the team did about a reported issue (D126), told to the person who reported it; each app words it in its own
+  // language in the conversation, this is the text and push.
+  issueRefunded: (number: string, amountCents: number, charged: boolean) =>
+    charged
+      ? `MISK: we refunded ${formatEuro(amountCents)} for ${number}. It reaches your card in a few days.`
+      : `MISK: we refunded ${formatEuro(amountCents)} for ${number}: that much less is taken from your card.`,
+  issueRevisit: (number: string, when: string) => `MISK: a free revisit for ${number} is arranged on ${when}. See the app.`,
+  issueResolved: (number: string) => `MISK: we marked the issue with ${number} as resolved. Reply in the app if something is still wrong.`,
+  issueReopened: (number: string) => `MISK: we reopened the issue with ${number} and are looking into it again.`,
+  revisitForPro: (service: string, address: string, when: string) =>
+    `MISK: please go back to the ${service} job at ${address} on ${when} to put it right. The customer is not charged again.`,
   // Notices about the account itself (suspended, active again, closed) are in account-notices.ts (D87).
   planEndedByTeam: (plan: string) => `MISK: the ${plan} plan has ended. Its visits are taken off your week.`,
   accountSuspended: () => 'MISK: your pro account is suspended, so you get no new jobs. Please contact the MISK team.',

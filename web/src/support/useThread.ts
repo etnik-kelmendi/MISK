@@ -24,7 +24,7 @@ export function useThread<T extends SupportThread>({
   readPath,
   onRead,
 }: {
-  side: SupportMessage['from'];
+  side: 'customer' | 'team';
   /** The API path of the messages and the one that marks them read. */
   path: string;
   readPath: string;
@@ -159,6 +159,11 @@ export function useThread<T extends SupportThread>({
     [check],
   );
 
+  /** Changes what is shown besides the messages, e.g. a reported issue after the team acted on it (D126). */
+  const update = useCallback((edit: (data: T) => T) => {
+    setState((previous) => (previous.status === 'ready' ? { status: 'ready', data: edit(previous.data) } : previous));
+  }, []);
+
   const firstId = state.status === 'ready' ? state.data.messages[0]?.id : undefined;
   async function loadOlder() {
     if (!firstId || older.busy) return;
@@ -174,5 +179,5 @@ export function useThread<T extends SupportThread>({
     );
   }
 
-  return { state, reload, check, add, loadOlder, older };
+  return { state, reload, check, add, update, loadOlder, older };
 }
