@@ -172,6 +172,8 @@ export interface IssueBooking {
   serviceName: string;
   startsAt: Date;
   status: string;
+  /** For the link to their profile in Users (D133). */
+  customerId: string;
   customerName: string | null;
   proName: string | null;
   totalCents: number;
@@ -191,7 +193,7 @@ export async function loadIssueDetails(db: Queryable, conversationId: string, ro
   if (!state) return null;
   const [booking, report] = await Promise.all([
     db.query<IssueBooking>(
-      `SELECT b.id, 'B-' || b.number AS number, b.service_name AS "serviceName", b.starts_at AS "startsAt", b.status,
+      `SELECT b.id, 'B-' || b.number AS number, b.service_name AS "serviceName", b.starts_at AS "startsAt", b.status, b.customer_id AS "customerId",
          CASE WHEN cu.disabled_at IS NULL THEN NULLIF(concat_ws(' ', cu.first_name, cu.last_name), '') END AS "customerName",
          CASE WHEN pu.disabled_at IS NULL THEN NULLIF(concat_ws(' ', pu.first_name, pu.last_name), '') END AS "proName",
          (b.price_cents + b.fee_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e

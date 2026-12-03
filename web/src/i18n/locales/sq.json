@@ -2543,11 +2543,9 @@
     },
     "support": {
       "title": "Mbështetja",
-      "intro": "Mesazhet që klientët dhe profesionistët dërguan me “Bisedo me ne”, dhe problemet që raportuan.",
-      "search": "Kërko sipas emrit të klientit",
       "list": "Bisedat e mbështetjes",
       "more": "Shfaq më shumë",
-      "none": "Asnjë bisedë nuk përputhet me këtë emër.",
+      "none": "Asnjë rast nuk përputhet me këtë emër ose rezervim.",
       "emptyTitle": "Ende nuk ka biseda mbështetjeje",
       "emptyText": "Kur një klient shkruan me «Bisedo me ne» në aplikacion, biseda shfaqet këtu.",
       "unread_one": "{{count}} mesazh i palexuar",
@@ -2582,7 +2580,6 @@
         "refunded": "E rimbursuar",
         "failed": "Pagesa dështoi"
       },
-      "issueOpen": "I hapur",
       "issueResolved": "I zgjidhur",
       "accountType": {
         "customer": "Klient",
@@ -2591,36 +2588,28 @@
       "tabs": {
         "label": "Seksionet e mbështetjes",
         "conversations": "Bisedat",
-        "issues": "Problemet e raportuara"
+        "issues": "Problemet e raportuara",
+        "withCount": "{{label}} · {{count}}"
       },
       "issues": {
         "list": "Problemet e raportuara",
-        "search": "Kërko sipas emrit ose numrit të rezervimit",
         "emptyTitle": "Ende asnjë problem i raportuar",
         "emptyText": "Kur një klient ose profesionist raporton një problem me një rezervim, biseda e tij shfaqet këtu.",
         "chooseText": "Hap një problem të raportuar në të majtë për ta lexuar, për t’u përgjigjur dhe për ta menaxhuar."
       },
       "details": {
-        "title": "Detajet",
-        "person": "Kontakti",
-        "name": "Emri i plotë",
-        "email": "Adresa e email-it",
-        "phone": "Numri i telefonit",
-        "accountType": "Lloji i llogarisë",
-        "booking": "Rezervimi",
-        "bookingId": "ID e rezervimit",
         "service": "Shërbimi",
         "when": "Data dhe ora",
         "customer": "Klienti",
         "pro": "Profesionisti i caktuar",
         "noPro": "I pacaktuar",
-        "status": "Statusi i rezervimit",
         "total": "Shuma totale",
         "payment": "Statusi i pagesës",
         "onHold": "Pezulluar nga MISK",
         "refunded": "Rimbursuar",
         "revisit": "Vizitë e përsëritur",
-        "viewBooking": "Shiko rezervimin"
+        "bookingTitle": "Rezervimi {{number}}",
+        "viewFullBooking": "Shiko gjithë rezervimin →"
       },
       "manage": {
         "menu": "Veprimet për problemin",
@@ -2674,6 +2663,15 @@
           "text": "Problemi është sërish i hapur dhe shfaqet te Rezervimet.",
           "do": "Rihap problemin"
         }
+      },
+      "searchCases": "Kërko emrin ose rezervimin",
+      "bookingLine": "{{number}} · {{service}}",
+      "generalLine": "Bisedo me ne",
+      "emailTo": "Dërgo email te {{email}}",
+      "call": "Telefono {{phone}}",
+      "issueStatus": {
+        "open": "Problemi i hapur",
+        "resolved": "Problemi i zgjidhur"
       }
     },
     "translations": {

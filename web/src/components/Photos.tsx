@@ -232,6 +232,7 @@ export function FileButton({
   className = 'mini-btn',
   icon = 'upload',
   target,
+  iconOnly = false,
 }: {
   label: string;
   /** What the file is for, read out after the label, e.g. "Upload" + "Liability insurance". */
@@ -240,7 +241,9 @@ export function FileButton({
   onFile: (file: File) => Promise<void>;
   disabled?: boolean;
   className?: string;
-  icon?: 'upload' | 'camera';
+  icon?: 'upload' | 'camera' | 'clip';
+  /** Only the icon shows; the label is still read out and shown as a tooltip (D133). */
+  iconOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -271,8 +274,13 @@ export function FileButton({
   return (
     <span className="file-button">
       <input id={id} type="file" accept={accept} className="visually-hidden" onChange={onChange} disabled={disabled || busy} />
-      <label htmlFor={id} className={`${className} ${disabled || busy ? 'disabled' : ''}`}>
-        <Icon name={icon} /> {busy ? t('common.uploading') : label}
+      <label
+        htmlFor={id}
+        className={`${className} ${disabled || busy ? 'disabled' : ''}`}
+        title={iconOnly ? (busy ? t('common.uploading') : label) : undefined}
+      >
+        <Icon name={icon} />{' '}
+        {iconOnly ? <span className="visually-hidden">{busy ? t('common.uploading') : label}</span> : busy ? t('common.uploading') : label}
         {target && <span className="visually-hidden"> {target}</span>}
       </label>
       {tooBig && (

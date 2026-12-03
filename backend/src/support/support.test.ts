@@ -217,7 +217,7 @@ describe('who on the team may open it', () => {
     expect((await reply(id, 'Hello', finance)).statusCode).toBe(403);
     expect((await post(`/admin/support/conversations/${id}/read`, { upTo: '1' }, finance)).statusCode).toBe(403);
     // Someone's "Chat with us" is not counted or announced for finance; reported issues are.
-    expect(await unread(undefined, finance)).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0', arrived: [] });
+    expect(await unread(undefined, finance)).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, openGeneral: 0, openIssues: 0, newestId: '0', arrived: [] });
     expect((await get('/admin/support/conversations?kind=issue', finance)).json()).toEqual({ conversations: [], hasMore: false });
   });
 });
@@ -225,7 +225,7 @@ describe('who on the team may open it', () => {
 describe('the list', () => {
   it('is empty until a customer writes', async () => {
     expect((await get('/admin/support/conversations', admin)).json()).toEqual({ conversations: [], hasMore: false });
-    expect(await unread()).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0', arrived: [] });
+    expect(await unread()).toEqual({ unread: 0, unreadGeneral: 0, unreadIssues: 0, openGeneral: 0, openIssues: 0, newestId: '0', arrived: [] });
   });
 
   it('shows name, latest message with its time, and unread count, newest message first', async () => {
@@ -375,7 +375,7 @@ describe('what is new', () => {
     const before = await write(sara, 'Before the page was opened');
     const opened = await unread();
     // Never messages that were already there.
-    expect(opened).toEqual({ unread: 1, unreadGeneral: 1, unreadIssues: 0, newestId: before.id, arrived: [] });
+    expect(opened).toEqual({ unread: 1, unreadGeneral: 1, unreadIssues: 0, openGeneral: 1, openIssues: 0, newestId: before.id, arrived: [] });
 
     const mila = await signIn(t, '+4915100000002', 'customer', 'Mila');
     await write(sara, 'One');

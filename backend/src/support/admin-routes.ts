@@ -152,7 +152,11 @@ export async function supportAdminRoutes(app: FastifyInstance, ctx: AppContext) 
       onlyRow(
         // One statement, so the counts, the newest message and the arrivals belong to the same moment.
         await pool.query(
+          // The tabs count open cases (D133): conversations waiting for the team (unread), and reported issues not resolved.
           `SELECT counts.general + counts.issues AS unread, counts.general AS "unreadGeneral", counts.issues AS "unreadIssues",
+             (SELECT count(*)::int FROM support_conversations c
+              WHERE $2 AND c.kind = 'general' AND c.last_customer_message_id > c.team_read_id) AS "openGeneral",
+             (SELECT count(*)::int FROM support_conversations c WHERE c.kind = 'issue' AND ${ISSUE_OPEN}) AS "openIssues",
              (SELECT COALESCE(max(last_customer_message_id), 0)::text FROM support_conversations c WHERE $2 OR c.kind = 'issue') AS "newestId",
              COALESCE((
                SELECT json_agg(json_build_object('id', a.id::text, 'conversationId', a.conversation_id, 'kind', a.kind,

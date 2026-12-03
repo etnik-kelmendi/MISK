@@ -264,7 +264,7 @@ describe('the Support entry in the menu', () => {
 });
 
 describe('the list of conversations', () => {
-  it('shows name, picture, latest message, its date and time, and what is unread, in the order of the API', async () => {
+  it('shows name, time, "Chat with us" and the latest message, and what is unread, in the order of the API (D133)', async () => {
     supportApi();
     const { container } = renderAt('/admin/support');
     const rows = within(await list()).getAllByRole('listitem');
@@ -275,11 +275,13 @@ describe('the list of conversations', () => {
     expect(sara?.getByText('Mon 30 Nov, 14:05')).toBeInTheDocument();
     expect(sara?.getByText('2 unread messages')).toBeInTheDocument();
     expect(sara?.getByRole('link')).toHaveClass('unread');
-    // The team's own last message says so, a read conversation has no count, and there is a picture when there is one.
+    // The team's own last message says so, and a read conversation has no dot. Three lines, without pictures.
     expect(daniel?.getByText('MISK: Yes, Daniel.')).toBeInTheDocument();
     expect(daniel?.queryByText(/unread/)).not.toBeInTheDocument();
     expect(daniel?.getByRole('link')).not.toHaveClass('unread');
-    expect(container.querySelectorAll('.support-row img')).toHaveLength(1);
+    expect(container.querySelectorAll('.support-row .support-dot')).toHaveLength(1);
+    expect(container.querySelectorAll('.support-row img')).toHaveLength(0);
+    expect(sara?.getByText('Chat with us')).toBeInTheDocument();
     // Nothing is open yet.
     expect(screen.getByText('Choose a conversation')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -289,12 +291,12 @@ describe('the list of conversations', () => {
     supportApi();
     renderAt('/admin/support');
     await list();
-    const search = screen.getByRole('searchbox', { name: 'Search by customer name' });
+    const search = screen.getByRole('searchbox', { name: 'Search name or booking' });
     await user().type(search, 'dan');
     await waitFor(() => expect(screen.queryByText('Sara Meier')).not.toBeInTheDocument());
     expect(screen.getByText('Daniel')).toBeInTheDocument();
     await user().type(search, 'xyz');
-    expect(await screen.findByText('No conversation matches this name.')).toBeInTheDocument();
+    expect(await screen.findByText('No case matches this name or booking.')).toBeInTheDocument();
     await user().clear(search);
     expect(await screen.findByText('Sara Meier')).toBeInTheDocument();
   });
@@ -439,7 +441,7 @@ describe('searching while a conversation is open', () => {
     let answer: (value: { status: number; body: unknown }) => void = () => undefined;
     api.on('POST /admin/support/conversations/c-sara/messages', () => new Promise((resolve) => (answer = resolve)));
     await user().type(await field(), 'On its way{Enter}');
-    await user().type(screen.getByRole('searchbox', { name: 'Search by customer name' }), 'dan');
+    await user().type(screen.getByRole('searchbox', { name: 'Search name or booking' }), 'dan');
     await waitFor(() => expect(screen.queryByRole('link', { name: /Sara Meier/ })).not.toBeInTheDocument());
     await act(async () => answer({ status: 201, body: { message: message('30', 'team', 'On its way', '2026-11-30T13:10:00.000Z') } }));
     expect(await within(await log()).findByText('On its way', { exact: false })).toBeInTheDocument();

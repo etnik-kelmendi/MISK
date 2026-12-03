@@ -2543,11 +2543,9 @@
     },
     "support": {
       "title": "Support",
-      "intro": "Messages customers and pros sent with Chat with us, and the problems they reported.",
-      "search": "Search by customer name",
       "list": "Support conversations",
       "more": "Show more",
-      "none": "No conversation matches this name.",
+      "none": "No case matches this name or booking.",
       "emptyTitle": "No support conversations yet",
       "emptyText": "When a customer writes with Chat with us in the app, the conversation appears here.",
       "unread_one": "{{count}} unread message",
@@ -2582,7 +2580,6 @@
         "refunded": "Refunded",
         "failed": "Payment failed"
       },
-      "issueOpen": "Open",
       "issueResolved": "Resolved",
       "accountType": {
         "customer": "Customer",
@@ -2591,36 +2588,28 @@
       "tabs": {
         "label": "Support sections",
         "conversations": "Conversations",
-        "issues": "Reported issues"
+        "issues": "Reported issues",
+        "withCount": "{{label}} · {{count}}"
       },
       "issues": {
         "list": "Reported issues",
-        "search": "Search by name or booking number",
         "emptyTitle": "No reported issues yet",
         "emptyText": "When a customer or pro reports a problem with a booking, its conversation appears here.",
         "chooseText": "Open a reported issue on the left to read it, reply and manage it."
       },
       "details": {
-        "title": "Details",
-        "person": "Contact",
-        "name": "Full name",
-        "email": "Email address",
-        "phone": "Phone number",
-        "accountType": "Account type",
-        "booking": "Booking",
-        "bookingId": "Booking ID",
         "service": "Service",
         "when": "Date and time",
         "customer": "Customer",
         "pro": "Assigned pro",
         "noPro": "Not assigned",
-        "status": "Booking status",
         "total": "Total amount",
         "payment": "Payment status",
         "onHold": "On hold by MISK",
         "refunded": "Refunded",
         "revisit": "Revisit",
-        "viewBooking": "View booking"
+        "bookingTitle": "Booking {{number}}",
+        "viewFullBooking": "View full booking →"
       },
       "manage": {
         "menu": "Issue actions",
@@ -2674,6 +2663,15 @@
           "text": "The issue is open again and shows in Bookings.",
           "do": "Reopen issue"
         }
+      },
+      "searchCases": "Search name or booking",
+      "bookingLine": "{{number}} · {{service}}",
+      "generalLine": "Chat with us",
+      "emailTo": "Email {{email}}",
+      "call": "Call {{phone}}",
+      "issueStatus": {
+        "open": "Issue open",
+        "resolved": "Issue resolved"
       }
     },
     "translations": {

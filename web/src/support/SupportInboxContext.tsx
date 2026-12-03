@@ -31,6 +31,9 @@ interface SupportInbox {
   unread: number;
   unreadGeneral: number;
   unreadIssues: number;
+  /** Open cases per tab of Support (D133): conversations waiting for the team, reported issues not resolved. */
+  openGeneral: number;
+  openIssues: number;
   /** The newest message a customer sent: when it changes, there is something new to load. */
   newestId: string;
   /** Checks again at once, e.g. after a conversation was marked read. */
@@ -43,6 +46,8 @@ const NOTHING: SupportInbox = {
   unread: 0,
   unreadGeneral: 0,
   unreadIssues: 0,
+  openGeneral: 0,
+  openIssues: 0,
   newestId: '0',
   refresh: () => undefined,
   dismiss: () => undefined,
@@ -108,7 +113,7 @@ function Notice({ arrival, onDismiss }: { arrival: SupportArrival; onDismiss: (c
 export function SupportInboxProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const api = useApi();
   const open = useOpenConversation();
-  const [latest, setLatest] = useState({ unread: 0, unreadGeneral: 0, unreadIssues: 0, newestId: '0' });
+  const [latest, setLatest] = useState({ unread: 0, unreadGeneral: 0, unreadIssues: 0, openGeneral: 0, openIssues: 0, newestId: '0' });
   const [notices, setNotices] = useState<SupportArrival[]>([]);
   const openId = useRef(open);
   const known = useRef<string | null>(null);
@@ -134,6 +139,8 @@ export function SupportInboxProvider({ active, children }: { active: boolean; ch
           unread: answer.unread,
           unreadGeneral: answer.unreadGeneral ?? answer.unread,
           unreadIssues: answer.unreadIssues ?? 0,
+          openGeneral: answer.openGeneral ?? 0,
+          openIssues: answer.openIssues ?? 0,
           newestId: answer.newestId,
         });
         // The first answer is what was there already.

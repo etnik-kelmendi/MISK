@@ -2543,11 +2543,9 @@
     },
     "support": {
       "title": "Support",
-      "intro": "Nachrichten, die Kunden und Profis mit „Chatte mit uns“ gesendet haben, und die Probleme, die sie gemeldet haben.",
-      "search": "Nach Kundenname suchen",
       "list": "Support-Unterhaltungen",
       "more": "Mehr anzeigen",
-      "none": "Keine Unterhaltung passt zu diesem Namen.",
+      "none": "Kein Fall passt zu diesem Namen oder dieser Buchung.",
       "emptyTitle": "Noch keine Support-Unterhaltungen",
       "emptyText": "Wenn ein Kunde in der App über „Chatte mit uns“ schreibt, erscheint die Unterhaltung hier.",
       "unread_one": "{{count}} ungelesene Nachricht",
@@ -2582,7 +2580,6 @@
         "refunded": "Erstattet",
         "failed": "Zahlung fehlgeschlagen"
       },
-      "issueOpen": "Offen",
       "issueResolved": "Gelöst",
       "accountType": {
         "customer": "Kunde",
@@ -2591,36 +2588,28 @@
       "tabs": {
         "label": "Support-Bereiche",
         "conversations": "Unterhaltungen",
-        "issues": "Gemeldete Probleme"
+        "issues": "Gemeldete Probleme",
+        "withCount": "{{label}} · {{count}}"
       },
       "issues": {
         "list": "Gemeldete Probleme",
-        "search": "Nach Name oder Buchungsnummer suchen",
         "emptyTitle": "Noch keine gemeldeten Probleme",
         "emptyText": "Wenn ein Kunde oder Profi ein Problem mit einer Buchung meldet, erscheint die Unterhaltung hier.",
         "chooseText": "Öffne links ein gemeldetes Problem, um es zu lesen, zu antworten und es zu bearbeiten."
       },
       "details": {
-        "title": "Details",
-        "person": "Kontakt",
-        "name": "Vollständiger Name",
-        "email": "E-Mail-Adresse",
-        "phone": "Telefonnummer",
-        "accountType": "Kontotyp",
-        "booking": "Buchung",
-        "bookingId": "Buchungs-ID",
         "service": "Leistung",
         "when": "Datum und Uhrzeit",
         "customer": "Kunde",
         "pro": "Zugewiesener Profi",
         "noPro": "Nicht zugewiesen",
-        "status": "Buchungsstatus",
         "total": "Gesamtbetrag",
         "payment": "Zahlungsstatus",
         "onHold": "Von MISK angehalten",
         "refunded": "Erstattet",
         "revisit": "Nachbesuch",
-        "viewBooking": "Buchung ansehen"
+        "bookingTitle": "Buchung {{number}}",
+        "viewFullBooking": "Ganze Buchung ansehen →"
       },
       "manage": {
         "menu": "Aktionen zum Problem",
@@ -2674,6 +2663,15 @@
           "text": "Das Problem ist wieder offen und erscheint in den Buchungen.",
           "do": "Problem wieder öffnen"
         }
+      },
+      "searchCases": "Name oder Buchung suchen",
+      "bookingLine": "{{number}} · {{service}}",
+      "generalLine": "Chatte mit uns",
+      "emailTo": "E-Mail an {{email}}",
+      "call": "{{phone}} anrufen",
+      "issueStatus": {
+        "open": "Problem offen",
+        "resolved": "Problem gelöst"
       }
     },
     "translations": {

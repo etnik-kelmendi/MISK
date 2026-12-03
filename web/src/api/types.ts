@@ -703,6 +703,8 @@ export interface SupportIssueBooking {
   serviceName: string;
   startsAt: string;
   status: BookingStatus;
+  /** For the link to their profile in Users (D133). */
+  customerId: string;
   customerName: string | null;
   proName: string | null;
   totalCents: number;
@@ -798,6 +800,9 @@ export interface SupportUnread {
   /** The same per tab of Support (D126). */
   unreadGeneral?: number;
   unreadIssues?: number;
+  /** Open cases per tab (D133): conversations waiting for the team, reported issues not resolved. */
+  openGeneral?: number;
+  openIssues?: number;
   newestId: string;
   arrived: SupportArrival[];
 }

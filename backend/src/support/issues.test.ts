@@ -148,7 +148,7 @@ describe('a reported problem', () => {
     });
     // "Chat with us" stays apart; the tab counts tell them apart too.
     expect((await get('/admin/support/conversations')).json().conversations).toEqual([]);
-    expect((await get('/admin/support/unread')).json()).toMatchObject({ unread: 1, unreadGeneral: 0, unreadIssues: 1 });
+    expect((await get('/admin/support/unread')).json()).toMatchObject({ unread: 1, unreadGeneral: 0, unreadIssues: 1, openGeneral: 0, openIssues: 1 });
 
     const opened = (await get(conversationPath(id))).json();
     const [first] = opened.messages as Message[];
@@ -169,6 +169,7 @@ describe('a reported problem', () => {
         paymentStatus: 'held',
         totalCents: 4840,
         customerName: 'Sara',
+        customerId: (await t.pool.query<{ customer_id: string }>('SELECT customer_id FROM bookings WHERE id = $1', [bookingId])).rows[0]?.customer_id,
       },
       actions: ['refund', 'hold', 'revisit', 'resolve'],
       canHandleMoney: true,
@@ -425,7 +426,7 @@ describe('the team in a reported issue', () => {
     expect(resolved.json().issue).toMatchObject({ open: false, actions: ['reopen'] });
     expect(await listed(bookingId)).toMatchObject({ problem: false, issueConversationId: null });
     // A handled case needs no attention, but stays open to read and to answer.
-    expect((await get('/admin/support/unread')).json()).toMatchObject({ unreadIssues: 0 });
+    expect((await get('/admin/support/unread')).json()).toMatchObject({ unreadIssues: 0, openIssues: 0 });
     expect((await get(conversationPath(id))).statusCode).toBe(200);
     expect((await post(`/support/issues/${id}/messages`, { body: 'Still not right' }, customer)).statusCode).toBe(201);
     expect((await get('/admin/support/conversations?kind=issue')).json().conversations[0]).toMatchObject({
@@ -436,6 +437,8 @@ describe('the team in a reported issue', () => {
     const reopened = await act(id, 'reopen');
     expect(reopened.json().issue).toMatchObject({ open: true, actions: ['refund', 'hold', 'revisit', 'resolve'] });
     expect(await listed(bookingId)).toMatchObject({ problem: true, issueConversationId: id });
+    // The Reported issues tab counts it as open again (D133).
+    expect((await get('/admin/support/unread')).json()).toMatchObject({ openIssues: 1 });
     expect((await adminLog(bookingId)).map((row) => row.action)).toEqual(expect.arrayContaining(['problem_resolved', 'problem_reopened']));
     const inbox = await t.pool.query<{ body: string }>("SELECT body FROM inbox WHERE kind = 'support_reply' ORDER BY created_at");
     expect(inbox.rows.map((row) => row.body)).toEqual([expect.stringContaining('as resolved'), expect.stringContaining('reopened')]);

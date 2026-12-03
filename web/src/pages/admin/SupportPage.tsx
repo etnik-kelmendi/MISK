@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, NavLink, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type {
@@ -20,10 +20,12 @@ import type {
   SupportConversation,
   SupportConversationRow,
   SupportIssue,
+  SupportIssueBooking,
   SupportKind,
   SupportMessage,
 } from '../../api/types';
 import { useApiErrorHandler } from '../../api/useResource';
+import { canOpen } from '../../auth/AreaGuard';
 import { useUser } from '../../auth/AuthContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorText } from '../../components/ErrorText';
@@ -139,57 +141,45 @@ function useConversations(q: string, kind: SupportKind) {
   return { state, refresh, retry, showMore, more };
 }
 
-/** "Customer" or "Pro" (D126): who the conversation is with. */
-function AccountType({ type }: { type: SupportConversation['accountType'] }) {
-  const { t } = useTranslation();
-  if (type !== 'customer' && type !== 'pro') return null;
-  return <span className={`badge ${type === 'pro' ? 'b' : 'grey'} support-type`}>{t(`admin.support.accountType.${type}`)}</span>;
-}
-
 /**
- * One conversation in the list: picture, name and account type, time and beginning of the latest message, and what is
- * unread; a reported issue also its booking and whether it is open (D126).
+ * One case in the list, in three lines (D133): the name (with "· Pro" for a pro, nothing for a customer) and the time of
+ * the latest message; the booking and service, or "Chat with us"; the start of the latest message. Unread: a green dot
+ * and the name in bold. Only a status other than open is shown: "Resolved".
  */
 function ConversationRow({ row, selected, kind }: { row: SupportConversationRow; selected: boolean; kind: SupportKind }) {
   const { t } = useTranslation();
   const { timezone } = useMarket();
   const name = personName(row, t);
   const preview = previewText(t, row, timezone);
+  const unread = row.unread > 0;
   return (
     <li>
       <Link
         to={conversationPath(kind, row.id)}
         id={`support-row-${row.id}`}
-        className={`support-row ${selected ? 'on' : ''} ${row.unread > 0 ? 'unread' : ''}`}
+        className={`support-row ${selected ? 'on' : ''} ${unread ? 'unread' : ''}`}
         aria-current={selected ? 'true' : undefined}
       >
-        <Avatar name={name} photoId={row.photoId} size="sm" />
-        <span className="grow">
-          <span className="support-row-line">
-            <span className="support-row-name">{name}</span>
-            <AccountType type={row.accountType} />
-            {row.unread > 0 && (
-              <>
-                <span className="nav-badge" aria-hidden="true">
-                  {row.unread > 99 ? '99+' : row.unread}
-                </span>
-                <span className="visually-hidden">{t('admin.support.unread', { count: row.unread })}</span>
-              </>
-            )}
+        <span className="support-row-line">
+          {unread && <span className="support-dot" aria-hidden="true" />}
+          <span className="support-row-name">
+            {name}
+            {row.accountType === 'pro' && <span className="support-row-role"> · {t('admin.support.accountType.pro')}</span>}
           </span>
-          {row.issue && (
-            <span className="support-row-issue">
-              {row.issue.bookingNumber} · {row.issue.serviceName}
-              <span className={`badge ${row.issue.open ? 'r' : 'g'}`}>
-                {t(row.issue.open ? 'admin.support.issueOpen' : 'admin.support.issueResolved')}
-              </span>
-            </span>
-          )}
-          <span className="support-row-preview">{row.lastFrom === 'team' ? t('admin.support.fromTeam', { text: preview }) : preview}</span>
           <time className="support-row-time" dateTime={row.lastMessageAt}>
             {messageDate(row.lastMessageAt, timezone)}
           </time>
         </span>
+        {unread && <span className="visually-hidden">{t('admin.support.unread', { count: row.unread })}</span>}
+        <span className="support-row-line">
+          <span className="support-row-issue">
+            {row.issue
+              ? t('admin.support.bookingLine', { number: row.issue.bookingNumber, service: row.issue.serviceName })
+              : t('admin.support.generalLine')}
+          </span>
+          {row.issue && !row.issue.open && <span className="support-row-status">{t('admin.support.issueResolved')}</span>}
+        </span>
+        <span className="support-row-preview">{row.lastFrom === 'team' ? t('admin.support.fromTeam', { text: preview }) : preview}</span>
       </Link>
     </li>
   );
@@ -293,35 +283,39 @@ function Composer({
         <label htmlFor={id} className="visually-hidden">
           {t('admin.support.message', { name })}
         </label>
-        <textarea
-          ref={field}
-          id={id}
-          rows={2}
-          maxLength={SUPPORT_MESSAGE_MAX}
-          placeholder={t('admin.support.placeholder')}
-          value={draft.text}
-          disabled={closed}
-          aria-describedby={closed ? undefined : `${id}-hint`}
-          onChange={(event) => onText(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <div className="support-send">
+        {/* The paperclip sits inside the field (D133). */}
+        <div className="support-field">
+          <textarea
+            ref={field}
+            id={id}
+            rows={2}
+            maxLength={SUPPORT_MESSAGE_MAX}
+            placeholder={t('admin.support.placeholder')}
+            value={draft.text}
+            disabled={closed}
+            aria-describedby={closed ? undefined : `${id}-hint`}
+            onChange={(event) => onText(event.target.value)}
+            onKeyDown={onKeyDown}
+          />
           {!closed && (
             <FileButton
               label={t('admin.support.attach')}
               target={name}
               accept={DOCUMENT_TYPES}
-              className="abtn ghost sm support-attach"
+              icon="clip"
+              iconOnly
+              className="support-clip"
               onFile={onFile}
             />
           )}
-          <button type="submit" className="abtn" disabled={closed || empty || draft.busy}>
-            <Icon name="arrowR" /> {t('chat.send')}
-          </button>
         </div>
+        <button type="submit" className="abtn support-send" disabled={closed || empty || draft.busy}>
+          {t('chat.send')}
+        </button>
       </div>
+      {/* Not shown (D133), but read out with the field. */}
       {!closed && (
-        <p id={`${id}-hint`} className="tiny muted support-hint">
+        <p id={`${id}-hint`} className="visually-hidden">
           {t('admin.support.hint')}
         </p>
       )}
@@ -507,7 +501,7 @@ function IssueActionDialog({
 }
 
 /**
- * "Manage issue" (D126): a green full-width button under "View booking" that opens the actions that apply now. The API
+ * "Manage issue" (D126): a green button at the right of the chat's top section (D133) that opens the actions that apply now. The API
  * sends only those (never Place on hold with Release, never Mark as resolved with Reopen), and money actions only to
  * roles that handle money. Each opens its confirmation first.
  */
@@ -542,8 +536,9 @@ export function ManageIssue({
       >
         {t('admin.support.manage.button')} <Icon name="chevD" />
       </MenuButton>
+      {/* Seen as the new line in the chat; read out here (D133: the header stays one row). */}
       {done && (
-        <p className="small ok" role="status">
+        <p className="visually-hidden" role="status">
           {t('admin.support.manage.done', { action: t(`admin.support.manage.${done}.label`) })}
         </p>
       )}
@@ -576,74 +571,108 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The right column (D126): who the conversation is with and how to reach them; for a reported issue also its booking,
- * "View booking" (the booking in Bookings) and "Manage issue".
+ * The right column of a reported issue (D133): only its booking, so the booking's status is never taken for the issue's.
+ * The person is at the top of the chat, and "Manage issue" there too. Refunds, holds and a revisit made here show as well.
  */
-function Details({
+function BookingColumn({ booking }: { booking: SupportIssueBooking }) {
+  const { t } = useTranslation();
+  const { timezone } = useMarket();
+  const user = useUser();
+  const headingId = useId();
+  return (
+    <aside className="panel support-details" aria-labelledby={headingId}>
+      <h2 className="support-booking-head">
+        <span id={headingId}>{t('admin.support.details.bookingTitle', { number: booking.number })}</span>{' '}
+        <StatusBadge status={booking.status} />
+      </h2>
+      <dl className="kv support-kv">
+        <Fact label={t('admin.support.details.service')}>{booking.serviceName}</Fact>
+        <Fact label={t('admin.support.details.when')}>{dateTime(booking.startsAt, timezone)}</Fact>
+        <Fact label={t('admin.support.details.customer')}>
+          {booking.customerName && canOpen(user, 'users') ? (
+            <Link to={`/admin/users?open=${encodeURIComponent(booking.customerId)}`}>{booking.customerName}</Link>
+          ) : (
+            booking.customerName
+          )}
+        </Fact>
+        <Fact label={t('admin.support.details.pro')}>{booking.proName ?? t('admin.support.details.noPro')}</Fact>
+        {booking.refundedCents > 0 && <Fact label={t('admin.support.details.refunded')}>{euro(booking.refundedCents)}</Fact>}
+        {booking.revisitAt && <Fact label={t('admin.support.details.revisit')}>{dateTime(booking.revisitAt, timezone)}</Fact>}
+      </dl>
+      <div className="support-total">
+        <span className="visually-hidden">{t('admin.support.details.total')}: </span>
+        <span className="support-total-amount">{euro(booking.totalCents)}</span>
+        <span className="small muted">
+          <span className="visually-hidden">{t('admin.support.details.payment')}: </span>
+          {t(`admin.support.paymentStatus.${booking.paymentStatus}`)}
+        </span>
+        {booking.paymentHeldAt && <span className="small warn-text">{t('admin.support.details.onHold')}</span>}
+      </div>
+      <Link className="support-view" to={`/admin/bookings?open=b:${encodeURIComponent(booking.id)}`}>
+        {t('admin.support.details.viewFullBooking')}
+      </Link>
+    </aside>
+  );
+}
+
+/**
+ * The top of the chat (D133): everything about the person, once. A round avatar with their first letter, the name and
+ * the role, the email and phone (both clickable) and, for a reported issue, its status as a coloured dot with text, and
+ * "Manage issue" at the right.
+ */
+function ChatHead({
+  kind,
+  person,
   conversation,
+  name,
   onIssue,
 }: {
-  conversation: SupportConversation;
+  kind: SupportKind;
+  person: Pick<SupportConversation, 'firstName' | 'lastName' | 'account' | 'accountType'> | undefined;
+  conversation: SupportConversation | null;
+  name: string;
   onIssue: (result: { issue: SupportIssue; message: SupportMessage }) => void;
 }) {
   const { t } = useTranslation();
-  const { timezone } = useMarket();
-  const headingId = useId();
-  const name = personName(conversation, t);
-  const issue = conversation.issue;
-  const booking = issue?.booking;
+  const issue = conversation?.issue ?? null;
+  const role = person?.accountType === 'customer' || person?.accountType === 'pro' ? person.accountType : null;
   return (
-    <aside className="panel support-details" aria-labelledby={headingId}>
-      <h2 id={headingId} className="visually-hidden">
-        {t('admin.support.details.title')}
-      </h2>
-      <section className="stack tight" aria-label={t('admin.support.details.person')}>
-        <h3>{t('admin.support.details.person')}</h3>
-        <dl className="kv support-kv">
-          <Fact label={t('admin.support.details.name')}>{name}</Fact>
-          <Fact label={t('admin.support.details.email')}>
-            {conversation.email ? <a href={`mailto:${conversation.email}`}>{conversation.email}</a> : null}
-          </Fact>
-          <Fact label={t('admin.support.details.phone')}>
-            {conversation.phone ? <a href={`tel:${conversation.phone}`}>{conversation.phone}</a> : null}
-          </Fact>
-          {(conversation.accountType === 'customer' || conversation.accountType === 'pro') && (
-            <Fact label={t('admin.support.details.accountType')}>{t(`admin.support.accountType.${conversation.accountType}`)}</Fact>
+    <header className="support-head">
+      <Link to={basePath(kind)} className="iconbtn support-back" aria-label={t('admin.support.back')}>
+        <Icon name="chevL" />
+      </Link>
+      {person && <Avatar name={name} />}
+      <div className="support-who grow">
+        <h2>
+          {name}
+          {role && <span className="support-role"> · {t(`admin.support.accountType.${role}`)}</span>}
+          {person && person.account !== 'active' && fullName(person) !== '' && (
+            <span className="badge a">{t(person.account === 'closed' ? 'admin.support.closed' : 'admin.support.suspended')}</span>
           )}
-        </dl>
-      </section>
-      {issue && booking && (
-        <section className="stack tight" aria-label={t('admin.support.details.booking')}>
-          <h3 className="row between gap8">
-            {t('admin.support.details.booking')}
-            <span className={`badge ${issue.open ? 'r' : 'g'}`}>
-              {t(issue.open ? 'admin.support.issueOpen' : 'admin.support.issueResolved')}
-            </span>
-          </h3>
-          <dl className="kv support-kv">
-            <Fact label={t('admin.support.details.bookingId')}>{booking.number}</Fact>
-            <Fact label={t('admin.support.details.service')}>{booking.serviceName}</Fact>
-            <Fact label={t('admin.support.details.when')}>{dateTime(booking.startsAt, timezone)}</Fact>
-            <Fact label={t('admin.support.details.customer')}>{booking.customerName}</Fact>
-            <Fact label={t('admin.support.details.pro')}>{booking.proName ?? t('admin.support.details.noPro')}</Fact>
-            <Fact label={t('admin.support.details.status')}>
-              <StatusBadge status={booking.status} />
-            </Fact>
-            <Fact label={t('admin.support.details.total')}>{euro(booking.totalCents)}</Fact>
-            <Fact label={t('admin.support.details.payment')}>
-              {t(`admin.support.paymentStatus.${booking.paymentStatus}`)}
-              {booking.paymentHeldAt && <span className="block small warn-text">{t('admin.support.details.onHold')}</span>}
-            </Fact>
-            {booking.refundedCents > 0 && <Fact label={t('admin.support.details.refunded')}>{euro(booking.refundedCents)}</Fact>}
-            {booking.revisitAt && <Fact label={t('admin.support.details.revisit')}>{dateTime(booking.revisitAt, timezone)}</Fact>}
-          </dl>
-          <Link className="abtn secondary support-view" to={`/admin/bookings?open=b:${encodeURIComponent(booking.id)}`}>
-            {t('admin.support.details.viewBooking')}
-          </Link>
-          <ManageIssue key={conversation.id} conversationId={conversation.id} issue={issue} onDone={onIssue} />
-        </section>
-      )}
-    </aside>
+        </h2>
+        {conversation && (conversation.email || conversation.phone) && (
+          <p className="support-contact small">
+            {conversation.email && (
+              <a href={`mailto:${conversation.email}`} aria-label={t('admin.support.emailTo', { email: conversation.email })}>
+                {conversation.email}
+              </a>
+            )}
+            {conversation.phone && (
+              <a href={`tel:${conversation.phone}`} aria-label={t('admin.support.call', { phone: conversation.phone })}>
+                {conversation.phone}
+              </a>
+            )}
+          </p>
+        )}
+        {issue && (
+          <p className={`support-issue-state small ${issue.open ? 'open' : 'resolved'}`}>
+            <span className="support-state-dot" aria-hidden="true" />
+            {t(issue.open ? 'admin.support.issueStatus.open' : 'admin.support.issueStatus.resolved')}
+          </p>
+        )}
+      </div>
+      {conversation && issue && <ManageIssue key={conversation.id} conversationId={conversation.id} issue={issue} onDone={onIssue} />}
+    </header>
   );
 }
 
@@ -746,17 +775,7 @@ function Conversation({
         </div>
       ) : (
         <>
-          <header className="support-head">
-            <Link to={basePath(kind)} className="iconbtn support-back" aria-label={t('admin.support.back')}>
-              <Icon name="chevL" />
-            </Link>
-            {person && <Avatar name={name} photoId={person.photoId} size="sm" />}
-            <h2 className="grow">{name}</h2>
-            {person && <AccountType type={person.accountType} />}
-            {person && person.account !== 'active' && fullName(person) !== '' && (
-              <span className="badge a">{t(person.account === 'closed' ? 'admin.support.closed' : 'admin.support.suspended')}</span>
-            )}
-          </header>
+          <ChatHead kind={kind} person={person} conversation={ready?.conversation ?? null} name={name} onIssue={onIssue} />
           <ResourceState state={state} reload={thread.reload}>
             {({ conversation, messages, hasMore }) => (
               <>
@@ -804,7 +823,7 @@ function Conversation({
   return (
     <>
       {chat}
-      {ready && <Details conversation={ready.conversation} onIssue={onIssue} />}
+      {ready?.conversation.issue && <BookingColumn booking={ready.conversation.issue.booking} />}
     </>
   );
 }
@@ -815,27 +834,22 @@ export function SupportRedirect() {
   return <Navigate to={id ? `${SUPPORT_PATH}/${encodeURIComponent(id)}` : SUPPORT_PATH} replace />;
 }
 
-/** Conversations and Reported issues (D126), each with what needs the team's attention. */
-function SupportTabs({ showConversations }: { showConversations: boolean }) {
+/**
+ * Conversations and Reported issues (D126), at the right of the heading, each with its open cases: "Conversations · 4"
+ * (D133). The tab shown is the page's own kind, so an open conversation keeps its tab selected.
+ */
+function SupportTabs({ kind, showConversations }: { kind: SupportKind; showConversations: boolean }) {
   const { t } = useTranslation();
-  const { unreadGeneral, unreadIssues } = useSupportInbox();
-  const tab = (to: string, label: string, count: number, end: boolean) => (
-    <NavLink to={to} end={end} className={({ isActive }) => (isActive ? 'on' : '')}>
-      {label}
-      {count > 0 && (
-        <>
-          <span className="nav-badge" aria-hidden="true">
-            {count > 99 ? '99+' : count}
-          </span>
-          <span className="visually-hidden"> ({t('admin.support.unread', { count })})</span>
-        </>
-      )}
-    </NavLink>
+  const { openGeneral, openIssues } = useSupportInbox();
+  const tab = (tabKind: SupportKind, label: string, count: number) => (
+    <Link to={basePath(tabKind)} className={kind === tabKind ? 'on' : ''} aria-current={kind === tabKind ? 'page' : undefined}>
+      {t('admin.support.tabs.withCount', { label, count })}
+    </Link>
   );
   return (
-    <nav className="tabs seg support-tabs" aria-label={t('admin.support.tabs.label')}>
-      {showConversations && tab(SUPPORT_PATH, t('admin.support.tabs.conversations'), unreadGeneral, false)}
-      {tab(ISSUES_PATH, t('admin.support.tabs.issues'), unreadIssues, false)}
+    <nav className="support-tabs" aria-label={t('admin.support.tabs.label')}>
+      {showConversations && tab('general', t('admin.support.tabs.conversations'), openGeneral)}
+      {tab('issue', t('admin.support.tabs.issues'), openIssues)}
     </nav>
   );
 }
@@ -910,11 +924,10 @@ export function SupportPage({ kind = 'general' }: { kind?: SupportKind }) {
   const issues = kind === 'issue';
 
   const heading = (
-    <>
+    <div className="support-top">
       <h1>{t('admin.support.title')}</h1>
-      <p className="muted small">{t('admin.support.intro')}</p>
-      <SupportTabs showConversations={showConversations} />
-    </>
+      <SupportTabs kind={kind} showConversations={showConversations} />
+    </div>
   );
 
   if (!id && state.status === 'ready' && state.q === '' && q === '' && rows.length === 0) {
@@ -941,21 +954,21 @@ export function SupportPage({ kind = 'general' }: { kind?: SupportKind }) {
   return (
     <>
       {heading}
-      <div className={`support ${id ? 'open' : ''}`}>
+      <div className={`support ${id ? 'open' : ''} ${id && issues ? 'with-booking' : ''}`}>
         <section className="panel support-list" aria-labelledby="support-title">
           <h2 id="support-title" className="visually-hidden">
             {t(issues ? 'admin.support.issues.list' : 'admin.support.list')}
           </h2>
           <div className="af">
             <label htmlFor={searchId} className="visually-hidden">
-              {t(issues ? 'admin.support.issues.search' : 'admin.support.search')}
+              {t('admin.support.searchCases')}
             </label>
             <input
               id={searchId}
               type="search"
               maxLength={SEARCH_MAX}
               autoComplete="off"
-              placeholder={t(issues ? 'admin.support.issues.search' : 'admin.support.search')}
+              placeholder={t('admin.support.searchCases')}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
             />
