@@ -4,7 +4,7 @@ import type { BookingDeps } from '../bookings/events.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { isExclusionViolation, isUniqueViolation } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 
 /**
@@ -236,7 +236,7 @@ export async function requestMove(
       client,
       visit.pro_id,
       'visit_move_requested',
-      messages.visitMoveRequested(visit.customer_name ?? 'Your customer', visit.plan_name, formatSlot(visit.starts_at, tz), formatSlot(target.startsAt, tz)),
+      messages.visitMoveRequested(visit.customer_name ?? term('person.yourCustomer'), visit.plan_name, formatSlot(visit.starts_at, tz), formatSlot(target.startsAt, tz)),
       { channels: { push: true, sms: false, email: false } },
     );
   });
@@ -263,7 +263,7 @@ export async function withdrawMove(deps: BookingDeps, ids: { subscriptionId: str
       client,
       move.pro_id,
       'visit_move_withdrawn',
-      messages.visitMoveWithdrawn(move.customer_name ?? 'Your customer', move.plan_name, formatSlot(move.from_starts_at, tz)),
+      messages.visitMoveWithdrawn(move.customer_name ?? term('person.yourCustomer'), move.plan_name, formatSlot(move.from_starts_at, tz)),
       { channels: { push: true, sms: false, email: false } },
     );
   });
@@ -390,7 +390,7 @@ export async function acceptMove(deps: BookingDeps, moveId: string, proId: strin
       client,
       move.customer_id,
       'visit_move_answered',
-      messages.visitMoveAccepted(move.pro_name ?? 'Your pro', move.plan_name, formatSlot(move.to_starts_at, tz)),
+      messages.visitMoveAccepted(move.pro_name ?? term('person.yourPro'), move.plan_name, formatSlot(move.to_starts_at, tz)),
     );
   });
   deps.log.info({ event: 'visit_move_accepted', moveId, proId });
@@ -406,7 +406,7 @@ export async function declineMove(deps: BookingDeps, moveId: string, proId: stri
       client,
       move.customer_id,
       'visit_move_answered',
-      messages.visitMoveDeclined(move.pro_name ?? 'Your pro', move.plan_name, formatSlot(move.to_starts_at, tz), formatSlot(move.from_starts_at, tz)),
+      messages.visitMoveDeclined(move.pro_name ?? term('person.yourPro'), move.plan_name, formatSlot(move.to_starts_at, tz), formatSlot(move.from_starts_at, tz)),
     );
   });
   deps.log.info({ event: 'visit_move_declined', moveId, proId });
@@ -444,7 +444,7 @@ export async function visitMoveTick(deps: BookingDeps): Promise<number> {
         client,
         move.customer_id,
         'visit_move_answered',
-        messages.visitMoveExpired(move.pro_name ?? 'Your pro', move.plan_name, formatSlot(move.from_starts_at, tz)),
+        messages.visitMoveExpired(move.pro_name ?? term('person.yourPro'), move.plan_name, formatSlot(move.from_starts_at, tz)),
       );
       deps.log.info({ event: 'visit_move_expired', moveId: move.id });
     }

@@ -5,13 +5,10 @@ import { findUser, type User } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { conflict } from '../errors.js';
+import { LANGUAGES, type Language } from '../i18n/language.js';
 
-/**
- * The languages the app has texts for: English, German and Albanian (D110). A language is added here together
- * with its translation file in the web app, never before (D92).
- */
-export const LANGUAGES = ['en', 'de', 'sq'] as const;
-export type Language = (typeof LANGUAGES)[number];
+// The languages live with the rest of the language handling (D131); kept here for the modules that import them.
+export { LANGUAGES, type Language };
 export const MAX_NAME_LENGTH = 60;
 
 const nameProperty = { type: 'string', minLength: 1, maxLength: MAX_NAME_LENGTH, pattern: '\\S' } as const;

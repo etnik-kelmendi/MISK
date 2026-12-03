@@ -6,9 +6,9 @@ import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { calendarDate, documentName, formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
-import { readableDay, sendExpiringReminder } from './document-reminders.js';
+import { sendExpiringReminder } from './document-reminders.js';
 import {
   addDays,
   certificateRequiredSql,
@@ -30,7 +30,6 @@ import {
 } from './checks.js';
 import {
   backToActiveIfCovered,
-  DOCUMENT_NAMES,
   handOverWork,
   hasExpiredDocument,
   logProAction,
@@ -506,7 +505,7 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
           throw conflict('invalid_status');
         }
         await logProAction(client, proId, currentUser(request).id, 'rejected', { note });
-        await enqueue(client, proId, 'application_reviewed', messages.applicationRejected(readableDay(row.reapplyOn)), {
+        await enqueue(client, proId, 'application_reviewed', messages.applicationRejected(calendarDate(row.reapplyOn)), {
           link: APPLICATION_LINK,
         });
       });
@@ -579,7 +578,7 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
         await logProAction(client, proId, currentUser(request).id, 'document_rejected', { document: kind, note });
         // "Not clear" ends the background check; the pro learns the team's decision next, not the note (D93).
         if (kind !== 'background') {
-          await enqueue(client, proId, 'pro_documents', messages.documentRejected(DOCUMENT_NAMES[kind], note));
+          await enqueue(client, proId, 'pro_documents', messages.documentRejected(documentName(kind), note));
         }
         await notifyApplicationStep(client, proId, kind, before);
       });
@@ -609,14 +608,13 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
       if (recent.rowCount) {
         throw conflict('reminder_recent');
       }
-      const name = DOCUMENT_NAMES[kind];
       const expiresOn = check.state === 'expiring' ? check.document?.expiresOn : undefined;
       await withTransaction(pool, async (client) => {
         // An expiring document gets the same reminder as the automatic one: app, push and email (D59).
         if (expiresOn) await sendExpiringReminder(client, ctx.config, proId, kind, expiresOn);
         // The background check is a consent, not a file (D93).
         else if (kind === 'background') await enqueue(client, proId, 'pro_documents', messages.backgroundConsentReminder());
-        else await enqueue(client, proId, 'pro_documents', messages.documentReminder(name));
+        else await enqueue(client, proId, 'pro_documents', messages.documentReminder(documentName(kind)));
         await logProAction(client, proId, currentUser(request).id, 'reminder_sent', { document: kind, state: check.state });
       });
       return { pro: await detail(proId) };

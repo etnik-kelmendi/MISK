@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { PoolClient } from 'pg';
 import { onlyRow, withTransaction, type Queryable } from '../db.js';
 import { conflict, notFound } from '../errors.js';
-import { formatSlot, formatTime, messages } from '../notifications/messages.js';
+import { formatSlot, formatTime, messages, term } from '../notifications/messages.js';
 import { enqueue, enqueueChannels, enqueueEmailTo } from '../notifications/outbox.js';
 import { logAction } from './admin-routes.js';
 import { LATE_NOTICE_MINUTES, loadArrival } from './arrival.js';
@@ -335,7 +335,7 @@ export async function warnIfLate(deps: BookingDeps, bookingId: string): Promise<
     const row = marked.rows[0];
     if (!row) return false;
     const at = formatTime(arrival.expectedAt, deps.config.timezone);
-    await enqueue(client, row.customer_id, 'pro_on_the_way', messages.proRunningLate(row.pro_name ?? 'Your pro', arrival.lateMinutes, at), {
+    await enqueue(client, row.customer_id, 'pro_on_the_way', messages.proRunningLate(row.pro_name ?? term('person.yourPro'), arrival.lateMinutes, at), {
       link: `/bookings/${bookingId}`,
     });
     await logAction(client, bookingId, null, 'late_warning', { lateMinutes: arrival.lateMinutes, expectedAt: arrival.expectedAt.toISOString() });

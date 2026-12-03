@@ -2,7 +2,7 @@ import { onlyRow, withTransaction } from '../db.js';
 import { conflict, forbidden, notFound } from '../errors.js';
 import { isExclusionViolation } from '../http.js';
 import { proShareCents } from '../catalogue/pricing.js';
-import { formatDay, formatSlot, messages } from '../notifications/messages.js';
+import { flexibleWhen, formatDay, formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue, JOB_REQUEST_LINK } from '../notifications/outbox.js';
 import { performanceScoreSql } from '../pros/performance.js';
 import { onlineNowSql } from '../pros/working-hours.js';
@@ -137,7 +137,7 @@ export async function offerNext(deps: BookingDeps, bookingId: string): Promise<'
           ],
         );
     const when = booking.flexible_window
-      ? messages.flexibleWhen(formatDay(booking.starts_at, deps.config.timezone), booking.flexible_window)
+      ? flexibleWhen(booking.starts_at, deps.config.timezone, booking.flexible_window)
       : formatSlot(booking.starts_at, deps.config.timezone);
     const chosen = next.rows[0];
     if (chosen && !chosen.online) {
@@ -320,7 +320,7 @@ export async function acceptOffer(deps: BookingDeps, proId: string, offerId: str
       client,
       offer.customer_id,
       'pro_assigned',
-      messages.proAssigned(offer.service_name, when, onlyRow(pro).firstName ?? 'Your pro'),
+      messages.proAssigned(offer.service_name, when, onlyRow(pro).firstName ?? term('person.yourPro')),
     );
     return { conflict: false, bookingId: offer.booking_id } as const;
   });

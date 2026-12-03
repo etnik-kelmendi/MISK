@@ -14,6 +14,7 @@ import { useValidation } from '../../lib/useValidation';
 import { FieldError } from '../../components/FieldError';
 import { useMarket } from '../../api/MarketContext';
 import { CategoryView } from '../customer/CategoryPage';
+import { TranslationEditor } from './ContentTranslations';
 
 const ICONS: IconName[] = ['leaf', 'hammer', 'drop', 'bolt', 'sparkle', 'brush', 'wrench', 'sun'];
 const SIZES = ['S', 'M', 'L'] as const;
@@ -241,6 +242,17 @@ function ServiceRow({
         {!service.active && <span className="badge grey">{t('admin.catalogue.hidden')}</span>}
         {service.description && <div className="small muted">{service.description}</div>}
         <ServiceTasks service={service} onChanged={onChanged} />
+        <TranslationEditor
+          fields={{
+            name: { english: service.name, maxLength: 80 },
+            ...(service.description ? { description: { english: service.description, maxLength: 300 } } : {}),
+            tasks: { english: service.tasks ?? [], maxLength: MAX_TASK_LENGTH },
+          }}
+          value={service.translations}
+          label={t('admin.translations.editLabel', { name: service.name })}
+          onSave={(translations) => api.patch(`/admin/services/${service.id}`, { translations })}
+          onSaved={onChanged}
+        />
       </td>
       <td>{duration(service.durationMinutes)}</td>
       <td>
@@ -749,6 +761,13 @@ function TradeDetails({
           </div>
         </div>
         <ErrorText error={publish.error ?? removal.error ?? certificate.error} />
+        <TranslationEditor
+          fields={{ name: { english: category.name, maxLength: 60 } }}
+          value={category.translations}
+          label={t('admin.translations.editLabel', { name: category.name })}
+          onSave={(translations) => api.patch(`/admin/categories/${category.id}`, { translations })}
+          onSaved={onChanged}
+        />
 
         {removingService && (
           <div className="confirm stack" role="alertdialog" aria-labelledby="remove-service-title" aria-describedby="remove-service-text">

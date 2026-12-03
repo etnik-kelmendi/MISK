@@ -10,7 +10,7 @@ import type { AppContext } from '../context.js';
 import { onlyRow, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, type Message } from '../notifications/messages.js';
 import { CHANNELS, CONFIGURABLE, enqueue, fitBody, MAX_ATTEMPTS, subjectOf, type ConfigurableKind } from '../notifications/outbox.js';
 import { normalizePhone } from '../notifications/phone.js';
 import { nextPayoutDate, PAYOUT_INTERVALS, type PayoutInterval } from '../payments/payouts.js';
@@ -44,7 +44,7 @@ const postcodeParams = {
 /** One sample text per message, for "Send me a test". */
 function sampleText(kind: ConfigurableKind, timezone: string): string {
   const when = formatSlot(new Date(Date.now() + 24 * 3600 * 1000), timezone);
-  const samples: Record<ConfigurableKind, string> = {
+  const samples: Record<ConfigurableKind, Message> = {
     booking_confirmed: messages.bookingConfirmed('Lawn mowing', when),
     booking_reminder: messages.bookingReminder('Lawn mowing', when),
     pro_on_the_way: messages.proOnTheWay('Daniel'),
@@ -54,7 +54,7 @@ function sampleText(kind: ConfigurableKind, timezone: string): string {
     job_offer: messages.jobOffer('Lawn mowing', when, 3731),
     payout_sent: messages.payoutSent(3731, 'Lawn mowing', 'Friday'),
   };
-  return `[Test] ${samples[kind]}`;
+  return `[Test] ${samples[kind].text()}`;
 }
 
 export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {

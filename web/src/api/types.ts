@@ -43,6 +43,8 @@ export interface Service {
   isNew: boolean;
   /** What the pro ticks off on the job (D86); none means the service itself is the one task. */
   tasks?: string[];
+  /** Only in the control panel: name, description and tasks in German and Albanian (D131). */
+  translations?: ContentTranslations;
 }
 
 export interface Category {
@@ -1194,6 +1196,8 @@ export interface AdminCategory {
   pros: number;
   /** Approved pros with this trade. */
   verifiedPros: number;
+  /** The trade's name in German and Albanian (D131). */
+  translations?: ContentTranslations;
 }
 
 export type CatalogueChangeAction =
@@ -1278,7 +1282,22 @@ export interface PlanInput {
   /** Most paused weeks a year, 0 to 8; 0 means the plan cannot be paused (D77, D85). */
   maxPauseWeeks: number;
   proSharePct: number;
+  /** Name, tasks and extra in German and Albanian (D131); left out, the plan keeps the ones it has. */
+  translations?: ContentTranslations;
 }
+
+/** The languages the team translates trades, services and plans into (D131); English is the text itself. */
+export const CONTENT_LANGUAGES = ['de', 'sq'] as const;
+export type ContentLanguage = (typeof CONTENT_LANGUAGES)[number];
+
+/** One language's wording of a trade, service or plan; tasks are keyed by their English text (D131). */
+export interface ContentTranslation {
+  name?: string;
+  description?: string;
+  addonName?: string;
+  tasks?: Record<string, string>;
+}
+export type ContentTranslations = Partial<Record<ContentLanguage, ContentTranslation>>;
 
 export interface Plan extends PlanInput {
   id: string;

@@ -7,7 +7,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { isExclusionViolation, isUniqueViolation, uuidParams } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { logActivity } from '../settings/activity.js';
 import { moveTargets } from '../subscriptions/moves.js';
@@ -135,7 +135,7 @@ export async function proMoveVisit(deps: BookingDeps, visitId: string, proId: st
       client,
       visit.customer_id,
       'visit_move_answered',
-      messages.visitMovedByPro(visit.pro_name ?? 'Your pro', visit.plan_name, formatSlot(visit.starts_at, tz), formatSlot(target.startsAt, tz)),
+      messages.visitMovedByPro(visit.pro_name ?? term('person.yourPro'), visit.plan_name, formatSlot(visit.starts_at, tz), formatSlot(target.startsAt, tz)),
       { link: `/my-plans/${visit.subscription_id}` },
     );
   });
@@ -203,7 +203,7 @@ async function giveToStandIn(client: PoolClient, visit: DayOffVisit, candidate: 
     client,
     visit.customer_id,
     'plan_pro_changed',
-    messages.visitStandIn(visit.pro_name ?? 'Your pro', candidate.firstName ?? 'Another pro', visit.plan_name, when),
+    messages.visitStandIn(visit.pro_name ?? term('person.yourPro'), candidate.firstName ?? term('person.anotherPro'), visit.plan_name, when),
     { link: `/my-plans/${visit.subscription_id}` },
   );
   await enqueue(client, candidate.id, 'plan_pro_changed', messages.standInVisit(visit.plan_name, when, visit.address), {
@@ -261,7 +261,7 @@ export async function teamAssignStandIn(deps: BookingDeps, visitId: string, stan
       client,
       visit.pro_id,
       'plan_pro_changed',
-      messages.standInFound(candidate.firstName ?? 'Another pro', visit.plan_name, formatSlot(visit.starts_at, tz)),
+      messages.standInFound(candidate.firstName ?? term('person.anotherPro'), visit.plan_name, formatSlot(visit.starts_at, tz)),
     );
     await logActivity(client, {
       adminId,

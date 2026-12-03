@@ -34,6 +34,8 @@ import { catalogueRoutes } from './catalogue/routes.js';
 import type { Config } from './config.js';
 import type { AppContext } from './context.js';
 import { ApiError } from './errors.js';
+import { hasContentFields, loadContentDictionary, localizeContent } from './i18n/content.js';
+import { requestLanguage, SOURCE_LANGUAGE } from './i18n/language.js';
 import type { EmailSender } from './notifications/email.js';
 import { messages } from './notifications/messages.js';
 import type { SmsSender } from './notifications/sms.js';
@@ -57,6 +59,8 @@ import { supportIssueRoutes } from './support/issue-routes.js';
 import { uploadRoutes } from './uploads/uploads.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** The control panel's API: /admin and everything under it. */
+const ADMIN_PATH = /^\/admin(?:[/?]|$)/;
 
 export interface AppDependencies {
   config: Config;
@@ -91,7 +95,8 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
   const deliverCode: CodeDelivery = async (phone, code) => {
     if (sms) {
       try {
-        await sms(phone, messages.signInCode(code));
+        // Sent before the person is known, so in English like every text message (D110).
+        await sms(phone, messages.signInCode(code).text());
       } catch (error) {
         app.log.error({ event: 'sign_in_code_not_sent', err: error });
         throw new ApiError(502, 'sms_unavailable');
@@ -168,6 +173,17 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
       return reply.code(400).send({ error: 'file_missing' });
     }
     return reply.code(status).send({ error: 'request_failed' });
+  });
+
+  // Trades, services, tasks and plans in the language the app asks for with Accept-Language, English where the team has
+  // not translated them (D131). The control panel's own pages edit the English texts beside their translations, so
+  // /admin answers stay as stored.
+  app.addHook('preSerialization', async (request, _reply, payload: unknown) => {
+    const language = requestLanguage(request);
+    if (language === SOURCE_LANGUAGE || ADMIN_PATH.test(request.url) || !hasContentFields(payload)) {
+      return payload;
+    }
+    return localizeContent(payload, await loadContentDictionary(pool, language));
   });
 
   app.get('/health', async (request, reply) => {

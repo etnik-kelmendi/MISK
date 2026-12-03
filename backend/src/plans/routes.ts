@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { isForeignKeyViolation, uuidParams } from '../http.js';
+import { cleanTranslations, translationsSchema, type ContentTranslations } from '../i18n/content.js';
 import { logActivity } from '../settings/activity.js';
 import { planPriceTable } from '../subscriptions/service.js';
 
@@ -50,6 +51,8 @@ export interface PlanBody {
   pauseNoticeDays: number;
   maxPauseWeeks: number;
   proSharePct: number;
+  /** Name, tasks and extra in German and Albanian (D131). Left out, the plan keeps the translations it has. */
+  translations?: ContentTranslations;
 }
 
 export type MissingField = 'name' | 'category' | 'price' | 'tasks' | 'addonPrice' | 'addonName';
@@ -70,6 +73,7 @@ const planProperties = {
   maxPauseWeeks: { type: 'integer', minimum: 0, maximum: 8 },
   proSharePct: { type: 'integer', minimum: 50, maximum: 90 },
 } as const;
+const translationProperty = translationsSchema({ name: 80, addonName: 80, tasks: { max: 12, length: 60 } });
 
 export const PLAN_COLUMNS = `p.id, p.name, p.category_id AS "categoryId", c.name AS "categoryName", c.icon AS "categoryIcon",
   p.price_cents AS "priceCents", p.frequency, p.visit_minutes AS "visitMinutes", p.tasks,
@@ -79,6 +83,8 @@ export const PLAN_COLUMNS = `p.id, p.name, p.category_id AS "categoryId", c.name
   p.pro_share_pct AS "proSharePct", p.status,
   p.published_at AS "publishedAt", p.updated_at AS "updatedAt"`;
 export const PLAN_FROM = 'plans p LEFT JOIN categories c ON c.id = p.category_id';
+/** The control panel also edits the plan's German and Albanian (D131). */
+const ADMIN_PLAN_COLUMNS = `${PLAN_COLUMNS}, p.translations`;
 
 /**
  * A plan is in use while someone has it: an active (or overdue) subscription that has not ended, or one of
@@ -119,6 +125,8 @@ function clean(body: PlanBody) {
     pauseNoticeDays: body.pauseNoticeDays,
     maxPauseWeeks: body.maxPauseWeeks,
     proSharePct: body.proSharePct,
+    // Task translations are kept only for the tasks the plan lists.
+    translations: body.translations === undefined ? undefined : cleanTranslations(body.translations, tasks),
   };
 }
 
@@ -158,12 +166,12 @@ export async function planRoutes(app: FastifyInstance, ctx: AppContext) {
     type: 'object',
     required: Object.keys(planProperties),
     additionalProperties: false,
-    properties: planProperties,
+    properties: { ...planProperties, translations: translationProperty },
   } as const;
 
   async function loadPlan(id: string) {
     const found = await pool.query(
-      `SELECT ${PLAN_COLUMNS}, ${IN_USE_COLUMNS}
+      `SELECT ${ADMIN_PLAN_COLUMNS}, ${IN_USE_COLUMNS}
        FROM ${PLAN_FROM} WHERE p.id = $1 AND p.deleted_at IS NULL`,
       [id],
     );
@@ -190,7 +198,7 @@ export async function planRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get('/admin/plans', { preHandler: guards.admin }, async () => {
     const result = await pool.query(
-      `SELECT ${PLAN_COLUMNS}, ${IN_USE_COLUMNS}
+      `SELECT ${ADMIN_PLAN_COLUMNS}, ${IN_USE_COLUMNS}
        FROM ${PLAN_FROM} WHERE p.deleted_at IS NULL ORDER BY p.status DESC, p.name NULLS LAST`,
     );
     return { plans: result.rows };
@@ -208,12 +216,13 @@ export async function planRoutes(app: FastifyInstance, ctx: AppContext) {
     { preHandler: guards.admin, schema: { body: planSchema } },
     async (request, reply) => {
       try {
+        const plan = clean(request.body);
         const created = await pool.query<{ id: string }>(
           `INSERT INTO plans (name, category_id, price_cents, frequency, visit_minutes, tasks, addon_name,
              addon_price_cents, seasonal, season_from, season_to, min_term_months, pause_notice_days, max_pause_weeks,
-             pro_share_pct)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-          values(clean(request.body)),
+             pro_share_pct, translations)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+          [...values(plan), plan.translations ?? {}],
         );
         const id = created.rows[0]?.id ?? '';
         request.log.info({ event: 'plan_created', planId: id, by: currentUser(request).id });
@@ -239,12 +248,15 @@ export async function planRoutes(app: FastifyInstance, ctx: AppContext) {
         return reply.code(400).send({ error: 'plan_incomplete', missing });
       }
       try {
+        // Without new translations the plan keeps its own, for the tasks it still lists.
+        const translations = plan.translations ?? cleanTranslations(current.translations as ContentTranslations, plan.tasks);
         await pool.query(
           `UPDATE plans SET name = $2, category_id = $3, price_cents = $4, frequency = $5, visit_minutes = $6,
              tasks = $7, addon_name = $8, addon_price_cents = $9, seasonal = $10, season_from = $11, season_to = $12,
-             min_term_months = $13, pause_notice_days = $14, max_pause_weeks = $15, pro_share_pct = $16, updated_at = now()
+             min_term_months = $13, pause_notice_days = $14, max_pause_weeks = $15, pro_share_pct = $16,
+             translations = $17, updated_at = now()
            WHERE id = $1`,
-          [request.params.id, ...values(plan)],
+          [request.params.id, ...values(plan), translations],
         );
       } catch (error) {
         if (isForeignKeyViolation(error)) {

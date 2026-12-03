@@ -1232,8 +1232,9 @@ button.online:focus-visible { outline: 3px solid var(--info); outline-offset: 2p
 ol.tl { list-style: none; padding: 0; margin: 0; }
 .faq .lrow { font-weight: 600; }
 .faq-answer { margin: 0; padding: 0 14px 12px; font-weight: 500; }
-.help-contact .cta { text-decoration: none; }
-.help-bookings { font-size: 14px; min-height: 44px; text-decoration: none; }
+/* Help & support (D130): "Chat with us" spans the width of the questions above, with its note centred under it. */
+.help-chat { text-decoration: none; }
+.help-note { text-align: center; }
 /* The pro Application and Application status pages (D93). */
 ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .prohead .flow li { background: #2b3933; }
@@ -1424,3 +1425,8 @@ button.visit-row { cursor: pointer; }
 .visits-head { align-items: baseline; }
 /* The longest labels ("Überspringen") stay whole on the narrowest phones. */
 @media (max-width: 359px) { .plan-actions { gap: 6px; } .plan-action { font-size: 11.5px; letter-spacing: -0.02em; padding: 8px 2px; } }
+
+/* German and Albanian of a trade, service or plan in the control panel (D131): side by side, one under the other when narrow. */
+.translation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.translation-form { margin-top: 8px; }
+@media (max-width: 640px) { .translation-grid { grid-template-columns: 1fr; } }

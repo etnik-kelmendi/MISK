@@ -1,6 +1,7 @@
 import type { BookingDeps } from '../bookings/events.js';
 import type { Config } from '../config.js';
 import { withTransaction, type Queryable } from '../db.js';
+import { calendarDate, documentName, messages, type Message } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { addDays, EXPIRY_WARNING_DAYS, marketToday, type DocumentKind } from './checks.js';
 import { DOCUMENT_NAMES, logProAction } from './management.js';
@@ -21,12 +22,9 @@ export function readableDay(day: string): string {
   );
 }
 
-/** The short text for the app, push and (as a last resort) SMS. */
-export function expiringText(documentName: string, day: string): string {
-  return (
-    `MISK: your ${documentName} runs out on ${readableDay(day)}. Please upload the new one in the app before then. ` +
-    'Once it has run out, you get no new jobs until the new one is accepted.'
-  );
+/** The short text for the app, push and (as a last resort) SMS, in each reader's language (D131). */
+export function expiringText(kind: DocumentKind, day: string): Message {
+  return messages.documentExpiring(documentName(kind), calendarDate(day));
 }
 
 /** The email: which document, when it runs out, what to do, and what happens if nothing is done. */
@@ -73,7 +71,7 @@ export async function sendExpiringReminder(
     return false;
   }
   const name = DOCUMENT_NAMES[kind];
-  return enqueue(db, proId, 'document_expiring', expiringText(name, validUntil), {
+  return enqueue(db, proId, 'document_expiring', expiringText(kind, validUntil), {
     channels: { push: true, email: true, sms: pro.devices === 0 && !pro.email },
     email: expiringEmail(pro.firstName, name, validUntil, `${config.webOrigin}/pro/profile/documents`),
   });

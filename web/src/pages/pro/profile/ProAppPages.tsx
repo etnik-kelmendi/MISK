@@ -103,8 +103,8 @@ export interface ProHelpFacts {
 
 /**
  * Help & support in the pro app (D100): the pros' common questions, each opening its answer under it, with the
- * real numbers from Settings, then "Chat with us" and "Call", always both shown (shared with customers). "Chat with us"
- * opens the chat in the app and Reported issues the pro's reports (D126).
+ * real numbers from Settings, then "Chat with us" full width (shared with customers; no "Call", D130), which opens the
+ * chat in the app, and Reported issues, the pro's reports (D126).
  */
 export function ProHelpPage() {
   const { t } = useTranslation();
@@ -170,7 +170,7 @@ export function ProHelpPage() {
               <SupportContact
                 support={facts.support}
                 mailSubject={t('proHelp.mailSubject')}
-                chatClassName="cta dark grow"
+                chatClassName="cta dark"
                 chatTo={`${PRO_HELP_PATH}/chat`}
               />
               <Link to={`${PRO_HELP_PATH}/issues`} className="cta ghost">

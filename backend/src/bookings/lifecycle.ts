@@ -3,7 +3,7 @@ import { nextPayoutDate, type PayoutInterval } from '../payments/payouts.js';
 import { marketToday } from '../pros/checks.js';
 import { withTransaction } from '../db.js';
 import { conflict, notFound } from '../errors.js';
-import { bookingWhen, formatSlot, messages } from '../notifications/messages.js';
+import { bookingWhen, calendarDay, formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { FREE_CANCEL_LATE_MINUTES, loadArrival } from './arrival.js';
 import { offerNext } from './dispatch.js';
@@ -459,7 +459,7 @@ export async function payPro(deps: BookingDeps, bookingId: string): Promise<void
           payout.id,
           transferId,
         ]);
-        const bankDay = formatDay(nextPayoutDate(booking.interval, marketToday(deps.config.timezone)));
+        const bankDay = calendarDay(nextPayoutDate(booking.interval, marketToday(deps.config.timezone)));
         await enqueue(client, booking.pro_id, 'payout_sent', messages.payoutSent(payout.amount_cents, booking.service_name, bankDay));
       });
     } catch (error) {
@@ -471,13 +471,6 @@ export async function payPro(deps: BookingDeps, bookingId: string): Promise<void
       ]);
     }
   }
-}
-
-/** "Fri 13 Nov", for messages about a calendar day. */
-function formatDay(day: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(
-    new Date(`${day}T12:00:00Z`),
-  );
 }
 
 /** Charges completed bookings once their 24 hours have passed without an open problem, and pays the pros. */

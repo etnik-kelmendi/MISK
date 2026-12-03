@@ -2675,6 +2675,18 @@
           "do": "Reopen issue"
         }
       }
+    },
+    "translations": {
+      "title": "Translations",
+      "name": "Name",
+      "description": "Description",
+      "addonName": "Extra",
+      "tasks": "Tasks",
+      "progress": "{{language}} {{done}}/{{total}}",
+      "hint": "What the apps show in German and Albanian. A field left empty shows the English text.",
+      "save": "Save translations",
+      "saved": "Translations saved.",
+      "editLabel": "Edit the translations of {{name}}"
     }
   },
   "signUp": {

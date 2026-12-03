@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
-import { MIN_TERMS, type AdminCategory, type Frequency, type MinTerm, type Plan, type PlanInput } from '../../api/types';
+import {
+  MIN_TERMS,
+  type AdminCategory,
+  type ContentTranslations,
+  type Frequency,
+  type MinTerm,
+  type Plan,
+  type PlanInput,
+} from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
@@ -10,6 +18,7 @@ import { NumberStepper } from '../../components/NumberStepper';
 import { ResourceState } from '../../components/ResourceState';
 import { euro, parseEuroToCents } from '../../lib/format';
 import { useAction } from '../../lib/useAction';
+import { cleanContentTranslations, TranslationFields, TranslationSummary, type TranslatableFields } from './ContentTranslations';
 
 export const FREQUENCIES: Frequency[] = ['every_2_weeks', 'weekly', 'twice_weekly', 'three_times_weekly'];
 /** Average visits a month, as the API counts them. */
@@ -288,6 +297,8 @@ interface Draft {
   pauseNoticeDays: number;
   maxPauseWeeks: number;
   proSharePct: number;
+  /** Name, tasks and extra in German and Albanian (D131). */
+  translations: ContentTranslations;
 }
 
 function toDraft(plan: Plan | null): Draft {
@@ -307,6 +318,7 @@ function toDraft(plan: Plan | null): Draft {
       pauseNoticeDays: DEFAULT_PAUSE_NOTICE_DAYS,
       maxPauseWeeks: DEFAULT_PAUSE_WEEKS,
       proSharePct: 70,
+      translations: {},
     };
   }
   return {
@@ -325,6 +337,7 @@ function toDraft(plan: Plan | null): Draft {
     pauseNoticeDays: clamp(plan.pauseNoticeDays, MIN_PAUSE_NOTICE_DAYS, MAX_PAUSE_NOTICE_DAYS),
     maxPauseWeeks: clamp(plan.maxPauseWeeks, 0, 8),
     proSharePct: plan.proSharePct,
+    translations: plan.translations ?? {},
   };
 }
 
@@ -344,6 +357,8 @@ function inputOf(draft: Draft): PlanInput {
     pauseNoticeDays: draft.pauseNoticeDays,
     maxPauseWeeks: draft.maxPauseWeeks,
     proSharePct: draft.proSharePct,
+    // Only for the tasks the plan lists; a removed task's translation goes with it.
+    translations: cleanContentTranslations(draft.translations, draft.tasks),
   };
 }
 
@@ -375,6 +390,12 @@ function PlanEditor({ plan, categories }: { plan: Plan | null; categories: Admin
     else navigate('/admin/plans');
   };
 
+  // What the team can write in German and Albanian (D131): the name, each task and the extra.
+  const translatable: TranslatableFields = {
+    name: { english: draft.name, maxLength: 80 },
+    ...(draft.addonName.trim() ? { addonName: { english: draft.addonName, maxLength: 80 } } : {}),
+    tasks: { english: draft.tasks, maxLength: 60 },
+  };
   const priceCents = parseEuroToCents(draft.price);
   const addonPriceCents = draft.addonName.trim() ? parseEuroToCents(draft.addonPrice) : null;
   const addonInvalid = draft.addonName.trim() !== '' && addonPriceCents === null;
@@ -831,6 +852,17 @@ function PlanEditor({ plan, categories }: { plan: Plan | null; categories: Admin
             />
             {fieldError('addonPrice')}
           </div>
+
+          <details className="af full">
+            <summary>
+              <span className="b">{t('admin.translations.title')}</span>{' '}
+              <span className="hint">
+                <TranslationSummary fields={translatable} value={draft.translations} />
+              </span>
+            </summary>
+            <p className="hint">{t('admin.translations.hint')}</p>
+            <TranslationFields fields={translatable} value={draft.translations} onChange={(next) => set('translations', next)} />
+          </details>
 
           <div className="af">
             <span id="plan-seasonal-label">{t('admin.plans.fields.seasonal')}</span>

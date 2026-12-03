@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProAvailability, ProProfile } from '../../../api/types';
 import { setAppLanguage } from '../../../i18n';
@@ -175,6 +175,51 @@ describe('Language (D110)', () => {
     // The whole app switches at once, without a reload.
     expect(await screen.findByRole('heading', { level: 1, name: 'Sprache' })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('de');
+  });
+
+  it('loads what the page shows again in the new language, straight away and without signing in again (D131)', async () => {
+    const api = proApi();
+    // The API answers trades in the language the app asks for with Accept-Language.
+    const asked = () => api.languages.at(-1) ?? null;
+    api.on('GET /pro/profile', () => ({
+      body: { profile: { ...profile, tradeNames: [asked() === 'de' ? 'Gartenarbeit' : 'Gardening'] } },
+    }));
+    api.on('GET /inbox', () => ({
+      body: {
+        messages: [
+          {
+            id: 'm1',
+            kind: 'pro_account',
+            body:
+              asked() === 'de'
+                ? 'MISK: neue Aufträge sind für dich wieder eingeschaltet.'
+                : 'MISK: new jobs are switched on again for you.',
+            link: null,
+            read: true,
+            createdAt: '2026-11-05T09:00:00Z',
+          },
+        ],
+        unread: 0,
+      },
+    }));
+    renderAt('/pro/profile');
+    const head = (await screen.findByRole('heading', { level: 1, name: 'Daniel K.' })).closest('header');
+    if (!head) throw new Error('No header');
+    await waitFor(() => expect(head).toHaveTextContent('Gardening'));
+    expect(api.languages.every((language) => language === 'en')).toBe(true);
+
+    const before = api.calls.length;
+    await act(() => setAppLanguage('de'));
+    await waitFor(() => expect(head).toHaveTextContent('Gartenarbeit'));
+    const after = api.calls.slice(before).map((call, index) => [call, api.languages[before + index]]);
+    expect(after).toEqual(
+      expect.arrayContaining([
+        ['GET /pro/profile', 'de'],
+        ['GET /inbox', 'de'],
+        ['GET /catalogue', 'de'],
+      ]),
+    );
+    expect(after.every(([, language]) => language === 'de')).toBe(true);
   });
 
   it('shows the error and keeps the language when saving fails', async () => {

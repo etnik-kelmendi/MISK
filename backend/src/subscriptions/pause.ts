@@ -4,7 +4,7 @@ import type { BookingDeps } from '../bookings/events.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { isExclusionViolation, isUniqueViolation } from '../http.js';
-import { formatDay, formatSlot, messages } from '../notifications/messages.js';
+import { formatDay, formatSlot, messages, term, type When } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { VISITS_PER_MONTH } from '../plans/routes.js';
 import { PLANNING_DAYS, SUBSCRIPTION_PATTERN, patternOf, planVisits, plannedStarts, type SubscriptionRow } from './service.js';
@@ -360,7 +360,7 @@ export async function createPause(
       const fromText = formatDay(from, tz);
       const toText = formatDay(to, tz);
       await enqueue(client, subscription.customer_id, 'plan_paused', messages.planPaused(subscription.plan_name, fromText, toText, creditCents));
-      const byPro = new Map<string, string[]>();
+      const byPro = new Map<string, When[]>();
       if (subscription.pro_id) {
         byPro.set(subscription.pro_id, []);
       }
@@ -368,7 +368,7 @@ export async function createPause(
       for (const visit of planned.filter((v) => v.status !== 'skipped')) {
         byPro.set(visit.pro_id, [...(byPro.get(visit.pro_id) ?? []), formatSlot(visit.starts_at, tz)]);
       }
-      const customerName = subscription.customer_name ?? 'Your customer';
+      const customerName = subscription.customer_name ?? term('person.yourCustomer');
       for (const [proId, visits] of byPro) {
         await enqueue(client, proId, 'plan_paused', messages.planPausedForPro(customerName, subscription.plan_name, fromText, toText, visits), {
           channels: PRO_CHANNELS,
@@ -546,7 +546,7 @@ export async function callOffPause(
           subscription.pro_id,
           'plan_pause_called_off',
           messages.planPauseCalledOffForPro(
-            subscription.customer_name ?? 'Your customer',
+            subscription.customer_name ?? term('person.yourCustomer'),
             subscription.plan_name,
             back.map((visit) => formatSlot(visit.starts_at, tz)),
           ),

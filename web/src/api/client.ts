@@ -58,11 +58,22 @@ export interface Api {
   onSuspended(listener: (suspension: Suspension) => void): () => void;
 }
 
-export function createApi(baseUrl: string): Api {
+export interface ApiOptions {
+  /**
+   * The language the app is shown in, sent as Accept-Language with every request so the API answers trades, services,
+   * plans and messages in it (D131). Read on each request, so a language change applies to the next one.
+   */
+  language?: () => string;
+}
+
+export function createApi(baseUrl: string, options: ApiOptions = {}): Api {
   const suspendedListeners = new Set<(suspension: Suspension) => void>();
 
   async function send<T>(path: string, init: RequestInit): Promise<T> {
-    const response = await fetch(`${baseUrl}${path}`, { ...init, credentials: 'include' });
+    const headers = new Headers(init.headers);
+    const language = options.language?.();
+    if (language) headers.set('Accept-Language', language);
+    const response = await fetch(`${baseUrl}${path}`, { ...init, headers, credentials: 'include' });
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
       const code = typeof body?.error === 'string' ? body.error : undefined;

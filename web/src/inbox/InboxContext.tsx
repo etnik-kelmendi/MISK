@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { useApi } from '../api/ApiContext';
 import type { Inbox, InboxMessage, InboxUnread } from '../api/types';
@@ -150,6 +151,10 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         loaded.current = { unread: data.unread, newestId: data.messages[0]?.id ?? null };
         announced.current ??= rememberedIds();
         const seen = announced.current;
+        // A message already announced shows its newest wording, e.g. in the language the app was just switched to (D131).
+        setFresh((current) =>
+          current.length === 0 ? current : current.map((m) => data.messages.find((latest) => latest.id === m.id) ?? m),
+        );
         const arrived = data.messages.filter((m) => !m.read && !seen.has(m.id));
         if (arrived.length > 0) {
           for (const m of arrived) seen.add(m.id);
@@ -180,7 +185,10 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     );
   }, [api, reload]);
 
-  useEffect(reload, [reload]);
+  // Loaded again when the app's language changes, as the API words each message in the app's language (D131).
+  const { i18n } = useTranslation();
+  const language = i18n.language;
+  useEffect(() => reload(), [reload, language]);
   usePolling(check, INBOX_REFRESH_MS);
   // Coming back to the app checks at once, so a job given while it was in the background shows up.
   useEffect(() => {

@@ -4,7 +4,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { isUniqueViolation, uuidParams } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { withdrawOffers } from '../pros/management.js';
 import { addReport } from '../support/issues.js';
@@ -97,7 +97,7 @@ export async function proCancelJob(
     await client.query('DELETE FROM booking_task_checks WHERE booking_id = $1', [bookingId]);
     await setStatus(client, bookingId, 'searching', ', pro_id = NULL');
     const when = formatSlot(job.starts_at, deps.config.timezone);
-    await enqueue(client, job.customer_id, 'pro_assigned', messages.proCancelledJob(job.service_name, when, job.pro_name ?? 'Your pro'));
+    await enqueue(client, job.customer_id, 'pro_assigned', messages.proCancelledJob(job.service_name, when, job.pro_name ?? term('person.yourPro')));
     // The team's confirmed assignment (D88) ended with the pro: setStatus cleared the lock, so the team can pick again.
     await logAction(client, bookingId, null, 'pro_cancelled', {
       proName: job.pro_name,
@@ -278,7 +278,7 @@ export async function proJobActionRoutes(app: FastifyInstance, ctx: AppContext) 
             client,
             job.customer_id,
             'chat_message',
-            messages.proWaitingAtDoor(pro.firstName ?? 'Your pro', job.service_name, job.address),
+            messages.proWaitingAtDoor(pro.firstName ?? term('person.yourPro'), job.service_name, job.address),
             { link: `/bookings/${request.params.id}/chat` },
           );
         }

@@ -3,6 +3,7 @@ import { currentUser } from '../auth/guard.js';
 import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { conflict, notFound } from '../errors.js';
+import { messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { marketToday } from './checks.js';
 import { logProAction } from './management.js';
@@ -11,12 +12,6 @@ import { logProAction } from './management.js';
 export const WORK_LINK = '/pro/profile/work';
 export const TRADE_NOTE_MAX_LENGTH = 300;
 
-/** The texts the pro gets about a trade they added (D100). */
-export const tradeMessages = {
-  approved: (trade: string) => `MISK: ${trade} is now one of your trades. You get job offers in it from now on.`,
-  declined: (trade: string, note: string | null) =>
-    `MISK could not add ${trade} to your trades${note ? `: ${note.replace(/[.!?]+$/, '')}.` : '.'} Questions? Contact pro support in the app.`,
-};
 
 const tradeParams = {
   type: 'object',
@@ -64,7 +59,7 @@ export async function tradeReviewRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         await client.query('UPDATE pro_trades SET approved = true WHERE pro_id = $1 AND category_id = $2', [proId, categoryId]);
         await logProAction(client, proId, adminId, 'trade_approved', { trade: trade.name });
-        await enqueue(client, proId, 'pro_account', tradeMessages.approved(trade.name), { link: WORK_LINK });
+        await enqueue(client, proId, 'pro_account', messages.tradeApproved(trade.name), { link: WORK_LINK });
       });
       request.log.info({ event: 'pro_trade_approved', proId, categoryId, by: adminId });
       return { ok: true };
@@ -100,7 +95,7 @@ export async function tradeReviewRoutes(app: FastifyInstance, ctx: AppContext) {
           throw conflict('trade_not_pending');
         }
         await logProAction(client, proId, adminId, 'trade_declined', { trade: trade.name, note });
-        await enqueue(client, proId, 'pro_account', tradeMessages.declined(trade.name, note), { link: WORK_LINK });
+        await enqueue(client, proId, 'pro_account', messages.tradeDeclined(trade.name, note), { link: WORK_LINK });
       });
       request.log.info({ event: 'pro_trade_declined', proId, categoryId, by: adminId });
       return { ok: true };

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from './client';
 
@@ -20,9 +21,15 @@ export function useApiErrorHandler() {
 
 type ResourceState<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' };
 
-/** Loads data for a page. Pass a stable `load`, and it reloads whenever `load` changes. */
+/**
+ * Loads data for a page. Pass a stable `load`, and it reloads whenever `load` changes, and whenever the app's language
+ * changes: the API answers trades, services, plans and messages in the app's language (D131), so what was loaded in the
+ * old one is loaded again. The page keeps showing what it has until the new answer arrives.
+ */
 export function useResource<T>(load: () => Promise<T>) {
   const handleError = useApiErrorHandler();
+  const { i18n } = useTranslation();
+  const language = i18n.language;
   const [state, setState] = useState<ResourceState<T>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -44,7 +51,7 @@ export function useResource<T>(load: () => Promise<T>) {
     return () => {
       current = false;
     };
-  }, [load, attempt, handleError]);
+  }, [load, attempt, handleError, language]);
 
   const reload = useCallback(() => {
     setState((previous) => (previous.status === 'error' ? { status: 'loading' } : previous));

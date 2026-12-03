@@ -3,7 +3,7 @@ import { logAction } from '../bookings/admin-routes.js';
 import { offerNext } from '../bookings/dispatch.js';
 import { setStatus, type BookingDeps } from '../bookings/events.js';
 import { withTransaction, type Queryable } from '../db.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { documentName, formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import {
   chooseRegularPro,
@@ -158,7 +158,7 @@ async function movePlan(client: PoolClient, deps: BookingDeps, subscriptionId: s
   }
   await planVisits(client, { ...plan, pro_id: newPro }, deps.config.timezone, plan.status === 'awaiting_payment' ? 'pending' : 'planned');
   const name = await client.query<{ first_name: string | null }>('SELECT first_name FROM users WHERE id = $1', [newPro]);
-  await enqueue(client, plan.customer_id, 'plan_pro_changed', messages.planProReplaced(plan.plan_name, name.rows[0]?.first_name ?? 'A new pro'));
+  await enqueue(client, plan.customer_id, 'plan_pro_changed', messages.planProReplaced(plan.plan_name, name.rows[0]?.first_name ?? term('person.newPro')));
   await enqueue(client, newPro, 'plan_pro_changed', messages.newRegularCustomer(plan.plan_name));
   deps.log.info({ event: 'plan_pro_changed', subscriptionId, from: oldProId, to: newPro });
   return true;
@@ -185,7 +185,7 @@ export async function documentExpiryTick(deps: BookingDeps): Promise<number> {
   );
   for (const row of moved.rows) {
     await logProAction(deps.pool, row.user_id, null, 'moved_to_pending', { documents: row.kinds });
-    await enqueue(deps.pool, row.user_id, 'pro_documents', messages.documentsExpired(row.kinds.map((k) => DOCUMENT_NAMES[k]).join(' and ')));
+    await enqueue(deps.pool, row.user_id, 'pro_documents', messages.documentsExpired(row.kinds.map((k) => documentName(k))));
     await withdrawOffers(deps, row.user_id);
     deps.log.warn({ event: 'pro_documents_expired', proId: row.user_id, documents: row.kinds });
   }

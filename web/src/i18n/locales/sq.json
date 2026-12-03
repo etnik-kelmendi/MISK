@@ -2675,6 +2675,18 @@
           "do": "Rihap problemin"
         }
       }
+    },
+    "translations": {
+      "title": "Përkthimet",
+      "name": "Emri",
+      "description": "Përshkrimi",
+      "addonName": "Shtesa",
+      "tasks": "Detyrat",
+      "progress": "{{language}} {{done}}/{{total}}",
+      "hint": "Çfarë shfaqin aplikacionet në gjermanisht dhe shqip. Një fushë e lënë bosh shfaq tekstin në anglisht.",
+      "save": "Ruaj përkthimet",
+      "saved": "Përkthimet u ruajtën.",
+      "editLabel": "Ndrysho përkthimet e {{name}}"
     }
   },
   "signUp": {

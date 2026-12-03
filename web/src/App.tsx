@@ -8,6 +8,7 @@ import { AuthProvider } from './auth/AuthContext';
 import { RequireRole } from './auth/RequireRole';
 import { SuspendedGate } from './auth/SuspendedScreen';
 import type { AppConfig, Site } from './config';
+import i18n from './i18n';
 import { AccountDeletedPage } from './pages/AccountDeletedPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { AdminBookingRedirect } from './pages/admin/AdminBookingPage';
@@ -346,7 +347,8 @@ export function AppRoutes({ site }: { site: Site }) {
 }
 
 export function App({ config }: { config: AppConfig }) {
-  const api = useMemo(() => createApi(config.apiBaseUrl), [config.apiBaseUrl]);
+  // Every request says which language the app is in, so trades, services, plans and messages come in it (D131).
+  const api = useMemo(() => createApi(config.apiBaseUrl, { language: () => i18n.language }), [config.apiBaseUrl]);
   const router = useMemo(() => createBrowserRouter([{ path: '*', element: <AppRoutes site={config.site} /> }]), [config.site]);
   return (
     <ApiProvider api={api} config={config}>

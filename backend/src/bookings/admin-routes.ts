@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { onlyRow, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { isExclusionViolation, uuidParams } from '../http.js';
-import { bookingWhen, formatSlot, messages } from '../notifications/messages.js';
+import { bookingWhen, formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { offerNext } from './dispatch.js';
 import { setStatus, type BookingDeps } from './events.js';
@@ -245,7 +245,7 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
           client,
           booking.customer_id,
           'pro_assigned',
-          messages.proAssigned(booking.service_name, when, onlyRow(pro).firstName ?? 'Your pro'),
+          messages.proAssigned(booking.service_name, when, onlyRow(pro).firstName ?? term('person.yourPro')),
         );
         await enqueue(client, targetPro, 'job_offer', messages.assignedByTeam(booking.service_name, when));
         await logAction(client, bookingId, adminId, 'assigned', {

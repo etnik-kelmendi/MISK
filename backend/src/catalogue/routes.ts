@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 import { isForeignKeyViolation, isUniqueViolation, uuidParams } from '../http.js';
 import { onlyRow, withTransaction, type Queryable } from '../db.js';
+import { cleanTranslations, translationsSchema, type ContentTranslations } from '../i18n/content.js';
 import { logActivity } from '../settings/activity.js';
 
 /** A service added this recently is marked "New", in the control panel and in the app. */
@@ -55,6 +56,9 @@ const SERVICE_COLUMNS = `s.id, s.category_id AS "categoryId", s.name, s.descript
   s.duration_minutes AS "durationMinutes", s.size_small_pct AS "sizeSmallPct", s.size_medium_pct AS "sizeMediumPct",
   s.size_large_pct AS "sizeLargePct", s.sort_order AS "sortOrder", s.active, s.pricing, s.tasks,
   s.created_at > now() - make_interval(days => ${NEW_SERVICE_DAYS}) AS "isNew"`;
+/** The control panel also edits each service's German and Albanian (D131). */
+const ADMIN_SERVICE_COLUMNS = `${SERVICE_COLUMNS}, s.translations`;
+const ADMIN_CATEGORY_COLUMNS = 'id, slug, name, icon, sort_order AS "sortOrder", active, needs_certificate AS "needsCertificate", translations';
 
 const categoryProperties = {
   slug: { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 40 },
@@ -64,6 +68,8 @@ const categoryProperties = {
   active: { type: 'boolean' },
   // Whether pros of this trade must upload a trade certificate (D93); cleaning needs none.
   needsCertificate: { type: 'boolean' },
+  // The trade's name in German and Albanian (D131).
+  translations: translationsSchema({ name: 60 }),
 } as const;
 
 /** A service lists at most this many tasks for the pro, each this long at most (D86). */
@@ -89,9 +95,19 @@ const serviceProperties = {
     maxItems: MAX_SERVICE_TASKS,
     items: { type: 'string', minLength: 1, maxLength: MAX_TASK_LENGTH, pattern: '\\S' },
   },
+  // Name, description and tasks in German and Albanian (D131); tasks keyed by their English text.
+  translations: translationsSchema({ name: 80, description: 300, tasks: { max: MAX_SERVICE_TASKS, length: MAX_TASK_LENGTH } }),
 } as const;
 
-type CategoryBody = { slug?: string; name: string; icon: string; sortOrder?: number; active?: boolean; needsCertificate?: boolean };
+type CategoryBody = {
+  slug?: string;
+  name: string;
+  icon: string;
+  sortOrder?: number;
+  active?: boolean;
+  needsCertificate?: boolean;
+  translations?: ContentTranslations;
+};
 type ServiceBody = {
   categoryId: string;
   name: string;
@@ -105,6 +121,7 @@ type ServiceBody = {
   active?: boolean;
   pricing?: 'fixed' | 'hourly';
   tasks?: string[];
+  translations?: ContentTranslations;
 };
 
 /** Trims each task and drops repeats, keeping the order the team gave. */
@@ -112,7 +129,15 @@ export function normalizeTasks(tasks: string[]): string[] {
   return [...new Set(tasks.map((task) => task.trim()).filter((task) => task.length > 0))];
 }
 
-const CATEGORY_FIELDS: Record<string, string> = { slug: 'slug', name: 'name', icon: 'icon', sortOrder: 'sort_order', active: 'active', needsCertificate: 'needs_certificate' };
+const CATEGORY_FIELDS: Record<string, string> = {
+  slug: 'slug',
+  name: 'name',
+  icon: 'icon',
+  sortOrder: 'sort_order',
+  active: 'active',
+  needsCertificate: 'needs_certificate',
+  translations: 'translations',
+};
 const SERVICE_FIELDS: Record<string, string> = {
   categoryId: 'category_id',
   name: 'name',
@@ -126,6 +151,7 @@ const SERVICE_FIELDS: Record<string, string> = {
   active: 'active',
   pricing: 'pricing',
   tasks: 'tasks',
+  translations: 'translations',
 };
 
 /** Builds "col = $n" pairs from a validated body, using only the columns in `fields`. */
@@ -182,6 +208,7 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
     const [categories, services, settings, changes] = await Promise.all([
       pool.query(
         `SELECT c.id, c.slug, c.name, c.icon, c.sort_order AS "sortOrder", c.active, c.needs_certificate AS "needsCertificate",
+           c.translations,
            (SELECT count(*)::int FROM services s WHERE s.category_id = c.id AND s.active) AS "visibleServices",
            (SELECT count(*)::int FROM services s WHERE s.category_id = c.id AND s.removed_at IS NULL) AS "totalServices",
            (SELECT count(*)::int FROM pro_trades t JOIN pro_profiles p ON p.user_id = t.pro_id
@@ -191,7 +218,7 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
          FROM categories c ORDER BY c.sort_order, c.name`,
       ),
       // Removed services stay only for the bookings made with them.
-      pool.query(`SELECT ${SERVICE_COLUMNS} FROM services s WHERE s.removed_at IS NULL ORDER BY s.sort_order, s.name`),
+      pool.query(`SELECT ${ADMIN_SERVICE_COLUMNS} FROM services s WHERE s.removed_at IS NULL ORDER BY s.sort_order, s.name`),
       pool.query<{ proSharePct: number }>('SELECT pro_share_pct AS "proSharePct" FROM settings'),
       pool.query(
         `SELECT ch.id, ch.category_id AS "categoryId", ch.service_id AS "serviceId", ch.action, ch.details,
@@ -230,10 +257,10 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
           const category = await withTransaction(pool, async (client) => {
             const result = await client.query<{ id: string }>(
               // Without a chosen place, a new trade goes to the end of the order the app shows (D89).
-              `INSERT INTO categories (slug, name, icon, sort_order, active, needs_certificate)
-               VALUES ($1, $2, $3, COALESCE($4, (SELECT COALESCE(max(sort_order) + 1, 0) FROM categories)), $5, $6)
-               RETURNING id, slug, name, icon, sort_order AS "sortOrder", active, needs_certificate AS "needsCertificate"`,
-              [slug, name.trim(), icon, sortOrder ?? null, active, needsCertificate],
+              `INSERT INTO categories (slug, name, icon, sort_order, active, needs_certificate, translations)
+               VALUES ($1, $2, $3, COALESCE($4, (SELECT COALESCE(max(sort_order) + 1, 0) FROM categories)), $5, $6, $7)
+               RETURNING ${ADMIN_CATEGORY_COLUMNS}`,
+              [slug, name.trim(), icon, sortOrder ?? null, active, needsCertificate, cleanTranslations(request.body.translations)],
             );
             const row = onlyRow(result);
             await logChange(client, { adminId: currentUser(request).id, categoryId: row.id, action: 'trade_added', details: { name: name.trim() } });
@@ -282,9 +309,7 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
           [ids],
         );
         await logActivity(client, { adminId, area: 'catalogue', action: 'trades_reordered', details: { count: ids.length } });
-        const result = await client.query(
-          'SELECT id, slug, name, icon, sort_order AS "sortOrder", active, needs_certificate AS "needsCertificate" FROM categories ORDER BY sort_order, name',
-        );
+        const result = await client.query(`SELECT ${ADMIN_CATEGORY_COLUMNS} FROM categories ORDER BY sort_order, name`);
         return result.rows;
       });
       request.log.info({ event: 'trades_reordered', by: adminId });
@@ -351,7 +376,8 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (request) => {
-      const set = updateSet(request.body, CATEGORY_FIELDS, 2);
+      const body = request.body.translations ? { ...request.body, translations: cleanTranslations(request.body.translations) } : request.body;
+      const set = updateSet(body, CATEGORY_FIELDS, 2);
       try {
         const category = await withTransaction(pool, async (client) => {
           const before = await client.query<{ active: boolean }>('SELECT active FROM categories WHERE id = $1 FOR UPDATE', [
@@ -362,7 +388,7 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
             throw notFound();
           }
           const result = await client.query(
-            `UPDATE categories SET ${set.sql} WHERE id = $1 RETURNING id, slug, name, icon, sort_order AS "sortOrder", active, needs_certificate AS "needsCertificate"`,
+            `UPDATE categories SET ${set.sql} WHERE id = $1 RETURNING ${ADMIN_CATEGORY_COLUMNS}`,
             [request.params.id, ...set.values],
           );
           const { active, ...rest } = request.body;
@@ -375,7 +401,10 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
             });
           }
           if (Object.keys(rest).length > 0) {
-            await logChange(client, { adminId, categoryId: request.params.id, action: 'trade_edited', details: rest });
+            // The log names the changed translations' languages, not their whole text.
+            const { translations, ...fields } = rest;
+            const details = translations ? { ...fields, translations: Object.keys(cleanTranslations(translations)) } : fields;
+            await logChange(client, { adminId, categoryId: request.params.id, action: 'trade_edited', details });
           }
           return result.rows[0];
         });
@@ -404,12 +433,13 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
     },
     async (request, reply) => {
       const b = request.body;
+      const tasks = normalizeTasks(b.tasks ?? []);
       try {
         const service = await withTransaction(pool, async (client) => {
           const result = await client.query<{ id: string }>(
           `INSERT INTO services AS s (category_id, name, description, price_cents, duration_minutes,
-             size_small_pct, size_medium_pct, size_large_pct, sort_order, active, pricing, tasks)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${SERVICE_COLUMNS}`,
+             size_small_pct, size_medium_pct, size_large_pct, sort_order, active, pricing, tasks, translations)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${ADMIN_SERVICE_COLUMNS}`,
           [
             b.categoryId,
             b.name.trim(),
@@ -422,7 +452,8 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
             b.sortOrder ?? 0,
             b.active ?? true,
             b.pricing ?? 'fixed',
-            normalizeTasks(b.tasks ?? []),
+            tasks,
+            cleanTranslations(b.translations, tasks),
           ],
           );
           const row = onlyRow(result);
@@ -503,21 +534,32 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (request) => {
-      const body = request.body.tasks ? { ...request.body, tasks: normalizeTasks(request.body.tasks) } : request.body;
-      const set = updateSet(body, SERVICE_FIELDS, 2);
+      const tasks = request.body.tasks ? normalizeTasks(request.body.tasks) : undefined;
       try {
         // Bookings keep the price they were made at, so a new price only applies to new bookings.
         const service = await withTransaction(pool, async (client) => {
-          const before = await client.query<{ category_id: string; price_cents: number; active: boolean }>(
-            'SELECT category_id, price_cents, active FROM services WHERE id = $1 AND removed_at IS NULL FOR UPDATE',
-            [request.params.id],
-          );
+          const before = await client.query<{
+            category_id: string;
+            price_cents: number;
+            active: boolean;
+            tasks: string[];
+            translations: ContentTranslations;
+          }>('SELECT category_id, price_cents, active, tasks, translations FROM services WHERE id = $1 AND removed_at IS NULL FOR UPDATE', [
+            request.params.id,
+          ]);
           const old = before.rows[0];
           if (!old) {
             throw notFound();
           }
+          // Task translations follow the English tasks (D131): new translations are kept for the tasks the service has,
+          // and changed tasks drop the translations of the tasks they no longer list.
+          const translations =
+            request.body.translations !== undefined || tasks !== undefined
+              ? cleanTranslations(request.body.translations ?? old.translations, tasks ?? old.tasks)
+              : undefined;
+          const set = updateSet({ ...request.body, tasks, translations }, SERVICE_FIELDS, 2);
           const result = await client.query<{ categoryId: string }>(
-            `UPDATE services s SET ${set.sql} WHERE id = $1 RETURNING ${SERVICE_COLUMNS}`,
+            `UPDATE services s SET ${set.sql} WHERE id = $1 RETURNING ${ADMIN_SERVICE_COLUMNS}`,
             [request.params.id, ...set.values],
           );
           const row = onlyRow(result);

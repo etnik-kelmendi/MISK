@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { onlyRow, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
-import { messages } from '../notifications/messages.js';
+import { messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 import { acceptOffer, declineOffer, flexibleStarts } from './dispatch.js';
@@ -221,7 +221,7 @@ export async function proJobRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         await setStatus(client, request.params.id, status);
         if (status === 'on_the_way') {
-          await enqueue(client, job.customer_id, 'pro_on_the_way', messages.proOnTheWay(pro.firstName ?? 'Your pro'), {
+          await enqueue(client, job.customer_id, 'pro_on_the_way', messages.proOnTheWay(pro.firstName ?? term('person.yourPro')), {
             link: `/bookings/${request.params.id}`,
           });
           return null;

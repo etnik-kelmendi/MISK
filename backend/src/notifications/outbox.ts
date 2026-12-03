@@ -1,7 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
 import type { Queryable } from '../db.js';
+import { loadContentDictionary } from '../i18n/content.js';
+import { accountLanguage, SOURCE_LANGUAGE } from '../i18n/language.js';
 import type { EmailSender } from './email.js';
+import { Message } from './messages.js';
 import { proTopicOf, topicOf } from './preferences.js';
 import { PushGoneError, type PushSender } from './push.js';
 import type { SmsSender } from './sms.js';
@@ -120,11 +123,25 @@ export function subjectOf(kind: NotificationKind): string {
 }
 
 /**
+ * What a message says: a Message from messages.ts, which each channel writes in its own language (D131), or a text that
+ * is the same everywhere, such as an account notice (D87).
+ */
+export type MessageBody = string | Message;
+
+/** The push text in the person's account language (D131); text messages and emails stay in English (D110). */
+async function pushText(db: Queryable, userId: string, body: MessageBody): Promise<string> {
+  if (!(body instanceof Message)) return fitBody(body);
+  const language = await accountLanguage(db, userId);
+  if (language === SOURCE_LANGUAGE) return fitBody(body.text());
+  return fitBody(body.text(language, await loadContentDictionary(db, language)));
+}
+
+/**
  * Queues a message for one person on every channel chosen for it. Disabled people get none; a channel
  * the person cannot be reached on (no phone, no email, no push on any device) is skipped, and so is every
  * channel of a topic a customer switched off on their Notifications page (D92), though the message still
  * reaches their inbox in the app. Messages about payments, safety and the account have no topic.
- * Customers and pros also get it in their inbox in the app.
+ * Customers and pros also get it in their inbox in the app, which shows it in the app's language (D131).
  * Pass the transaction's client so the message is only sent if the change it reports is saved.
  * Returns true when at least one channel was queued.
  */
@@ -132,7 +149,7 @@ export async function enqueue(
   db: Queryable,
   userId: string,
   kind: NotificationKind,
-  body: string,
+  body: MessageBody,
   options: EnqueueOptions = {},
 ): Promise<boolean> {
   return (await enqueueChannels(db, userId, kind, body, options)).length > 0;
@@ -146,7 +163,7 @@ export async function enqueueChannels(
   db: Queryable,
   userId: string,
   kind: NotificationKind,
-  body: string,
+  body: MessageBody,
   options: EnqueueOptions = {},
 ): Promise<Channel[]> {
   const { channels, email } = options;
@@ -154,6 +171,8 @@ export async function enqueueChannels(
   if (link !== null && !LINK_FORMAT.test(link)) {
     throw new Error(`Invalid message link: ${link}`);
   }
+  const text = fitBody(String(body));
+  const push = await pushText(db, userId, body);
   const result = await db.query<{ channel: Channel }>(
     `WITH person AS (
        SELECT u.id, u.phone, u.email FROM users u
@@ -175,13 +194,13 @@ export async function enqueueChannels(
      UNION ALL
      SELECT p.id, 'email', NULL, p.email, $4, NULL::uuid, $2, COALESCE($8, $3), NULL FROM person p, chosen c WHERE c.email AND p.email IS NOT NULL
      UNION ALL
-     SELECT p.id, 'push', NULL, NULL, NULL, ps.id, $2, $3, $9::text
+     SELECT p.id, 'push', NULL, NULL, NULL, ps.id, $2, $12, $9::text
      FROM person p JOIN push_subscriptions ps ON ps.user_id = p.id, chosen c WHERE c.push
      RETURNING channel`,
     [
       userId,
       kind,
-      fitBody(body),
+      text,
       email?.subject ?? subjectOf(kind),
       channels?.push ?? null,
       channels?.sms ?? null,
@@ -190,14 +209,16 @@ export async function enqueueChannels(
       link,
       topicOf(kind),
       proTopicOf(kind),
+      push,
     ],
   );
-  // Customers and pros also find every message in the app (Messages), whatever the channels did.
+  // Customers and pros also find every message in the app (Messages), whatever the channels did. The English text is
+  // kept as sent; the message itself lets the inbox show it in the app's language when it is read (D131).
   if (kind !== 'admin_test') {
     await db.query(
-      `INSERT INTO inbox (user_id, kind, body, link)
-       SELECT id, $2, $3, $4 FROM users WHERE id = $1 AND disabled_at IS NULL AND role IS DISTINCT FROM 'admin'`,
-      [userId, kind, fitBody(body), link],
+      `INSERT INTO inbox (user_id, kind, body, link, message)
+       SELECT id, $2, $3, $4, $5 FROM users WHERE id = $1 AND disabled_at IS NULL AND role IS DISTINCT FROM 'admin'`,
+      [userId, kind, text, link, body instanceof Message ? body.toRecord() : null],
     );
   }
   const queued = new Set(result.rows.map((row) => row.channel));
@@ -208,12 +229,12 @@ export async function enqueueChannels(
  * Queues an email to an address that belongs to no account, such as SUPPORT_EMAIL when no team member has an
  * email address for a support alert (D98). Nothing goes to any inbox in the app.
  */
-export async function enqueueEmailTo(db: Queryable, email: string, kind: NotificationKind, body: string): Promise<void> {
+export async function enqueueEmailTo(db: Queryable, email: string, kind: NotificationKind, body: MessageBody): Promise<void> {
   await db.query(`INSERT INTO notifications (user_id, channel, email, subject, kind, body) VALUES (NULL, 'email', $1, $2, $3, $4)`, [
     email,
     subjectOf(kind),
     kind,
-    fitBody(body),
+    fitBody(String(body)),
   ]);
 }
 

@@ -3,7 +3,7 @@ import type { BookingDeps } from '../bookings/events.js';
 import { withTransaction } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { isExclusionViolation } from '../http.js';
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { MOVE_NOTICE_HOURS } from './moves.js';
 
@@ -106,7 +106,7 @@ export async function skipVisit(deps: BookingDeps, ids: SkipIds): Promise<void> 
       client,
       visit.pro_id,
       'visit_skipped',
-      messages.visitSkipped(visit.customer_name ?? 'Your customer', visit.plan_name, formatSlot(visit.starts_at, tz)),
+      messages.visitSkipped(visit.customer_name ?? term('person.yourCustomer'), visit.plan_name, formatSlot(visit.starts_at, tz)),
       { channels: PRO_CHANNELS },
     );
   });
@@ -158,7 +158,7 @@ export async function undoSkip(deps: BookingDeps, ids: SkipIds): Promise<void> {
       client,
       visit.pro_id,
       'visit_unskipped',
-      messages.visitUnskipped(visit.customer_name ?? 'Your customer', visit.plan_name, formatSlot(visit.starts_at, tz)),
+      messages.visitUnskipped(visit.customer_name ?? term('person.yourCustomer'), visit.plan_name, formatSlot(visit.starts_at, tz)),
       { channels: PRO_CHANNELS },
     );
   });

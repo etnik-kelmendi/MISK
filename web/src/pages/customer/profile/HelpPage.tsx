@@ -12,9 +12,9 @@ export { supportMailto } from '../../../components/SupportContact';
 export const FAQ = ['charged', 'cancel', 'unhappy', 'pause'] as const;
 
 /**
- * Help & support (D92): common questions that open their answer, and the ways to reach the team: "Chat with us",
- * the chat in the app (D115), and "Call" (SUPPORT_PHONE). The contact buttons are shared with the pro app (D100),
- * where "Chat with us" is an email to SUPPORT_EMAIL.
+ * Help & support (D92): common questions that open their answer, then "Chat with us", the chat in the app (D115),
+ * full width under the questions, and the reported issues (D126). The button is shared with the pro app (D100); there
+ * is no "Call" and no link to Bookings (D130).
  */
 export function HelpPage() {
   const { t } = useTranslation();
@@ -50,13 +50,9 @@ export function HelpPage() {
             );
           })}
         </ul>
-        {/* Both buttons are always shown; without a phone number "Call" explains how to reach the team instead. */}
         {settings.state.status === 'loading' ? null : (
           <SupportContact support={support} mailSubject={t('help.mailSubject')} chatTo="/profile/help/chat" />
         )}
-        <Link to="/bookings" className="cta ghost help-bookings">
-          {t('help.bookingProblem')}
-        </Link>
         {/* The problems the customer reported, each a conversation with the team (D126). */}
         <Link to="/profile/help/issues" className="cta ghost">
           {t('supportCenter.issues')}

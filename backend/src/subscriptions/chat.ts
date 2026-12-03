@@ -5,6 +5,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { ApiError, conflict, notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
+import { messages as texts, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 
@@ -98,12 +99,12 @@ export async function planChatRoutes(app: FastifyInstance, ctx: AppContext) {
          RETURNING ${MESSAGE_COLUMNS}`,
         [plan.id, row.pro_id, sender.id, side, body, photo?.id ?? null],
       );
-      const who = sender.firstName ?? (side === 'customer' ? 'Your customer' : 'Your pro');
+      const who = sender.firstName ?? term(side === 'customer' ? 'person.yourCustomer' : 'person.yourPro');
       await enqueue(
         client,
         side === 'customer' ? row.pro_id : plan.customer_id,
         'chat_message',
-        body ? `MISK: ${who} about ${plan.plan_name}: ${body}` : `MISK: ${who} sent a photo about ${plan.plan_name}.`,
+        body ? texts.chatMessage(who, plan.plan_name, body) : texts.chatPhoto(who, plan.plan_name),
         {
           channels: { push: true, sms: false, email: false },
           link: side === 'customer' ? `/pro/plans/${plan.id}/chat` : `/my-plans/${plan.id}/chat`,

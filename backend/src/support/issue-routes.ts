@@ -6,7 +6,7 @@ import { withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { isUniqueViolation, uuidParams } from '../http.js';
 import { formatSlot, messages as texts } from '../notifications/messages.js';
-import { enqueue } from '../notifications/outbox.js';
+import { enqueue, type MessageBody } from '../notifications/outbox.js';
 import { logAction, type AdminAction } from '../bookings/admin-routes.js';
 import type { BookingDeps } from '../bookings/events.js';
 import { settleBooking } from '../bookings/lifecycle.js';
@@ -44,7 +44,7 @@ interface Recorded {
   action: AdminAction;
   details: Record<string, unknown>;
   /** Told to the person of the conversation, unless the message is for the team only. */
-  notify?: string;
+  notify?: MessageBody;
 }
 
 /**

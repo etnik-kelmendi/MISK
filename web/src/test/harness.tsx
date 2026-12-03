@@ -8,6 +8,7 @@ import type { Catalogue, User } from '../api/types';
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../auth/AuthContext';
 import type { AppConfig } from '../config';
+import i18n from '../i18n';
 
 export const BASE = 'http://api.test';
 export const config: AppConfig = { site: 'app', apiBaseUrl: BASE, termsUrl: null, privacyUrl: null };
@@ -68,6 +69,8 @@ type Reply = Answer | ((request: { body: unknown; url: URL }) => Answer | Promis
 export interface FakeApi {
   /** Every call made, as "METHOD /path". */
   calls: string[];
+  /** The Accept-Language of each call in `calls`, in the same order (D131). */
+  languages: (string | null)[];
   bodies: Record<string, unknown>;
   on: (route: string, reply: Reply) => void;
 }
@@ -88,6 +91,7 @@ async function unreadFromInbox(inbox: Reply | undefined, url: URL): Promise<Answ
 export function fakeApi(user: User | null): FakeApi {
   const routes = new Map<string, Reply>();
   const calls: string[] = [];
+  const languages: (string | null)[] = [];
   const bodies: Record<string, unknown> = {};
   routes.set('GET /catalogue', { body: catalogue });
   // A first-time customer: no saved cards and no earlier choice (D73).
@@ -116,6 +120,7 @@ export function fakeApi(user: User | null): FakeApi {
       const url = new URL(input);
       const key = `${init?.method ?? 'GET'} ${url.pathname}`;
       calls.push(key);
+      languages.push(new Headers(init?.headers).get('Accept-Language'));
       const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body;
       bodies[key] = body;
       const reply = routes.get(key) ?? (key === 'GET /inbox/unread' ? unreadFromInbox(routes.get('GET /inbox'), url) : undefined);
@@ -127,13 +132,13 @@ export function fakeApi(user: User | null): FakeApi {
       });
     }),
   );
-  return { calls, bodies, on: (route, reply) => routes.set(route, reply) };
+  return { calls, languages, bodies, on: (route, reply) => routes.set(route, reply) };
 }
 
 /** Renders a page of the site it belongs to: /admin pages on the control panel, the rest in the app. */
 export function renderAt(path: string, site: 'app' | 'admin' = path.startsWith('/admin') ? 'admin' : 'app') {
   return render(
-    <ApiProvider api={createApi(BASE)} config={config}>
+    <ApiProvider api={createApi(BASE, { language: () => i18n.language })} config={config}>
       <AuthProvider>
         <MarketProvider>
           <RouterProvider router={createMemoryRouter([{ path: '*', element: <AppRoutes site={site} /> }], { initialEntries: [path] })} />

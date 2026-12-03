@@ -2675,6 +2675,18 @@
           "do": "Problem wieder öffnen"
         }
       }
+    },
+    "translations": {
+      "title": "Übersetzungen",
+      "name": "Name",
+      "description": "Beschreibung",
+      "addonName": "Extra",
+      "tasks": "Aufgaben",
+      "progress": "{{language}} {{done}}/{{total}}",
+      "hint": "Was die Apps auf Deutsch und Albanisch zeigen. Ein leeres Feld zeigt den englischen Text.",
+      "save": "Übersetzungen speichern",
+      "saved": "Übersetzungen gespeichert.",
+      "editLabel": "Übersetzungen von {{name}} bearbeiten"
     }
   },
   "signUp": {

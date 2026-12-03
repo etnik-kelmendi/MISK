@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { hashPassword } from '../auth/passwords.js';
 import { jobPriceCents, proShareCents, type JobSize } from '../catalogue/pricing.js';
 import { withTransaction } from '../db.js';
+import { standardTranslations } from '../i18n/standard-content.js';
 import type { FileStorage } from '../uploads/storage.js';
 import { makeDocument, makePhoto } from './images.js';
 import { planVisits } from '../subscriptions/service.js';
@@ -282,17 +283,29 @@ async function fill(
   const services: ServiceRow[] = [];
   for (const [order, [slug, name, icon, items]] of CATALOGUE.entries()) {
     const category = await db.query<{ id: string }>(
-      // Cleaners need no trade certificate (D93).
-      'INSERT INTO categories (slug, name, icon, sort_order, active, needs_certificate) VALUES ($1, $2, $3, $4, true, $5) RETURNING id',
-      [slug, name, icon, order, slug !== 'cleaning'],
+      // Cleaners need no trade certificate (D93). Names, descriptions and tasks come in German and Albanian too (D131).
+      `INSERT INTO categories (slug, name, icon, sort_order, active, needs_certificate, translations)
+       VALUES ($1, $2, $3, $4, true, $5, $6) RETURNING id`,
+      [slug, name, icon, order, slug !== 'cleaning', standardTranslations({ name })],
     );
     const categoryId = category.rows[0]?.id ?? '';
     categoryIds.set(slug, categoryId);
     for (const [index, [serviceName, euros, minutes, description]] of items.entries()) {
+      const tasks = SERVICE_TASKS[serviceName] ?? [];
       const row = await db.query<{ id: string }>(
-        `INSERT INTO services (category_id, name, description, price_cents, duration_minutes, sort_order, pricing, tasks, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - interval '120 days') RETURNING id`,
-        [categoryId, serviceName, description, euros * 100, minutes, index, HOURLY.has(serviceName) ? 'hourly' : 'fixed', SERVICE_TASKS[serviceName] ?? []],
+        `INSERT INTO services (category_id, name, description, price_cents, duration_minutes, sort_order, pricing, tasks, translations, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() - interval '120 days') RETURNING id`,
+        [
+          categoryId,
+          serviceName,
+          description,
+          euros * 100,
+          minutes,
+          index,
+          HOURLY.has(serviceName) ? 'hourly' : 'fixed',
+          tasks,
+          standardTranslations({ name: serviceName, description, tasks }),
+        ],
       );
       services.push({
         id: row.rows[0]?.id ?? '',
@@ -310,19 +323,20 @@ async function fill(
   }
   // A trade the team is still setting up: a draft, so customers do not see it yet.
   const draft = await db.query<{ id: string }>(
-    "INSERT INTO categories (slug, name, icon, sort_order, active) VALUES ('pool-care', 'Pool care', 'sun', 99, false) RETURNING id",
+    "INSERT INTO categories (slug, name, icon, sort_order, active, translations) VALUES ('pool-care', 'Pool care', 'sun', 99, false, $1) RETURNING id",
+    [standardTranslations({ name: 'Pool care' })],
   );
   await db.query(
-    `INSERT INTO services (category_id, name, description, price_cents, duration_minutes)
-     VALUES ($1, 'Pool cleaning', 'Skim, vacuum and check the water', 6900, 90)`,
-    [draft.rows[0]?.id],
+    `INSERT INTO services (category_id, name, description, price_cents, duration_minutes, translations)
+     VALUES ($1, 'Pool cleaning', 'Skim, vacuum and check the water', 6900, 90, $2)`,
+    [draft.rows[0]?.id, standardTranslations({ name: 'Pool cleaning', description: 'Skim, vacuum and check the water' })],
   );
 
   for (const plan of PLANS) {
     await db.query(
       `INSERT INTO plans (name, category_id, price_cents, frequency, visit_minutes, tasks, addon_name, addon_price_cents,
-         seasonal, season_from, season_to, status, published_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $12 = 'published' THEN now() - interval '20 days' END)`,
+         seasonal, season_from, season_to, status, published_at, translations)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $12 = 'published' THEN now() - interval '20 days' END, $13)`,
       [
         plan.name,
         categoryIds.get(plan.category),
@@ -336,6 +350,7 @@ async function fill(
         plan.season?.[0] ?? null,
         plan.season?.[1] ?? null,
         plan.status,
+        standardTranslations({ name: plan.name, addonName: plan.addon[0], tasks: plan.tasks }),
       ],
     );
   }

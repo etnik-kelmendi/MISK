@@ -1,4 +1,4 @@
-import { formatSlot, messages } from '../notifications/messages.js';
+import { formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import type { BookingDeps } from './events.js';
 
@@ -48,7 +48,7 @@ export async function ratingRequestTick(deps: BookingDeps): Promise<number> {
     [RATING_REQUEST_HOURS, RATING_REQUEST_MAX_DAYS],
   );
   for (const booking of due.rows) {
-    await enqueue(deps.pool, booking.customer_id, 'rating_request', messages.ratingRequest(booking.pro_name ?? 'your pro'));
+    await enqueue(deps.pool, booking.customer_id, 'rating_request', messages.ratingRequest(booking.pro_name ?? term('person.yourProInText')));
   }
   return due.rowCount ?? 0;
 }

@@ -5,6 +5,7 @@ import { withTransaction } from '../db.js';
 import { ApiError, conflict, notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
 import { recordAttempt } from '../auth/sessions.js';
+import { messages as texts, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 import { loadReceipt, receiptsPdf, receiptText, type Receipt } from './receipt.js';
@@ -92,10 +93,8 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
         [booking.id, senderId, side, body, photo?.id ?? null, row.pro_id],
       );
       if (other) {
-        const who = senderName ?? (side === 'customer' ? 'Your customer' : 'Your pro');
-        const text = body
-          ? `MISK: ${who} about ${booking.service_name}: ${body}`
-          : `MISK: ${who} sent a photo about ${booking.service_name}.`;
+        const who = senderName ?? term(side === 'customer' ? 'person.yourCustomer' : 'person.yourPro');
+        const text = body ? texts.chatMessage(who, booking.service_name, body) : texts.chatPhoto(who, booking.service_name);
         // The other side's way into this chat: customers and pros have their own chat pages.
         const link = side === 'customer' ? `/pro/jobs/${booking.id}/chat` : `/bookings/${booking.id}/chat`;
         await enqueue(client, other, 'chat_message', text, { channels: { push: true, sms: false, email: false }, link });
