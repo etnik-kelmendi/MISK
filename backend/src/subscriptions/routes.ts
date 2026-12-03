@@ -6,6 +6,8 @@ import { normalizePostcode, POSTCODE_INPUT_MAX_LENGTH } from '../catalogue/route
 import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
+import { ContentDictionary, loadContentDictionary } from '../i18n/content.js';
+import { requestLanguage, SOURCE_LANGUAGE } from '../i18n/language.js';
 import type { PaymentMethodInfo, SubscriptionConfirm } from '../payments/gateway.js';
 import { PAYMENT_CHOICES, type PaymentChoice } from '../bookings/customer-routes.js';
 import {
@@ -961,14 +963,18 @@ export async function subscriptionRoutes(app: FastifyInstance, ctx: AppContext) 
       if (visit.too_early) {
         throw conflict('visit_not_started');
       }
-      if (request.body.tasksDone.some((task) => !visit.tasks.includes(task))) {
+      // The app shows the tasks in its language (D131) and sends back what it showed; the English tasks are stored (D132).
+      const language = requestLanguage(request);
+      const dictionary = language === SOURCE_LANGUAGE ? ContentDictionary.empty : await loadContentDictionary(pool, language);
+      const tasksDone = dictionary.englishOf(request.body.tasksDone, visit.tasks);
+      if (!tasksDone) {
         throw badRequest('unknown_task');
       }
       const done = await pool.query(
         `UPDATE subscription_visits SET status = 'completed', tasks_done = $3, completed_at = now()
          WHERE id = $1 AND pro_id = $2 AND status = 'planned'
          RETURNING id, starts_at AS "startsAt", status, tasks_done AS "tasksDone"`,
-        [request.params.id, proId, request.body.tasksDone],
+        [request.params.id, proId, tasksDone],
       );
       request.log.info({ event: 'subscription_visit_completed', visitId: request.params.id, proId });
       return { visit: done.rows[0] };

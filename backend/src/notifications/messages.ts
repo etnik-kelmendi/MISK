@@ -47,7 +47,9 @@ export class When {
   ) {}
 
   in(language: Language): string {
-    const text = plainSpaces(new Intl.DateTimeFormat(LOCALES[language], { timeZone: this.timezone, ...WHEN_FORMATS[this.style] }).format(this.at));
+    const text = plainSpaces(
+      new Intl.DateTimeFormat(LOCALES[language], { timeZone: this.timezone, ...WHEN_FORMATS[this.style] }).format(this.at),
+    );
     return this.window ? `${text} (${WINDOW_TEXT[language][this.window] ?? this.window})` : text;
   }
 
@@ -148,6 +150,99 @@ function excerpt(text: string, length: number): string {
 }
 
 const declineNote = (note: string | null) => (note ? `: ${note.replace(/[.!?]+$/, '')}.` : '.');
+
+// ---------- Account notices (D87), in the inbox and push in the reader's language (D132) ----------
+
+/** How the MISK team can be reached, joined with each language's "or"; null when the team set no contact. */
+const contactLine = (email: string | null, phone: string | null, or: string): string | null =>
+  [email, phone].filter((way): way is string => Boolean(way)).join(` ${or} `) || null;
+
+/** What a suspension cancelled, as each language says it; null when it cancelled nothing. */
+interface EndedWorkWords {
+  bookings: (count: number) => string;
+  plans: (count: number) => string;
+  and: string;
+  released: string;
+  handedOver: string;
+}
+
+const ENDED_WORK: Record<Language, EndedWorkWords> = {
+  en: {
+    bookings: (n) => `${n} ${n === 1 ? 'upcoming booking was' : 'upcoming bookings were'} cancelled`,
+    plans: (n) => `${n} ${n === 1 ? 'plan has' : 'plans have'} ended`,
+    and: 'and',
+    released: 'any money held on your card is released.',
+    handedOver: 'Your upcoming jobs go to other pros.',
+  },
+  de: {
+    bookings: (n) => `${n} ${n === 1 ? 'bevorstehende Buchung wurde' : 'bevorstehende Buchungen wurden'} storniert`,
+    plans: (n) => `${n} ${n === 1 ? 'Plan wurde' : 'Pläne wurden'} beendet`,
+    and: 'und',
+    released: 'auf deiner Karte reserviertes Geld wird freigegeben.',
+    handedOver: 'Deine bevorstehenden Aufträge gehen an andere Profis.',
+  },
+  sq: {
+    bookings: (n) => (n === 1 ? `${n} rezervim i ardhshëm u anulua` : `${n} rezervime të ardhshme u anuluan`),
+    plans: (n) => (n === 1 ? `${n} plan përfundoi` : `${n} plane përfunduan`),
+    and: 'dhe',
+    released: 'çdo shumë e bllokuar në kartën tënde lirohet.',
+    handedOver: 'Punët e tua të ardhshme u kalojnë profesionistëve të tjerë.',
+  },
+};
+
+/** "2 upcoming bookings were cancelled and 1 plan has ended; any money held on your card is released." */
+export function endedWorkText(language: Language, bookings: number, plans: number, handedOver: boolean): string | null {
+  const words = ENDED_WORK[language];
+  const parts: string[] = [];
+  if (bookings > 0) parts.push(words.bookings(bookings));
+  if (plans > 0) parts.push(words.plans(plans));
+  const sentences: string[] = [];
+  if (parts.length) {
+    const joined = parts.join(` ${words.and} `);
+    sentences.push(`${joined.charAt(0).toUpperCase()}${joined.slice(1)}; ${words.released}`);
+  }
+  if (handedOver) sentences.push(words.handedOver);
+  return sentences.length ? sentences.join(' ') : null;
+}
+
+/** "Questions? Contact the MISK team at help@misk.app or +4930123456." */
+export function contactText(language: Language, email: string | null, phone: string | null): string {
+  if (language === 'de') {
+    const line = contactLine(email, phone, 'oder');
+    return line ? `Fragen? Wende dich an das MISK-Team: ${line}.` : 'Fragen? Bitte wende dich an das MISK-Team.';
+  }
+  if (language === 'sq') {
+    const line = contactLine(email, phone, 'ose');
+    return line ? `Pyetje? Kontakto ekipin e MISK në ${line}.` : 'Pyetje? Kontakto ekipin e MISK.';
+  }
+  const line = contactLine(email, phone, 'or');
+  return line ? `Questions? Contact the MISK team at ${line}.` : 'Questions? Please contact the MISK team.';
+}
+
+/** The English sentence about a phone number change, as the notice's email says it too. */
+export function phoneChangeText(change: string, masked: string): string {
+  return change === 'phone_removed'
+    ? 'The phone number was removed from your MISK account. You sign in with your email and password, and we no longer text you.'
+    : change === 'phone_added'
+      ? `The phone number ending ${masked} was added to your MISK account. You can now also sign in with it, and we text you about your bookings.`
+      : `The phone number of your MISK account was changed to the one ending ${masked}. You now sign in with it, and we text you there.`;
+}
+
+/** The English sentence about an email change that is waiting for its confirmation (D97). */
+export const emailStartedText = (hadEmail: boolean, masked: string) =>
+  hadEmail
+    ? `Your MISK email is being changed to ${masked}. The change applies once the new address is confirmed.`
+    : `The email ${masked} is being added to your MISK account. It is added once the address is confirmed.`;
+
+/** The English sentence about an email change that applies now (D97). */
+export const emailChangedText = (hadEmail: boolean, masked: string) =>
+  hadEmail
+    ? `The email of your MISK account is now ${masked}. From now on you log in and get our emails there, not at this address.`
+    : `The email ${masked} is now on your MISK account. You can log in with it, and we send our emails there.`;
+
+const enIn = (line: string | null) => (line ? ` at ${line}` : '');
+const deIn = (line: string | null) => (line ? `: ${line}` : '');
+const sqIn = (line: string | null) => (line ? ` në ${line}` : '');
 
 const euro = euroIn('en');
 const en = {
@@ -313,6 +408,36 @@ const en = {
     `MISK: the ${service} job is closed as a customer no-show. You get ${euro(earnCents)} with your next payout.`,
   waitingCharged: (service: string, minutes: number, cents: number) =>
     `MISK: your pro waited ${minutes} minutes to get in for your ${service}. As your booking terms say, this waiting time (${euro(cents)}) is added to the job.`,
+  // Account notices (D87): the short text of SMS, push and the inbox; the longer email is in account-notices.ts.
+  accountNoticeSuspended: (
+    bookings: number,
+    plans: number,
+    handedOver: boolean,
+    note: string | null,
+    email: string | null,
+    phone: string | null,
+  ) =>
+    [
+      'MISK: your account is suspended, so you cannot sign in for now.',
+      endedWorkText('en', bookings, plans, handedOver),
+      note ? `Message from the MISK team: ${note}` : null,
+      contactText('en', email, phone),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  accountNoticeReinstated: () => 'MISK: your account is active again. You can sign in as before.',
+  accountNoticeClosed: (email: string | null, phone: string | null) =>
+    `MISK: your account has been closed by the MISK team. Upcoming bookings and plans are cancelled and any held money released. ${contactText('en', email, phone)}`,
+  accountNoticeSelfClosed: (email: string | null, phone: string | null) =>
+    `MISK: your account is deleted, as you asked. Thank you for using MISK. ${contactText('en', email, phone)}`,
+  accountNoticePhone: (change: string, masked: string, email: string | null, phone: string | null) => {
+    const what = phoneChangeText(change, masked);
+    return `MISK: ${what.charAt(0).toLowerCase()}${what.slice(1)} If this was not you, contact the MISK team${enIn(contactLine(email, phone, 'or'))} at once.`;
+  },
+  accountNoticeEmailStarted: (hadEmail: boolean, masked: string, email: string | null, phone: string | null) =>
+    `MISK: ${emailStartedText(hadEmail, masked)} If this wasn't you, contact support${enIn(contactLine(email, phone, 'or'))} at once.`,
+  accountNoticeEmailChanged: (hadEmail: boolean, masked: string, email: string | null, phone: string | null) =>
+    `MISK: ${emailChangedText(hadEmail, masked)} If this wasn't you, contact support${enIn(contactLine(email, phone, 'or'))} at once.`,
 };
 
 type Templates = typeof en;
@@ -324,7 +449,8 @@ const de: Templates = {
     `MISK: neuer flexibler Auftrag, ${service} am ${day} (${WINDOW_TEXT.de[window] ?? window}), du wählst die Uhrzeit. Du verdienst ${deEuro(earnCents)}. Öffne die App innerhalb von 15 Minuten, um ihn anzunehmen.`,
   holdRenewFailed: (service, when) =>
     `MISK: deine Bank hat die Zahlungsreservierung für ${service} am ${when} nicht verlängert. Unser Team meldet sich bei dir.`,
-  timeHeld: (service, when, until) => `MISK: ${service} am ${when} ist frei. Wir halten den Termin bis ${until} für dich. Buche ihn in der App.`,
+  timeHeld: (service, when, until) =>
+    `MISK: ${service} am ${when} ist frei. Wir halten den Termin bis ${until} für dich. Buche ihn in der App.`,
   signInCode: (code) => `${code} ist dein MISK-Code. Er gilt 10 Minuten. Gib ihn niemals weiter.`,
   jobOffer: (service, when, earnCents) =>
     `MISK: neuer Auftrag, ${service} am ${when}. Du verdienst ${deEuro(earnCents)}. Öffne die App innerhalb von 15 Minuten, um ihn anzunehmen.`,
@@ -358,9 +484,11 @@ const de: Templates = {
   applicationApproved: () => 'MISK: du bist freigeschaltet! Richte in der App deine Auszahlungen ein, um Aufträge zu erhalten.',
   applicationSent: () =>
     'MISK: wir haben deine Bewerbung erhalten. Wir prüfen deine Dokumente und führen die Hintergrundprüfung durch, meist innerhalb von 48 Stunden. Du bekommst bei jedem Schritt eine Nachricht.',
-  applicationResumed: () => 'MISK: danke, wir haben erhalten, worum wir gebeten haben. Die Prüfung deiner Bewerbung geht dort weiter, wo sie aufgehört hat.',
+  applicationResumed: () =>
+    'MISK: danke, wir haben erhalten, worum wir gebeten haben. Die Prüfung deiner Bewerbung geht dort weiter, wo sie aufgehört hat.',
   applicationDocumentsChecked: () => 'MISK: deine Dokumente sind geprüft. Als Nächstes kommt die Hintergrundprüfung.',
-  applicationBackgroundDone: () => 'MISK: deine Hintergrundprüfung ist abgeschlossen. Das MISK-Team entscheidet jetzt über deine Bewerbung.',
+  applicationBackgroundDone: () =>
+    'MISK: deine Hintergrundprüfung ist abgeschlossen. Das MISK-Team entscheidet jetzt über deine Bewerbung.',
   applicationRejected: (reapplyOn) =>
     `MISK: wir konnten deine Bewerbung diesmal nicht annehmen. Den Grund findest du in der App. Du kannst dich ab ${reapplyOn} erneut bewerben.`,
   backgroundConsentReminder: () => 'MISK: bitte stimme in der App der Hintergrundprüfung zu, damit wir deine Bewerbung abschließen können.',
@@ -372,7 +500,8 @@ const de: Templates = {
       ? `MISK: wir haben dir ${deEuro(amountCents)} für ${number} erstattet. Das Geld ist in ein paar Tagen auf deiner Karte.`
       : `MISK: wir haben dir ${deEuro(amountCents)} für ${number} erstattet: So viel weniger wird von deiner Karte abgebucht.`,
   issueRevisit: (number, when) => `MISK: ein kostenloser zweiter Besuch für ${number} ist für ${when} vereinbart. Details in der App.`,
-  issueResolved: (number) => `MISK: wir haben das Problem mit ${number} als gelöst markiert. Antworte in der App, falls noch etwas nicht stimmt.`,
+  issueResolved: (number) =>
+    `MISK: wir haben das Problem mit ${number} als gelöst markiert. Antworte in der App, falls noch etwas nicht stimmt.`,
   issueReopened: (number) => `MISK: wir haben das Problem mit ${number} wieder geöffnet und sehen es uns erneut an.`,
   revisitForPro: (service, address, when) =>
     `MISK: bitte geh am ${when} noch einmal zum Auftrag ${service} in ${address}, um ihn in Ordnung zu bringen. Dem Kunden wird nichts erneut berechnet.`,
@@ -392,7 +521,8 @@ const de: Templates = {
   backToActive: () => 'MISK: deine Dokumente sind geprüft. Du bekommst wieder neue Aufträge.',
   jobsPaused: () => 'MISK: das Team hat neue Aufträge für dich vorerst pausiert. Deine gebuchten Aufträge bleiben. Wir melden uns bei dir.',
   jobsResumed: () => 'MISK: neue Aufträge sind für dich wieder eingeschaltet.',
-  coachingCall: (when) => `MISK: wir haben für ${when} ein kurzes Gespräch mit dir vereinbart, um dir bei deinen Aufträgen zu helfen. Wir rufen dich dann an.`,
+  coachingCall: (when) =>
+    `MISK: wir haben für ${when} ein kurzes Gespräch mit dir vereinbart, um dir bei deinen Aufträgen zu helfen. Wir rufen dich dann an.`,
   setOfflineAfterMissedOffers: (missed) =>
     `MISK: du hast ${missed} Auftragsangebote nacheinander verpasst, deshalb bist du jetzt offline und bekommst keine neuen Angebote. Geh in der App online, wenn du bereit bist.`,
   tradeApproved: (trade) => `MISK: ${trade} ist jetzt eines deiner Gewerke. Ab sofort bekommst du darin Auftragsangebote.`,
@@ -413,7 +543,8 @@ const de: Templates = {
     `MISK: ${customer} möchte den Besuch (${plan}) von ${from} auf ${to} verschieben. Nimm in der App an oder lehne ab.`,
   visitMoveAccepted: (pro, plan, to) => `MISK: ${pro} hat bestätigt. Dein Besuch (${plan}) wird auf ${to} verschoben.`,
   visitMoveDeclined: (pro, plan, to, from) => `MISK: ${pro} kann am ${to} nicht kommen. Dein Besuch (${plan}) bleibt am ${from}.`,
-  visitMoveExpired: (pro, plan, from) => `MISK: ${pro} hat die neue Zeit nicht rechtzeitig bestätigt. Dein Besuch (${plan}) bleibt am ${from}.`,
+  visitMoveExpired: (pro, plan, from) =>
+    `MISK: ${pro} hat die neue Zeit nicht rechtzeitig bestätigt. Dein Besuch (${plan}) bleibt am ${from}.`,
   visitMoveWithdrawn: (customer, plan, from) =>
     `MISK: ${customer} hat die Anfrage zurückgezogen, den Besuch (${plan}) zu verschieben. Er bleibt am ${from}.`,
   visitMovedByPro: (pro, plan, from, to) =>
@@ -459,13 +590,49 @@ const de: Templates = {
     `MISK: der Auftrag ${service} ist abgeschlossen, weil der Kunde nicht da war. Du bekommst ${deEuro(earnCents)} mit deiner nächsten Auszahlung.`,
   waitingCharged: (service, minutes, cents) =>
     `MISK: dein Profi hat ${minutes} Minuten gewartet, um für ${service} hineinzukommen. Wie in deinen Buchungsbedingungen steht, wird diese Wartezeit (${deEuro(cents)}) dem Auftrag hinzugefügt.`,
+  accountNoticeSuspended: (bookings, plans, handedOver, note, email, phone) =>
+    [
+      'MISK: dein Konto ist gesperrt, daher kannst du dich vorerst nicht anmelden.',
+      endedWorkText('de', bookings, plans, handedOver),
+      note ? `Nachricht vom MISK-Team: ${note}` : null,
+      contactText('de', email, phone),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  accountNoticeReinstated: () => 'MISK: dein Konto ist wieder aktiv. Du kannst dich wie bisher anmelden.',
+  accountNoticeClosed: (email, phone) =>
+    `MISK: dein Konto wurde vom MISK-Team geschlossen. Bevorstehende Buchungen und Pläne sind storniert, reserviertes Geld ist freigegeben. ${contactText('de', email, phone)}`,
+  accountNoticeSelfClosed: (email, phone) =>
+    `MISK: dein Konto ist gelöscht, wie du es wolltest. Danke, dass du MISK genutzt hast. ${contactText('de', email, phone)}`,
+  accountNoticePhone: (change, masked, email, phone) => {
+    const what =
+      change === 'phone_removed'
+        ? 'die Telefonnummer wurde aus deinem MISK-Konto entfernt. Du meldest dich mit deiner E-Mail und deinem Passwort an, und wir schicken dir keine SMS mehr.'
+        : change === 'phone_added'
+          ? `die Telefonnummer mit der Endung ${masked} wurde deinem MISK-Konto hinzugefügt. Du kannst dich jetzt auch damit anmelden, und wir schicken dir SMS zu deinen Buchungen.`
+          : `die Telefonnummer deines MISK-Kontos wurde auf die Nummer mit der Endung ${masked} geändert. Du meldest dich jetzt damit an, und wir schicken dir SMS dorthin.`;
+    return `MISK: ${what} Warst du das nicht, wende dich sofort an das MISK-Team${deIn(contactLine(email, phone, 'oder'))}.`;
+  },
+  accountNoticeEmailStarted: (hadEmail, masked, email, phone) =>
+    `MISK: ${
+      hadEmail
+        ? `deine MISK-E-Mail wird in ${masked} geändert. Die Änderung gilt, sobald die neue Adresse bestätigt ist.`
+        : `die E-Mail ${masked} wird deinem MISK-Konto hinzugefügt, sobald die Adresse bestätigt ist.`
+    } Warst du das nicht, wende dich sofort an den Support${deIn(contactLine(email, phone, 'oder'))}.`,
+  accountNoticeEmailChanged: (hadEmail, masked, email, phone) =>
+    `MISK: ${
+      hadEmail
+        ? `die E-Mail deines MISK-Kontos ist jetzt ${masked}. Ab sofort meldest du dich damit an und bekommst unsere E-Mails dorthin, nicht mehr an die alte Adresse.`
+        : `die E-Mail ${masked} ist jetzt in deinem MISK-Konto. Du kannst dich damit anmelden, und wir schicken unsere E-Mails dorthin.`
+    } Warst du das nicht, wende dich sofort an den Support${deIn(contactLine(email, phone, 'oder'))}.`,
 };
 
 const sqEuro = euroIn('sq');
 const sq: Templates = {
   flexibleJobOffer: (service, day, window, earnCents) =>
     `MISK: punë e re fleksibël, ${service} më ${day} (${WINDOW_TEXT.sq[window] ?? window}), ti zgjedh orën. Fiton ${sqEuro(earnCents)}. Hap aplikacionin brenda 15 minutave për ta pranuar.`,
-  holdRenewFailed: (service, when) => `MISK: banka jote nuk e rinovoi rezervimin e pagesës për ${service} më ${when}. Ekipi ynë do të të kontaktojë.`,
+  holdRenewFailed: (service, when) =>
+    `MISK: banka jote nuk e rinovoi rezervimin e pagesës për ${service} më ${when}. Ekipi ynë do të të kontaktojë.`,
   timeHeld: (service, when, until) => `MISK: ${service} më ${when} është e lirë. Ta mbajmë deri në ${until}. Rezervoje në aplikacion.`,
   signInCode: (code) => `${code} është kodi yt i MISK. Vlen 10 minuta. Mos ia jep askujt.`,
   jobOffer: (service, when, earnCents) =>
@@ -479,7 +646,8 @@ const sq: Templates = {
   payoutSent: (amountCents, service, bankDay) =>
     `MISK: të dërguam ${sqEuro(amountCents)} për ${service}. Shuma mbërrin në bankën tënde me pagesën e ${bankDay}.`,
   waitlistOpen: (postcode) => `MISK: lajm i mirë, MISK tani shërben në ${postcode}. Hap aplikacionin për të rezervuar një profesionist.`,
-  lateCancelCharged: (service, priceCents) => `MISK: ${service} u anulua më pak se 24 orë përpara, prandaj u tarifuan ${sqEuro(priceCents)}.`,
+  lateCancelCharged: (service, priceCents) =>
+    `MISK: ${service} u anulua më pak se 24 orë përpara, prandaj u tarifuan ${sqEuro(priceCents)}.`,
   lateCancelForPro: (service, earnCents) => `MISK: klienti e anuloi vonë punën ${service}. Përsëri fiton ${sqEuro(earnCents)}.`,
   jobCompleted: (service) =>
     `MISK: ${service} përfundoi. Do ta tarifojmë kartën tënde pas 24 orësh. Diçka nuk shkon? Raportoje në aplikacion para kësaj.`,
@@ -530,7 +698,8 @@ const sq: Templates = {
   backToActive: () => 'MISK: dokumentet e tua u kontrolluan. Merr sërish punë të reja.',
   jobsPaused: () => 'MISK: ekipi i ka pezulluar përkohësisht punët e reja për ty. Punët e rezervuara mbeten. Do të të kontaktojmë.',
   jobsResumed: () => 'MISK: punët e reja janë aktivizuar sërish për ty.',
-  coachingCall: (when) => `MISK: caktuam një telefonatë të shkurtër me ty më ${when} për të të ndihmuar me punët. Do të të telefonojmë atëherë.`,
+  coachingCall: (when) =>
+    `MISK: caktuam një telefonatë të shkurtër me ty më ${when} për të të ndihmuar me punët. Do të të telefonojmë atëherë.`,
   setOfflineAfterMissedOffers: (missed) =>
     `MISK: humbe ${missed} oferta pune radhazi, prandaj tani je jashtë linje dhe nuk merr oferta të reja. Kalo në linjë në aplikacion kur të jesh gati.`,
   tradeApproved: (trade) => `MISK: ${trade} tani është një nga profesionet e tua. Që tani merr oferta pune për të.`,
@@ -542,7 +711,8 @@ const sq: Templates = {
     `MISK: ${proName} nuk mund ta kryejë më ${service} më ${when}. Po të gjejmë një profesionist tjetër tani; nuk ke nevojë të bësh asgjë.`,
   proWaitingAtDoor: (proName, service, address) =>
     `MISK: ${proName} është në ${address} për ${service}, por nuk mund të hyjë. Të lutem përgjigju në bisedë te aplikacioni MISK.`,
-  proReplaced: (service, when) => `MISK: profesionisti yt nuk mund ta kryejë më ${service} më ${when}. Po të gjejmë një profesionist tjetër tani.`,
+  proReplaced: (service, when) =>
+    `MISK: profesionisti yt nuk mund ta kryejë më ${service} më ${when}. Po të gjejmë një profesionist tjetër tani.`,
   planProReplaced: (plan, proName) => `MISK: ${proName} është profesionisti yt i ri i rregullt për ${plan}.`,
   planProMissing: (plan) => `MISK: profesionisti yt i rregullt për ${plan} ka ndryshuar. Po gjejmë një të ri dhe do të të kontaktojmë.`,
   newRegularCustomer: (plan) => `MISK: je profesionisti i ri i rregullt për një klient me planin ${plan}. Shiko Java ime.`,
@@ -551,7 +721,8 @@ const sq: Templates = {
   visitMoveAccepted: (pro, plan, to) => `MISK: ${pro} konfirmoi. Vizita jote e planit ${plan} zhvendoset në ${to}.`,
   visitMoveDeclined: (pro, plan, to, from) => `MISK: ${pro} nuk mund të vijë më ${to}. Vizita jote e planit ${plan} mbetet më ${from}.`,
   visitMoveExpired: (pro, plan, from) => `MISK: ${pro} nuk e konfirmoi orën e re në kohë. Vizita jote e planit ${plan} mbetet më ${from}.`,
-  visitMoveWithdrawn: (customer, plan, from) => `MISK: ${customer} e tërhoqi kërkesën për të zhvendosur vizitën e planit ${plan}. Mbetet më ${from}.`,
+  visitMoveWithdrawn: (customer, plan, from) =>
+    `MISK: ${customer} e tërhoqi kërkesën për të zhvendosur vizitën e planit ${plan}. Mbetet më ${from}.`,
   visitMovedByPro: (pro, plan, from, to) =>
     `MISK: ${pro} nuk punon më ${from}. Vizita jote e planit ${plan} zhvendoset në ${to}, në të njëjtën orë. Të duhet një ditë tjetër? Zhvendose në aplikacion.`,
   visitStandIn: (pro, standIn, plan, when) =>
@@ -593,9 +764,45 @@ const sq: Templates = {
     }`,
   noShowCustomer: (service, when, chargedCents) =>
     `MISK: profesionisti yt të priti për ${service} më ${when}, por nuk mundi të hynte, prandaj puna u anulua. Tarifohet një tarifë daljeje prej ${sqEuro(chargedCents)} dhe pjesa tjetër e shumës së bllokuar lirohet.`,
-  noShowPro: (service, earnCents) => `MISK: puna ${service} u mbyll si mungesë e klientit. Merr ${sqEuro(earnCents)} me pagesën tënde të radhës.`,
+  noShowPro: (service, earnCents) =>
+    `MISK: puna ${service} u mbyll si mungesë e klientit. Merr ${sqEuro(earnCents)} me pagesën tënde të radhës.`,
   waitingCharged: (service, minutes, cents) =>
     `MISK: profesionisti yt priti ${minutes} minuta për të hyrë për ${service}. Siç thonë kushtet e rezervimit, kjo kohë pritjeje (${sqEuro(cents)}) i shtohet punës.`,
+  accountNoticeSuspended: (bookings, plans, handedOver, note, email, phone) =>
+    [
+      'MISK: llogaria jote është pezulluar, prandaj tani për tani nuk mund të hysh.',
+      endedWorkText('sq', bookings, plans, handedOver),
+      note ? `Mesazh nga ekipi i MISK: ${note}` : null,
+      contactText('sq', email, phone),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  accountNoticeReinstated: () => 'MISK: llogaria jote është sërish aktive. Mund të hysh si më parë.',
+  accountNoticeClosed: (email, phone) =>
+    `MISK: llogaria jote u mbyll nga ekipi i MISK. Rezervimet dhe planet e ardhshme janë anuluar dhe çdo shumë e bllokuar është liruar. ${contactText('sq', email, phone)}`,
+  accountNoticeSelfClosed: (email, phone) =>
+    `MISK: llogaria jote u fshi, siç kërkove. Faleminderit që përdore MISK. ${contactText('sq', email, phone)}`,
+  accountNoticePhone: (change, masked, email, phone) => {
+    const what =
+      change === 'phone_removed'
+        ? 'numri i telefonit u hoq nga llogaria jote MISK. Hyn me email-in dhe fjalëkalimin, dhe nuk të dërgojmë më SMS.'
+        : change === 'phone_added'
+          ? `numri i telefonit që mbaron me ${masked} u shtua në llogarinë tënde MISK. Tani mund të hysh edhe me të, dhe të dërgojmë SMS për rezervimet e tua.`
+          : `numri i telefonit i llogarisë tënde MISK u ndryshua në atë që mbaron me ${masked}. Tani hyn me të, dhe SMS-të t'i dërgojmë atje.`;
+    return `MISK: ${what} Nëse nuk e bëre ti, kontakto menjëherë ekipin e MISK${sqIn(contactLine(email, phone, 'ose'))}.`;
+  },
+  accountNoticeEmailStarted: (hadEmail, masked, email, phone) =>
+    `MISK: ${
+      hadEmail
+        ? `email-i yt MISK po ndryshohet në ${masked}. Ndryshimi vlen sapo të konfirmohet adresa e re.`
+        : `email-i ${masked} po shtohet në llogarinë tënde MISK. Shtohet sapo të konfirmohet adresa.`
+    } Nëse nuk e bëre ti, kontakto menjëherë mbështetjen${sqIn(contactLine(email, phone, 'ose'))}.`,
+  accountNoticeEmailChanged: (hadEmail, masked, email, phone) =>
+    `MISK: ${
+      hadEmail
+        ? `email-i i llogarisë tënde MISK tani është ${masked}. Tani e tutje hyn dhe merr email-et tona atje, jo në adresën e vjetër.`
+        : `email-i ${masked} tani është në llogarinë tënde MISK. Mund të hysh me të, dhe email-et tona i dërgojmë atje.`
+    } Nëse nuk e bëre ti, kontakto menjëherë mbështetjen${sqIn(contactLine(email, phone, 'ose'))}.`,
 };
 
 const TEMPLATES: Record<Language, Templates> = { en, de, sq };
@@ -613,6 +820,13 @@ const FREE_TEXT: Partial<Record<MessageKey, readonly number[]>> = {
   revisitForPro: [1],
   proWaitingAtDoor: [2],
   standInVisit: [2],
+  // Account notices (D132): the team's note, masked numbers and addresses, and the team's own contact details.
+  accountNoticeSuspended: [3, 4, 5],
+  accountNoticeClosed: [0, 1],
+  accountNoticeSelfClosed: [0, 1],
+  accountNoticePhone: [0, 1, 2, 3],
+  accountNoticeEmailStarted: [1, 2, 3],
+  accountNoticeEmailChanged: [1, 2, 3],
 };
 
 /** A value in a message: plain text and numbers, moments and terms written in the reader's language, or a list. */
@@ -649,7 +863,8 @@ function revive(value: unknown): MessageArg | undefined {
   if (when && typeof when === 'object') {
     const at = new Date(String(when.at));
     const window = typeof when.window === 'string' ? when.window : null;
-    if (Number.isNaN(at.getTime()) || typeof when.tz !== 'string' || typeof when.style !== 'string' || !WHEN_STYLES.has(when.style)) return undefined;
+    if (Number.isNaN(at.getTime()) || typeof when.tz !== 'string' || typeof when.style !== 'string' || !WHEN_STYLES.has(when.style))
+      return undefined;
     return new When(at, when.tz, when.style as WhenStyle, window);
   }
   return undefined;

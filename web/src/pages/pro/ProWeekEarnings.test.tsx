@@ -418,7 +418,7 @@ describe('Earnings (D99)', () => {
     expect(within(header).getByText('€612')).toBeInTheDocument();
     expect(within(header).getByText('this month')).toBeInTheDocument();
     const statement = within(header).getByRole('link', { name: "Download this month's statement (PDF)" });
-    expect(statement).toHaveAttribute('href', `${BASE}/pro/earnings/statement`);
+    expect(statement).toHaveAttribute('href', `${BASE}/pro/earnings/statement?lang=en`);
     expect(statement).toHaveAttribute('download');
     expect(statement).toHaveTextContent('Statement');
 

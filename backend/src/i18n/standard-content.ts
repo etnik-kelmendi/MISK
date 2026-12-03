@@ -17,13 +17,25 @@ export const STANDARD_TEXTS: Record<string, { de: string; sq: string }> = {
   'Pool care': { de: 'Poolpflege', sq: 'Kujdesi për pishinën' },
   // Services and their descriptions
   'Lawn mowing': { de: 'Rasenmähen', sq: 'Kositja e barit' },
-  'Mow, edge and clear the clippings': { de: 'Mähen, Kanten schneiden und Schnittgut entfernen', sq: 'Kositje, prerje e skajeve dhe pastrim i barit të prerë' },
+  'Mow, edge and clear the clippings': {
+    de: 'Mähen, Kanten schneiden und Schnittgut entfernen',
+    sq: 'Kositje, prerje e skajeve dhe pastrim i barit të prerë',
+  },
   'Hedge trimming': { de: 'Heckenschnitt', sq: 'Krasitja e gardhit' },
-  'Shape hedges and bushes, waste taken away': { de: 'Hecken und Sträucher in Form schneiden, Grünschnitt wird mitgenommen', sq: 'Formësim i gardheve dhe shkurreve, mbetjet merren me vete' },
+  'Shape hedges and bushes, waste taken away': {
+    de: 'Hecken und Sträucher in Form schneiden, Grünschnitt wird mitgenommen',
+    sq: 'Formësim i gardheve dhe shkurreve, mbetjet merren me vete',
+  },
   'Garden clean-up': { de: 'Garten aufräumen', sq: 'Pastrimi i kopshtit' },
-  'Weeding, leaves and flower beds tidied': { de: 'Unkraut jäten, Laub entfernen und Blumenbeete herrichten', sq: 'Heqja e barërave të këqija dhe gjetheve, rregullimi i lulishteve' },
+  'Weeding, leaves and flower beds tidied': {
+    de: 'Unkraut jäten, Laub entfernen und Blumenbeete herrichten',
+    sq: 'Heqja e barërave të këqija dhe gjetheve, rregullimi i lulishteve',
+  },
   Planting: { de: 'Bepflanzung', sq: 'Mbjellje' },
-  'Flowers, shrubs or small trees planted': { de: 'Blumen, Sträucher oder kleine Bäume gepflanzt', sq: 'Mbjellje lulesh, shkurresh ose pemësh të vogla' },
+  'Flowers, shrubs or small trees planted': {
+    de: 'Blumen, Sträucher oder kleine Bäume gepflanzt',
+    sq: 'Mbjellje lulesh, shkurresh ose pemësh të vogla',
+  },
   'Furniture assembly': { de: 'Möbelmontage', sq: 'Montimi i mobiljeve' },
   'Wardrobes, beds, shelves and more': { de: 'Schränke, Betten, Regale und mehr', sq: 'Dollapë, shtretër, rafte e të tjera' },
   'TV & shelf mounting': { de: 'TV- und Regalmontage', sq: 'Montimi i televizorit dhe rafteve' },
@@ -33,29 +45,53 @@ export const STANDARD_TEXTS: Record<string, { de: string; sq: string }> = {
   'Handyman by the hour': { de: 'Handwerker auf Stundenbasis', sq: 'Mjeshtër me orë' },
   'A list of small jobs, paid per hour': { de: 'Mehrere kleine Arbeiten, bezahlt pro Stunde', sq: 'Disa punë të vogla, me pagesë për orë' },
   'Leak repair': { de: 'Leckreparatur', sq: 'Riparimi i rrjedhjeve' },
-  'Find and fix leaking pipes and joints': { de: 'Undichte Rohre und Verbindungen finden und abdichten', sq: 'Gjetja dhe riparimi i tubave dhe lidhjeve që rrjedhin' },
+  'Find and fix leaking pipes and joints': {
+    de: 'Undichte Rohre und Verbindungen finden und abdichten',
+    sq: 'Gjetja dhe riparimi i tubave dhe lidhjeve që rrjedhin',
+  },
   'Tap replacement': { de: 'Wasserhahn austauschen', sq: 'Ndërrimi i rubinetit' },
   'Kitchen or bathroom tap swapped': { de: 'Armatur in Küche oder Bad ausgetauscht', sq: 'Ndërrim i rubinetit të kuzhinës ose banjës' },
   'Drain unblocking': { de: 'Abflussreinigung', sq: 'Zhbllokimi i kanaleve' },
-  'Sinks, showers and toilets cleared': { de: 'Waschbecken, Duschen und Toiletten wieder frei', sq: 'Lavamanë, dushe dhe tualete të zhbllokuara' },
+  'Sinks, showers and toilets cleared': {
+    de: 'Waschbecken, Duschen und Toiletten wieder frei',
+    sq: 'Lavamanë, dushe dhe tualete të zhbllokuara',
+  },
   'Light fitting': { de: 'Leuchtenmontage', sq: 'Montimi i ndriçuesve' },
   'Install or replace ceiling lights': { de: 'Deckenleuchten anbringen oder austauschen', sq: 'Instalim ose ndërrim i dritave të tavanit' },
   'Socket install': { de: 'Steckdosen installieren', sq: 'Instalimi i prizave' },
-  'New or replacement sockets and switches': { de: 'Neue oder Ersatz-Steckdosen und Schalter', sq: 'Priza dhe çelësa të rinj ose zëvendësues' },
+  'New or replacement sockets and switches': {
+    de: 'Neue oder Ersatz-Steckdosen und Schalter',
+    sq: 'Priza dhe çelësa të rinj ose zëvendësues',
+  },
   'Fault finding': { de: 'Fehlersuche', sq: 'Gjetja e defekteve' },
-  'Tripping fuses and dead circuits': { de: 'Auslösende Sicherungen und Stromkreise ohne Strom', sq: 'Siguresa që bien dhe qarqe pa rrymë' },
+  'Tripping fuses and dead circuits': {
+    de: 'Auslösende Sicherungen und Stromkreise ohne Strom',
+    sq: 'Siguresa që bien dhe qarqe pa rrymë',
+  },
   'Home cleaning': { de: 'Wohnungsreinigung', sq: 'Pastrimi i shtëpisë' },
-  'Kitchen, bathrooms, floors and dusting': { de: 'Küche, Bäder, Böden und Staubwischen', sq: 'Kuzhina, banjat, dyshemetë dhe fshirja e pluhurit' },
+  'Kitchen, bathrooms, floors and dusting': {
+    de: 'Küche, Bäder, Böden und Staubwischen',
+    sq: 'Kuzhina, banjat, dyshemetë dhe fshirja e pluhurit',
+  },
   'Deep cleaning': { de: 'Grundreinigung', sq: 'Pastrim i thellë' },
-  'Top-to-bottom, inside cupboards and appliances': { de: 'Von oben bis unten, auch in Schränken und Geräten', sq: 'Nga lart poshtë, edhe brenda dollapëve dhe pajisjeve' },
+  'Top-to-bottom, inside cupboards and appliances': {
+    de: 'Von oben bis unten, auch in Schränken und Geräten',
+    sq: 'Nga lart poshtë, edhe brenda dollapëve dhe pajisjeve',
+  },
   'Window cleaning': { de: 'Fensterreinigung', sq: 'Larja e dritareve' },
   'Inside and out, frames included': { de: 'Innen und außen, Rahmen inklusive', sq: 'Brenda dhe jashtë, përfshirë kornizat' },
   'Room painting': { de: 'Zimmer streichen', sq: 'Lyerja e dhomës' },
-  'Walls and ceiling of one room, paint included': { de: 'Wände und Decke eines Zimmers, Farbe inklusive', sq: 'Muret dhe tavani i një dhome, me bojën të përfshirë' },
+  'Walls and ceiling of one room, paint included': {
+    de: 'Wände und Decke eines Zimmers, Farbe inklusive',
+    sq: 'Muret dhe tavani i një dhome, me bojën të përfshirë',
+  },
   'Wall touch-up': { de: 'Wandausbesserung', sq: 'Rregullimi i mureve' },
   'Patch holes and repaint marks': { de: 'Löcher füllen und Flecken überstreichen', sq: 'Mbushja e vrimave dhe rilyerja e njollave' },
   'Pool cleaning': { de: 'Poolreinigung', sq: 'Pastrimi i pishinës' },
-  'Skim, vacuum and check the water': { de: 'Abschöpfen, absaugen und Wasser prüfen', sq: 'Pastrimi i sipërfaqes, thithja e papastërtive dhe kontrolli i ujit' },
+  'Skim, vacuum and check the water': {
+    de: 'Abschöpfen, absaugen und Wasser prüfen',
+    sq: 'Pastrimi i sipërfaqes, thithja e papastërtive dhe kontrolli i ujit',
+  },
   // Tasks the pro ticks off (D86)
   'Mow the lawn': { de: 'Rasen mähen', sq: 'Kositja e lëndinës' },
   'Edge the borders': { de: 'Rasenkanten schneiden', sq: 'Prerja e skajeve' },
@@ -104,7 +140,12 @@ export const STANDARD_TEXTS: Record<string, { de: string; sq: string }> = {
 };
 
 /** The standard translations of one row's English texts, in the form the `translations` column keeps. */
-export function standardTranslations(row: { name: string | null; description?: string | null; addonName?: string | null; tasks?: readonly string[] }): ContentTranslations {
+export function standardTranslations(row: {
+  name: string | null;
+  description?: string | null;
+  addonName?: string | null;
+  tasks?: readonly string[];
+}): ContentTranslations {
   const out: ContentTranslations = {};
   for (const code of TRANSLATED_LANGUAGES) {
     const of = (english: string | null | undefined) => (english ? STANDARD_TEXTS[english]?.[code] : undefined);

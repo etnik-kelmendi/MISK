@@ -12,10 +12,12 @@ import {
   type Market,
   type TestContext,
 } from '../../test/helpers.js';
+import { pdfString } from '../bookings/pdf.js';
 import { addDays, marketToday } from './checks.js';
 import { documentReminderTick } from './document-reminders.js';
 import { loadTaxStatement } from './bank-account.js';
 import { topShare } from './performance.js';
+import { statementEuro, statementTexts } from './statement-texts.js';
 
 let t: TestContext;
 let market: Market;
@@ -357,6 +359,15 @@ describe('Bank account', () => {
     for (const part of [`Yearly statement for taxes \\267 ${lastYear}`, 'Daniel', 'March', '\\20040.00', '-\\2007.20', '\\2004.10', '\\20036.90', `Total ${lastYear}`]) {
       expect(text).toContain(part);
     }
+    // In the app's language (D132): Albanian words and amounts, the same numbers.
+    const albanian = (await call(t, 'GET', `/pro/earnings/tax-statement?year=${lastYear}&lang=sq`, { cookie: pro.cookie })).rawPayload.toString(
+      'latin1',
+    );
+    for (const part of [statementTexts('sq').taxTitle(lastYear), statementTexts('sq').total(lastYear), statementEuro('sq')(3690)]) {
+      expect(albanian, part).toContain(pdfString(part).slice(1, -1));
+    }
+    expect(albanian).not.toContain(`Total ${lastYear}`);
+    expect((await call(t, 'GET', `/pro/earnings/tax-statement?year=${lastYear}&lang=xx`, { cookie: pro.cookie })).statusCode).toBe(400);
     expect((await call(t, 'GET', `/pro/earnings/tax-statement?year=${lastYear - 2}`, { cookie: pro.cookie })).json().error).toBe('year_invalid');
     expect((await call(t, 'GET', '/pro/earnings/tax-statement?year=1999', { cookie: pro.cookie })).statusCode).toBe(400);
   });

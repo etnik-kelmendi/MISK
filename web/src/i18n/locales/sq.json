@@ -3330,7 +3330,7 @@
     "state": {
       "paid": "Paguar",
       "charging": "Tarifohet pas 24 orësh",
-      "on_hold": "Në pritje",
+      "on_hold": "E mbajtur",
       "refunded": "Rimbursuar",
       "released": "Nuk u tarifua",
       "unpaid": "Pa paguar"
@@ -3394,7 +3394,8 @@
     "yourPhoto": "Fotoja jote",
     "photos": "Fotot në bisedë",
     "openPhoto": "Hap foton",
-    "waitingTime": "{{description}} +{{price}}, sipas kushteve të rezervimit"
+    "waitingTime": "{{description}} +{{price}}, sipas kushteve të rezervimit",
+    "waitingDoor": "Koha e pritjes te dera ({{minutes}} min)"
   },
   "services": {
     "kind": "Punë e vetme ose plan mujor",
@@ -3986,7 +3987,7 @@
       "pending": "Në pritje",
       "ready": "Gati",
       "paid": "Paguar",
-      "on_hold": "Në pritje",
+      "on_hold": "E mbajtur",
       "stand_in": "Zëvendësues"
     },
     "list": "Të ardhurat e tua",

@@ -3394,7 +3394,8 @@
     "yourPhoto": "Dein Foto",
     "photos": "Fotos im Chat",
     "openPhoto": "Foto öffnen",
-    "waitingTime": "{{description}} +{{price}}, laut Buchungsbedingungen"
+    "waitingTime": "{{description}} +{{price}}, laut Buchungsbedingungen",
+    "waitingDoor": "Wartezeit an der Tür ({{minutes}} Min.)"
   },
   "services": {
     "kind": "Einmaliger Auftrag oder Monatsplan",

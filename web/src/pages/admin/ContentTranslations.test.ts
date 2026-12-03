@@ -11,7 +11,9 @@ const fields: TranslatableFields = {
 describe('content translations in the control panel', () => {
   it('counts the translated fields of each language, of those that have an English text', () => {
     expect(translationProgress(fields, undefined)).toEqual({ done: 0, total: 4 });
-    expect(translationProgress(fields, { name: 'Rasenmähen', description: ' ', tasks: { 'Mow the lawn': 'Rasen mähen', Gone: 'Weg' } })).toEqual({
+    expect(
+      translationProgress(fields, { name: 'Rasenmähen', description: ' ', tasks: { 'Mow the lawn': 'Rasen mähen', Gone: 'Weg' } }),
+    ).toEqual({
       done: 2,
       total: 4,
     });

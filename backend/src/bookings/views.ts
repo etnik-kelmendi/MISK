@@ -100,10 +100,12 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
       createdAt: Date;
       kind: 'work' | 'waiting';
       fundedBy: 'customer' | 'misk';
+      waitingMinutes: number | null;
     }>(
-      // Paid waiting at the door (D94) is a line of its own: kind 'waiting', paid by the customer or by MISK.
+      // Paid waiting at the door (D94) is a line of its own: kind 'waiting', paid by the customer or by MISK. Its minutes
+      // let the apps write it in their language (D132).
       `SELECT id, description, price_cents AS "priceCents", duration_minutes AS "durationMinutes", status, created_at AS "createdAt",
-         kind, funded_by AS "fundedBy"
+         kind, funded_by AS "fundedBy", waiting_minutes AS "waitingMinutes"
        FROM extra_requests WHERE booking_id = $1 ORDER BY created_at`,
       [bookingId],
     ),
@@ -234,6 +236,7 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
             status: extra.status,
             createdAt: extra.createdAt,
             kind: extra.kind,
+            waitingMinutes: extra.waitingMinutes,
           }))
         : extras.rows,
     rating: rating.rows[0] ?? null,

@@ -3394,7 +3394,8 @@
     "yourPhoto": "Your photo",
     "photos": "Photos in the chat",
     "openPhoto": "Open the photo",
-    "waitingTime": "{{description}} +{{price}}, as the booking terms say"
+    "waitingTime": "{{description}} +{{price}}, as the booking terms say",
+    "waitingDoor": "Waiting time at the door ({{minutes}} min)"
   },
   "services": {
     "kind": "One-off job or monthly plan",

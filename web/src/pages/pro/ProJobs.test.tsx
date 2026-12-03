@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup as cleanupRender, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BookingBase, CustomerBooking, Offer, ProJob, ProProfile } from '../../api/types';
+import i18n, { setAppLanguage } from '../../i18n';
 import { fakeApi, renderAt, users } from '../../test/harness';
+import { proChatEvents } from './JobSheets';
 
 /** D86: the Jobs area of the pro app. */
 
@@ -500,5 +502,42 @@ describe("the customer's Booking page follows the job (D86)", () => {
     const accepted = within(steps).getByText('Pro accepted').closest('li') as HTMLElement;
     expect(accepted).not.toHaveClass('done');
     expect(accepted).toHaveTextContent('The best-rated free pro nearby');
+  });
+});
+
+describe('paid waiting time in the job chat (D132)', () => {
+  const waiting = (waitingMinutes: number | null) =>
+    job({
+      status: 'working',
+      extras: [
+        {
+          id: 'w1',
+          description: 'Waiting time at the door (20 min)',
+          priceCents: 1200,
+          status: 'approved',
+          createdAt: '2026-11-06T09:30:00.000Z',
+          kind: 'waiting',
+          waitingMinutes,
+        },
+      ],
+    });
+  const chatText = (subject: ProJob) => {
+    const { container } = render(<>{proChatEvents(subject, 'Sara', i18n.t).map((event) => <div key={event.key}>{event.node}</div>)}</>);
+    return container.textContent ?? '';
+  };
+
+  it('writes the line from its minutes in the language the app is shown in', async () => {
+    expect(chatText(waiting(20))).toContain('Waiting time at the door (20 min) +€12.00, as the booking terms say');
+    cleanupRender();
+    await setAppLanguage('de');
+    const german = chatText(waiting(20));
+    expect(german).toContain('Wartezeit an der Tür (20 Min.)');
+    expect(german).toContain('laut Buchungsbedingungen');
+    expect(german).not.toContain('Waiting time at the door');
+  });
+
+  it('keeps the stored text of a line without minutes', async () => {
+    await setAppLanguage('sq');
+    expect(chatText(waiting(null))).toContain('Waiting time at the door (20 min)');
   });
 });

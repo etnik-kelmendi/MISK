@@ -359,9 +359,9 @@ describe('Bank account', () => {
     expect(payouts).toHaveTextContent('Payout scheduleWeekly on Fridays, set by MISK');
     expect(payouts).toHaveTextContent('Next payout27 Nov 2026 · €124.50');
     const statement = screen.getByRole('link', { name: 'Download the yearly statement for taxes 2025 (PDF)' });
-    expect(statement).toHaveAttribute('href', `${BASE}/pro/earnings/tax-statement?year=2025`);
+    expect(statement).toHaveAttribute('href', `${BASE}/pro/earnings/tax-statement?year=2025&lang=en`);
     await user().selectOptions(screen.getByLabelText('Year'), '2026');
-    expect(screen.getByRole('link', { name: /2026/ })).toHaveAttribute('href', `${BASE}/pro/earnings/tax-statement?year=2026`);
+    expect(screen.getByRole('link', { name: /2026/ })).toHaveAttribute('href', `${BASE}/pro/earnings/tax-statement?year=2026&lang=en`);
     expect(screen.getByText(/A new account is checked before the next payout/)).toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Change bank account' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://connect.example.com/express/acct_1'));

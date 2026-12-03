@@ -168,6 +168,8 @@ export interface Extra {
   createdAt: string;
   /** 'waiting': paid waiting at a locked door (D94), a line nobody approves; 'work' otherwise. */
   kind?: 'work' | 'waiting';
+  /** How many minutes a 'waiting' line paid for, so it is written in the app's language (D132); null otherwise. */
+  waitingMinutes?: number | null;
   /** Who pays a line (D94): MISK pays waiting time the customer's card refused. Only the pro and the team see it. */
   fundedBy?: 'customer' | 'misk';
 }

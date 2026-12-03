@@ -5,10 +5,12 @@ import { renderPdf, type PdfLine } from '../bookings/pdf.js';
 import type { AppContext } from '../context.js';
 import type { Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
+import { LANGUAGES, requestLanguage, SOURCE_LANGUAGE, type Language } from '../i18n/language.js';
 import type { BankAccountInfo } from '../payments/gateway.js';
 import { nextPayoutDate, type PayoutInterval } from '../payments/payouts.js';
 import { VISITS_PER_MONTH } from '../plans/routes.js';
 import { marketToday } from './checks.js';
+import { statementDate, statementEuro, statementLanguage, statementTexts } from './statement-texts.js';
 
 /**
  * The pro's Bank account page (D100): the account payouts go to, as the payment provider reports it, the payout
@@ -185,30 +187,40 @@ export async function loadTaxStatement(db: Queryable, proId: string, year: numbe
   return { year, proName: person.rows[0]?.name ?? '', months, total };
 }
 
-function euro(cents: number): string {
-  return `${cents < 0 ? '-' : ''}€${(Math.abs(cents) / 100).toFixed(2)}`;
-}
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LEFT = 40;
 const RIGHT = 555;
-const COLUMNS = { gross: 300, commission: 385, tips: 465, net: RIGHT };
+/** Where each column of the statement's table is; amounts are right-aligned at theirs. */
+export const TAX_STATEMENT_COLUMNS = { month: LEFT, gross: 300, commission: 385, tips: 465, net: RIGHT };
+const COLUMNS = TAX_STATEMENT_COLUMNS;
 
-/** The statement as a one-page PDF: the pro's name and the year, one line per month, and the year's totals. */
-export function taxStatementPdf(statement: TaxStatement, generatedOn: string): Buffer {
+/** A month's name in the statement's language, e.g. "March" or "März". */
+const monthName = (language: Language, month: number) =>
+  statementDate(language, { month: 'long', timeZone: 'UTC' }, new Date(Date.UTC(2026, month - 1, 15, 12)));
+
+/**
+ * The statement as a one-page PDF: the pro's name and the year, one line per month, and the year's totals, in
+ * `language` (D132). `generatedOn` is the day it is made, "YYYY-MM-DD".
+ */
+export function taxStatementPdf(statement: TaxStatement, generatedOn: string, language: Language = SOURCE_LANGUAGE): Buffer {
+  const texts = statementTexts(language);
+  const euro = statementEuro(language);
+  const created =
+    language === SOURCE_LANGUAGE
+      ? generatedOn
+      : statementDate(language, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }, new Date(`${generatedOn}T12:00:00Z`));
   const page: PdfLine[] = [
     { text: 'MISK', x: LEFT, y: 56, size: 20, bold: true },
-    { text: `Yearly statement for taxes · ${statement.year}`, x: LEFT, y: 82, size: 14, bold: true },
-    { text: statement.proName || 'MISK pro', x: LEFT, y: 100, size: 11 },
-    { text: `Created on ${generatedOn}`, x: RIGHT, y: 56, size: 9, align: 'right' },
+    { text: texts.taxTitle(statement.year), x: LEFT, y: 82, size: 14, bold: true },
+    { text: statement.proName || texts.taxProFallback, x: LEFT, y: 100, size: 11 },
+    { text: texts.createdOn(created), x: RIGHT, y: 56, size: 9, align: 'right' },
   ];
   let y = 136;
   const head: [string, number, 'left' | 'right'][] = [
-    ['Month', LEFT, 'left'],
-    ['Job prices', COLUMNS.gross, 'right'],
-    ['MISK commission', COLUMNS.commission, 'right'],
-    ['Tips', COLUMNS.tips, 'right'],
-    ['Net paid to you', COLUMNS.net, 'right'],
+    [texts.taxHead.month, COLUMNS.month, 'left'],
+    [texts.taxHead.gross, COLUMNS.gross, 'right'],
+    [texts.taxHead.commission, COLUMNS.commission, 'right'],
+    [texts.taxHead.tips, COLUMNS.tips, 'right'],
+    [texts.taxHead.net, COLUMNS.net, 'right'],
   ];
   for (const [text, x, align] of head) page.push({ text, x, y, size: 9, bold: true, align });
   page.push({ text: '', x: LEFT, y: y + 6, rule: true });
@@ -221,22 +233,16 @@ export function taxStatementPdf(statement: TaxStatement, generatedOn: string): B
     page.push({ text: euro(m.netCents), x: COLUMNS.net, y, size: 10, bold, align: 'right' });
     y += 18;
   };
-  for (const month of statement.months) line(MONTHS[month.month - 1] ?? String(month.month), month);
+  for (const month of statement.months) line(monthName(language, month.month), month);
   page.push({ text: '', x: LEFT, y: y - 8, rule: true });
   y += 6;
-  line(`Total ${statement.year}`, statement.total, true);
+  line(texts.total(statement.year), statement.total, true);
   y += 18;
-  const notes = [
-    'Job prices are what customers paid for your jobs and plan visits, including approved extra work, without tips.',
-    'Tips are your share of the tips customers gave. Net paid to you = job prices - MISK commission + tips.',
-    'Months follow the day of each job or visit. Only money released to you is included.',
-    'MISK does not give tax advice. Please check with your tax adviser what applies to you.',
-  ];
-  for (const note of notes) {
+  for (const note of texts.taxNotes) {
     page.push({ text: note, x: LEFT, y, size: 8.5 });
     y += 13;
   }
-  return renderPdf([page], `MISK yearly statement for taxes ${statement.year}`);
+  return renderPdf([page], texts.taxDocument(statement.year));
 }
 
 export async function bankAccountRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -264,7 +270,7 @@ export async function bankAccountRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   // The yearly statement for taxes: the last full year by default, any year from the one the pro joined.
-  app.get<{ Querystring: { year?: string } }>(
+  app.get<{ Querystring: { year?: string; lang?: string } }>(
     '/pro/earnings/tax-statement',
     {
       preHandler: guards.pro,
@@ -273,7 +279,8 @@ export async function bankAccountRoutes(app: FastifyInstance, ctx: AppContext) {
           type: 'object',
           additionalProperties: false,
           // Query strings are not coerced to numbers (app.ts), so the year is checked as four digits.
-          properties: { year: { type: 'string', pattern: '^20[0-9]{2}$' } },
+          // `lang`: the app's language, as the PDF is opened by a plain link (D132).
+          properties: { year: { type: 'string', pattern: '^20[0-9]{2}$' }, lang: { type: 'string', enum: [...LANGUAGES] } },
         },
       },
     },
@@ -294,8 +301,9 @@ export async function bankAccountRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!years.includes(year)) {
         throw badRequest('year_invalid');
       }
-      const pdf = taxStatementPdf(await loadTaxStatement(pool, proId, year, tz), today);
-      request.log.info({ event: 'tax_statement_downloaded', proId, year });
+      const language = statementLanguage(request.query.lang, requestLanguage(request));
+      const pdf = taxStatementPdf(await loadTaxStatement(pool, proId, year, tz), today, language);
+      request.log.info({ event: 'tax_statement_downloaded', proId, year, language });
       return reply
         .header('content-type', 'application/pdf')
         .header('content-disposition', `attachment; filename="misk-tax-statement-${year}.pdf"`)

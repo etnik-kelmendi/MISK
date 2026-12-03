@@ -50,7 +50,13 @@ export function proChatEvents(job: ProJob, name: string, t: TFunction): ChatEven
       node:
         extra.kind === 'waiting' ? (
           // Paid waiting at a locked door (D94): nobody approves it, so it has no status.
-          <ChatNote>{t('chat.waitingTime', { description: extra.description, price: euro(extra.priceCents) })}</ChatNote>
+          // Written from its minutes in the app's language (D132); a line without them keeps its stored text.
+          <ChatNote>
+            {t('chat.waitingTime', {
+              description: extra.waitingMinutes ? t('chat.waitingDoor', { minutes: extra.waitingMinutes }) : extra.description,
+              price: euro(extra.priceCents),
+            })}
+          </ChatNote>
         ) : (
           <ChatNote>
             {t('chat.extraAsked', { description: extra.description, price: euro(extra.priceCents) })} · {t(`extra.status.${extra.status}`)}

@@ -3,6 +3,7 @@ import {
   call,
   createTestContext,
   giveRating,
+  ORIGIN,
   resetDatabase,
   seedMarket,
   signIn,
@@ -268,6 +269,32 @@ describe('subscribing to a plan', () => {
       body: { tasksDone: ['Mow', 'Edge', 'Blow paths'] },
     });
     expect(done.json().visit).toMatchObject({ status: 'completed', tasksDone: ['Mow', 'Edge', 'Blow paths'] });
+  });
+
+  it('takes the tasks a pro ticks off in German, stores them in English and shows them in German (D132)', async () => {
+    const pro = await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    await subscribe({ withAddon: false });
+    await t.pool.query(`UPDATE plans SET translations = '{"de": {"name": "Rasenpflege", "tasks": {"Mow": "Mähen", "Edge": "Kanten"}}}' WHERE id = $1`, [
+      planId,
+    ]);
+    const inGerman = (method: 'GET' | 'POST', url: string, body?: object) =>
+      t.app.inject({
+        method,
+        url,
+        headers: { origin: ORIGIN, cookie: pro.cookie, 'accept-language': 'de' },
+        ...(body ? { payload: body } : {}),
+      });
+    const to = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    const [visit] = (await inGerman('GET', `/pro/visits?to=${encodeURIComponent(to)}`)).json().visits;
+    expect(visit).toMatchObject({ planName: 'Rasenpflege', tasks: ['Mähen', 'Kanten', 'Blow paths'] });
+    await t.pool.query("UPDATE subscription_visits SET starts_at = now() - interval '1 hour', ends_at = now() WHERE id = $1", [visit.id]);
+
+    expect((await inGerman('POST', `/pro/visits/${visit.id}/complete`, { tasksDone: ['Streichen'] })).json()).toEqual({ error: 'unknown_task' });
+    const done = await inGerman('POST', `/pro/visits/${visit.id}/complete`, { tasksDone: ['Mähen', 'Blow paths'] });
+    expect(done.statusCode).toBe(200);
+    expect(done.json().visit).toMatchObject({ status: 'completed', tasksDone: ['Mähen', 'Blow paths'] });
+    const stored = await t.pool.query<{ tasks_done: string[] }>('SELECT tasks_done FROM subscription_visits WHERE id = $1', [visit.id]);
+    expect(stored.rows[0]?.tasks_done).toEqual(['Mow', 'Blow paths']);
   });
 
   it('checks the days, the extra and the postcode', async () => {

@@ -138,10 +138,11 @@ export async function closeDoorIssueOnStart(
   });
   if (waiting.cents <= 0) return null;
   const inserted = await client.query<{ id: string }>(
-    `INSERT INTO extra_requests (booking_id, description, price_cents, status, payment_status, kind, issue_id)
-     VALUES ($1, $2, $3, 'awaiting_payment', 'pending', 'waiting', $4)
+    // The English description stays for receipts and the control panel; the apps write the line from the minutes (D132).
+    `INSERT INTO extra_requests (booking_id, description, price_cents, status, payment_status, kind, issue_id, waiting_minutes)
+     VALUES ($1, $2, $3, 'awaiting_payment', 'pending', 'waiting', $4, $5)
      ON CONFLICT (issue_id) WHERE kind = 'waiting' DO NOTHING RETURNING id`,
-    [input.bookingId, `Waiting time at the door (${waiting.minutes} min)`, waiting.cents, issue.id],
+    [input.bookingId, `Waiting time at the door (${waiting.minutes} min)`, waiting.cents, issue.id, waiting.minutes],
   );
   const extraId = inserted.rows[0]?.id;
   if (!extraId) return null;

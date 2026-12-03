@@ -31,7 +31,12 @@ describe('localizing catalogue content (D131)', () => {
         tr: { name: 'Rasenmähen', description: 'Mähen und Kanten schneiden', tasks: { 'Mow the lawn': 'Rasen mähen' } },
       },
       { name: 'Hedge trimming', description: null, addon_name: null, tr: { name: 'Heckenschnitt' } },
-      { name: 'Lawn care', description: null, addon_name: 'Seasonal pruning', tr: { name: 'Rasenpflege', addonName: 'Saisonaler Rückschnitt' } },
+      {
+        name: 'Lawn care',
+        description: null,
+        addon_name: 'Seasonal pruning',
+        tr: { name: 'Rasenpflege', addonName: 'Saisonaler Rückschnitt' },
+      },
     ],
     'de',
   );
@@ -57,7 +62,9 @@ describe('localizing catalogue content (D131)', () => {
         pro: { name: 'Hedge trimming' },
         createdAt,
       },
-      categories: [{ name: 'Gardening', services: [{ name: 'Lawn mowing', description: 'Mow, edge and clear', tasks: ['Mow the lawn', 'Rake'] }] }],
+      categories: [
+        { name: 'Gardening', services: [{ name: 'Lawn mowing', description: 'Mow, edge and clear', tasks: ['Mow the lawn', 'Rake'] }] },
+      ],
       plans: [{ name: 'Lawn care', addonName: 'Seasonal pruning', tradeNames: ['Gardening'] }],
       addresses: [{ label: 'Lawn mowing' }],
       messages: [{ body: 'Lawn mowing' }],
@@ -93,6 +100,19 @@ describe('localizing catalogue content (D131)', () => {
     expect(localizeContent({ a: 1 }, ContentDictionary.empty)).toEqual({ a: 1 });
   });
 
+  it('finds the English tasks behind the ones a pro ticked off in the app language, each once (D132)', () => {
+    const stored = ['Mow the lawn', 'Rake', 'Rake'];
+    expect(dictionary.englishOf(['Rasen mähen', 'Rake'], stored)).toEqual(['Mow the lawn', 'Rake']);
+    // A task sent in English still matches, as from an app that has not reloaded yet.
+    expect(dictionary.englishOf(['Mow the lawn'], stored)).toEqual(['Mow the lawn']);
+    expect(dictionary.englishOf(['Rake', 'Rake'], stored)).toEqual(['Rake', 'Rake']);
+    expect(dictionary.englishOf(['Rake', 'Rake', 'Rake'], stored)).toBeNull();
+    expect(dictionary.englishOf(['Rasen mähen', 'Rasen mähen'], stored)).toBeNull();
+    expect(dictionary.englishOf(['Unknown'], stored)).toBeNull();
+    expect(dictionary.englishOf([], stored)).toEqual([]);
+    expect(localizeContent({ visit: { tasksDone: ['Mow the lawn'] } }, dictionary)).toEqual({ visit: { tasksDone: ['Rasen mähen'] } });
+  });
+
   it('cleans the team input: trimmed, no blanks, and tasks only for the English tasks the row has', () => {
     expect(
       cleanTranslations(
@@ -106,9 +126,15 @@ describe('localizing catalogue content (D131)', () => {
   });
 
   it('ships translations for the standard catalogue, and migration 0056 lists exactly the same texts', () => {
-    expect(standardTranslations({ name: 'Lawn mowing', description: 'Mow, edge and clear the clippings', tasks: ['Mow the lawn', 'Own task'] })).toEqual({
+    expect(
+      standardTranslations({ name: 'Lawn mowing', description: 'Mow, edge and clear the clippings', tasks: ['Mow the lawn', 'Own task'] }),
+    ).toEqual({
       de: { name: 'Rasenmähen', description: 'Mähen, Kanten schneiden und Schnittgut entfernen', tasks: { 'Mow the lawn': 'Rasen mähen' } },
-      sq: { name: 'Kositja e barit', description: 'Kositje, prerje e skajeve dhe pastrim i barit të prerë', tasks: { 'Mow the lawn': 'Kositja e lëndinës' } },
+      sq: {
+        name: 'Kositja e barit',
+        description: 'Kositje, prerje e skajeve dhe pastrim i barit të prerë',
+        tasks: { 'Mow the lawn': 'Kositja e lëndinës' },
+      },
     });
     const sql = readFileSync(join(import.meta.dirname, '../../migrations/0056_content_translations.sql'), 'utf8');
     const rows = [...sql.matchAll(/^ {2}\('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)[,;]$/gm)].map(([, en, de, sq]) =>
@@ -140,12 +166,19 @@ describe('content in the reader language through the API (D131)', () => {
       cookie: admin,
       body: {
         tasks: ['Mow the lawn', 'Edge the borders'],
-        translations: { de: { name: 'Rasenmähen', description: 'Mähen und Kanten', tasks: { 'Mow the lawn': 'Rasen mähen', Gone: 'Weg' } } },
+        translations: {
+          de: { name: 'Rasenmähen', description: 'Mähen und Kanten', tasks: { 'Mow the lawn': 'Rasen mähen', Gone: 'Weg' } },
+        },
       },
     });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json().service.translations).toEqual({ de: { name: 'Rasenmähen', description: 'Mähen und Kanten', tasks: { 'Mow the lawn': 'Rasen mähen' } } });
-    await call(t, 'PATCH', `/admin/categories/${market.gardening}`, { cookie: admin, body: { translations: { de: { name: 'Gartenarbeit' } } } });
+    expect(saved.json().service.translations).toEqual({
+      de: { name: 'Rasenmähen', description: 'Mähen und Kanten', tasks: { 'Mow the lawn': 'Rasen mähen' } },
+    });
+    await call(t, 'PATCH', `/admin/categories/${market.gardening}`, {
+      cookie: admin,
+      body: { translations: { de: { name: 'Gartenarbeit' } } },
+    });
 
     const german = (await getIn('/catalogue', 'de')).json();
     const gardening = german.categories.find((c: { id: string }) => c.id === market.gardening);

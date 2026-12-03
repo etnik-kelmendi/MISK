@@ -350,12 +350,19 @@ describe("can't get in: paid waiting time", () => {
     const { job, started, priceCents, jobMinutes } = await waitedAtDoor(50);
     const cents = Math.round((priceCents * 30) / jobMinutes);
     expect(started.openIssue).toBeNull();
-    expect(started.extras).toEqual([expect.objectContaining({ kind: 'waiting', status: 'approved', priceCents: cents, fundedBy: 'customer' })]);
+    expect(started.extras).toEqual([expect.objectContaining({ kind: 'waiting', status: 'approved', priceCents: cents, fundedBy: 'customer', waitingMinutes: 30 })]);
     expect(started.tasks.some((task: { key: string }) => task.key.startsWith('x-'))).toBe(false);
     const share = (await t.pool.query<{ pct: number }>('SELECT pro_share_pct AS pct FROM bookings WHERE id = $1', [job.bookingId])).rows[0]?.pct ?? 0;
     expect(started.earningsCents).toBe(Math.floor((priceCents * share) / 100) + Math.floor((cents * share) / 100));
     const customerView = (await get(`/bookings/${job.bookingId}`)).json().booking;
     expect(customerView.extrasCents).toBe(cents);
+    expect(customerView.extras).toEqual([expect.objectContaining({ kind: 'waiting', waitingMinutes: 30 })]);
+    // The English description stays for receipts and the control panel (D132).
+    const stored = await t.pool.query<{ description: string; waiting_minutes: number }>(
+      'SELECT description, waiting_minutes FROM extra_requests WHERE booking_id = $1',
+      [job.bookingId],
+    );
+    expect(stored.rows).toEqual([{ description: 'Waiting time at the door (30 min)', waiting_minutes: 30 }]);
     expect((await notifications(await customerId())).map((n) => n.body)).toContainEqual(expect.stringContaining('waited 30 minutes'));
   });
 

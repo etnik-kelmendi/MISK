@@ -6,10 +6,13 @@ import { renderPdf, type PdfLine } from '../bookings/pdf.js';
 import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
+import { loadContentDictionary, localizeContent } from '../i18n/content.js';
+import { LANGUAGES, requestLanguage, SOURCE_LANGUAGE, type Language } from '../i18n/language.js';
 import type { PaymentGateway } from '../payments/gateway.js';
 import { nextPayoutDate, type PayoutInterval } from '../payments/payouts.js';
 import { visitCentsSql } from '../subscriptions/stand-ins.js';
 import { marketToday } from './checks.js';
+import { statementDate, statementEuro, statementLanguage, statementTexts } from './statement-texts.js';
 
 /**
  * The pro's Earnings page (D99). Every amount comes from what was stored when the money moved: the pro share
@@ -323,19 +326,13 @@ export const bankPayoutTick = (deps: BookingDeps) => recordBankPayouts(deps);
 
 // ---------- Statement PDF ----------
 
-function euro(cents: number): string {
-  return `${cents < 0 ? '-' : ''}€${(Math.abs(cents) / 100).toFixed(2)}`;
-}
-
-const STATUS_TEXT: Record<EarningStatus, string> = { pending: 'Pending', ready: 'Ready', paid: 'Paid', on_hold: 'On hold', stand_in: 'Stand-in' };
-
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 3)}...` : text;
 }
 
-/** "November 2026" for "2026-11". */
-function monthName(month: string): string {
-  return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
+/** "November 2026" for "2026-11", in the statement's language. */
+function monthName(language: Language, month: string): string {
+  return statementDate(language, { month: 'long', year: 'numeric', timeZone: 'UTC' }, new Date(`${month}-01T12:00:00Z`));
 }
 
 export interface Statement {
@@ -361,34 +358,41 @@ export async function loadStatement(db: Queryable, proId: string, month: string,
 const MARGIN = 40;
 const RIGHT = 555;
 const PAGE_BOTTOM = 790;
-const COLUMNS = { date: MARGIN, job: 92, customer: 262, status: 328, price: 420, commission: 478, tip: 512, youGet: RIGHT };
+/** Where each column of the statement's table is; amounts are right-aligned at theirs. */
+export const STATEMENT_COLUMNS = { date: MARGIN, job: 92, customer: 262, status: 328, price: 420, commission: 472, tip: 512, youGet: RIGHT };
+const COLUMNS = STATEMENT_COLUMNS;
 
-/** The statement as a PDF: one line per job and plan visit, the totals, then the payouts of the month. */
-export function statementPdf(statement: Statement, timezone: string): Buffer {
+/**
+ * The statement as a PDF: one line per job and plan visit, the totals, then the payouts of the month. Written in
+ * `language` (D132); the job titles should already be in it (see localizeContent).
+ */
+export function statementPdf(statement: Statement, timezone: string, language: Language = SOURCE_LANGUAGE): Buffer {
+  const texts = statementTexts(language);
+  const euro = statementEuro(language);
   const pages: PdfLine[][] = [];
   let page: PdfLine[] = [];
   let y = 0;
-  const day = (date: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: timezone }).format(date);
+  const day = (date: Date) => statementDate(language, { day: 'numeric', month: 'short', timeZone: timezone }, date);
 
   const header = () => {
     page = [];
     pages.push(page);
     page.push({ text: 'MISK', x: MARGIN, y: 56, size: 20, bold: true });
-    page.push({ text: `Earnings statement · ${monthName(statement.month)}`, x: MARGIN, y: 80, size: 13, bold: true });
+    page.push({ text: texts.earningsTitle(monthName(language, statement.month)), x: MARGIN, y: 80, size: 13, bold: true });
     page.push({ text: statement.proName, x: MARGIN, y: 98, size: 10 });
-    page.push({ text: `Page ${pages.length}`, x: RIGHT, y: 56, size: 9, align: 'right' });
+    page.push({ text: texts.page(pages.length), x: RIGHT, y: 56, size: 9, align: 'right' });
     y = 128;
   };
   const tableHead = () => {
     const head: [string, number, 'left' | 'right'][] = [
-      ['Date', COLUMNS.date, 'left'],
-      ['Job', COLUMNS.job, 'left'],
-      ['Customer', COLUMNS.customer, 'left'],
-      ['Status', COLUMNS.status, 'left'],
-      ['Job price', COLUMNS.price, 'right'],
-      ['MISK', COLUMNS.commission, 'right'],
-      ['Tip', COLUMNS.tip, 'right'],
-      ['You get', COLUMNS.youGet, 'right'],
+      [texts.head.date, COLUMNS.date, 'left'],
+      [texts.head.job, COLUMNS.job, 'left'],
+      [texts.head.customer, COLUMNS.customer, 'left'],
+      [texts.head.status, COLUMNS.status, 'left'],
+      [texts.head.price, COLUMNS.price, 'right'],
+      [texts.head.commission, COLUMNS.commission, 'right'],
+      [texts.head.tip, COLUMNS.tip, 'right'],
+      [texts.head.youGet, COLUMNS.youGet, 'right'],
     ];
     for (const [text, x, align] of head) page.push({ text, x, y, size: 9, bold: true, align });
     page.push({ text: '', x: MARGIN, y: y + 6, rule: true });
@@ -405,7 +409,7 @@ export function statementPdf(statement: Statement, timezone: string): Buffer {
   tableHead();
   const totals = { prices: 0, commission: 0, tips: 0, visits: 0, youGet: 0 };
   if (statement.items.length === 0) {
-    page.push({ text: 'No jobs or plan visits this month.', x: MARGIN, y, size: 10 });
+    page.push({ text: texts.noItems, x: MARGIN, y, size: 10 });
     y += 18;
   }
   for (const item of statement.items) {
@@ -414,19 +418,19 @@ export function statementPdf(statement: Statement, timezone: string): Buffer {
     page.push({ text: day(item.date), x: COLUMNS.date, y, size: 9 });
     page.push({ text: clip(item.title, 30), x: COLUMNS.job, y, size: 9 });
     page.push({ text: clip(item.customerName ?? '', 11), x: COLUMNS.customer, y, size: 9 });
-    page.push({ text: STATUS_TEXT[item.status], x: COLUMNS.status, y, size: 9 });
+    page.push({ text: texts.status[item.status], x: COLUMNS.status, y, size: 9 });
     page.push({ text: item.kind === 'stand_in' ? '-' : euro(item.youGetCents), x: COLUMNS.youGet, y, size: 9, bold: true, align: 'right' });
     totals.youGet += item.youGetCents;
     if (item.kind === 'stand_in') {
       y += 12;
-      page.push({ text: 'Done by a stand-in · not paid to you', x: COLUMNS.job, y, size: 8 });
+      page.push({ text: texts.standIn, x: COLUMNS.job, y, size: 8 });
     } else if (item.kind === 'visit' || !item.breakdown) {
       totals.visits += item.youGetCents;
       y += 12;
-      page.push({ text: 'Plan visit · fixed payout per visit', x: COLUMNS.job, y, size: 8 });
+      page.push({ text: texts.planVisit, x: COLUMNS.job, y, size: 8 });
     } else if (item.breakdown.type === 'no_show') {
       y += 12;
-      page.push({ text: 'Call-out fee · customer not home', x: COLUMNS.job, y, size: 8 });
+      page.push({ text: texts.noShow, x: COLUMNS.job, y, size: 8 });
     } else {
       const { breakdown } = item;
       const price = breakdown.lines.reduce((sum, line) => sum + line.cents, 0);
@@ -438,11 +442,11 @@ export function statementPdf(statement: Statement, timezone: string): Buffer {
       totals.tips += breakdown.tipCents;
       for (const line of breakdown.lines.slice(1)) {
         y += 12;
-        page.push({ text: clip(`+ ${line.kind === 'waiting' ? 'Waiting time' : line.label} ${euro(line.cents)}`, 44), x: COLUMNS.job, y, size: 8 });
+        page.push({ text: clip(`+ ${line.kind === 'waiting' ? texts.waitingTime : line.label} ${euro(line.cents)}`, 44), x: COLUMNS.job, y, size: 8 });
       }
       if (breakdown.commissionPct !== null) {
         y += 12;
-        page.push({ text: `MISK commission ${breakdown.commissionPct}%`, x: COLUMNS.job, y, size: 8 });
+        page.push({ text: texts.commissionPct(breakdown.commissionPct), x: COLUMNS.job, y, size: 8 });
       }
     }
     y += 16;
@@ -452,35 +456,36 @@ export function statementPdf(statement: Statement, timezone: string): Buffer {
   page.push({ text: '', x: MARGIN, y, rule: true });
   y += 18;
   const totalRows: [string, string][] = [
-    ['Job prices (one-off jobs)', euro(totals.prices)],
-    ['MISK commission', `-${euro(totals.commission)}`],
-    ['Tips', euro(totals.tips)],
-    ['Plan visits', euro(totals.visits)],
+    [texts.totals.prices, euro(totals.prices)],
+    [texts.totals.commission, `-${euro(totals.commission)}`],
+    [texts.totals.tips, euro(totals.tips)],
+    [texts.totals.visits, euro(totals.visits)],
   ];
   for (const [label, value] of totalRows) {
     page.push({ text: label, x: MARGIN, y, size: 10 });
     page.push({ text: value, x: RIGHT, y, size: 10, align: 'right' });
     y += 15;
   }
-  page.push({ text: 'You get', x: MARGIN, y, size: 11, bold: true });
+  page.push({ text: texts.youGet, x: MARGIN, y, size: 11, bold: true });
   page.push({ text: euro(totals.youGet), x: RIGHT, y, size: 11, bold: true, align: 'right' });
   y += 30;
 
   room(40);
-  page.push({ text: 'Payouts this month', x: MARGIN, y, size: 11, bold: true });
+  page.push({ text: texts.payoutsTitle, x: MARGIN, y, size: 11, bold: true });
   y += 18;
   if (statement.payouts.length === 0) {
-    page.push({ text: 'No payouts this month.', x: MARGIN, y, size: 10 });
+    page.push({ text: texts.noPayouts, x: MARGIN, y, size: 10 });
   }
   for (const payout of statement.payouts) {
     room(16);
-    page.push({ text: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${payout.paidOn}T12:00:00Z`)), x: MARGIN, y, size: 10 });
-    page.push({ text: payout.bankLast4 ? `To •••• ${payout.bankLast4}` : 'To your bank account', x: 160, y, size: 10 });
-    page.push({ text: 'Paid', x: 400, y, size: 10 });
+    const paidOn = statementDate(language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, new Date(`${payout.paidOn}T12:00:00Z`));
+    page.push({ text: paidOn, x: MARGIN, y, size: 10 });
+    page.push({ text: payout.bankLast4 ? texts.toBank(payout.bankLast4) : texts.toYourBank, x: 160, y, size: 10 });
+    page.push({ text: texts.paid, x: 400, y, size: 10 });
     page.push({ text: euro(payout.amountCents), x: RIGHT, y, size: 10, align: 'right' });
     y += 15;
   }
-  return renderPdf(pages, `MISK earnings statement ${statement.month}`);
+  return renderPdf(pages, texts.earningsDocument(statement.month));
 }
 
 // ---------- Routes ----------
@@ -528,7 +533,7 @@ export async function earningsRoutes(app: FastifyInstance, ctx: AppContext) {
   );
 
   // This month's statement by default; any month from the first one MISK ran up to this one.
-  app.get<{ Querystring: { month?: string } }>(
+  app.get<{ Querystring: { month?: string; lang?: string } }>(
     '/pro/earnings/statement',
     {
       preHandler: guards.pro,
@@ -536,7 +541,8 @@ export async function earningsRoutes(app: FastifyInstance, ctx: AppContext) {
         querystring: {
           type: 'object',
           additionalProperties: false,
-          properties: { month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } },
+          // The app's language: the PDF is opened by a plain link, which sends the browser's languages, not the app's (D132).
+          properties: { month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' }, lang: { type: 'string', enum: [...LANGUAGES] } },
         },
       },
     },
@@ -547,8 +553,12 @@ export async function earningsRoutes(app: FastifyInstance, ctx: AppContext) {
       if (month > current || month < FIRST_STATEMENT_MONTH) {
         throw badRequest('month_invalid');
       }
-      const pdf = statementPdf(await loadStatement(pool, proId, month, tz), tz);
-      request.log.info({ event: 'earnings_statement_downloaded', proId, month });
+      const language = statementLanguage(request.query.lang, requestLanguage(request));
+      const statement = await loadStatement(pool, proId, month, tz);
+      // Job titles and extra work are catalogue texts, shown in the statement's language as in the app (D131).
+      const items = language === SOURCE_LANGUAGE ? statement.items : localizeContent(statement.items, await loadContentDictionary(pool, language));
+      const pdf = statementPdf({ ...statement, items }, tz, language);
+      request.log.info({ event: 'earnings_statement_downloaded', proId, month, language });
       return reply
         .header('content-type', 'application/pdf')
         .header('content-disposition', `attachment; filename="misk-statement-${month}.pdf"`)

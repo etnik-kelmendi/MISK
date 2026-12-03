@@ -47,7 +47,26 @@ export class ContentDictionary {
     if (found !== undefined) return found;
     if (!value.includes(PACKAGE_SEPARATOR)) return value;
     const parts = value.split(PACKAGE_SEPARATOR);
-    return parts.some((part) => this.entries.has(part)) ? parts.map((part) => this.entries.get(part) ?? part).join(PACKAGE_SEPARATOR) : value;
+    return parts.some((part) => this.entries.has(part))
+      ? parts.map((part) => this.entries.get(part) ?? part).join(PACKAGE_SEPARATOR)
+      : value;
+  }
+
+  /**
+   * The English texts of `shown`, a list of texts the app showed in this dictionary's language and sends back, such as
+   * the tasks a pro ticked off on a plan visit (D132). Each is matched against `english`, the stored English texts, as
+   * written or as translated; each English text matches once. Null when one of them matches none.
+   */
+  englishOf(shown: readonly string[], english: readonly string[]): string[] | null {
+    const left = [...english];
+    const out: string[] = [];
+    for (const text of shown) {
+      const at = left.findIndex((candidate) => candidate === text || this.text(candidate) === text);
+      if (at < 0) return null;
+      out.push(left[at] as string);
+      left.splice(at, 1);
+    }
+    return out;
   }
 }
 
@@ -98,11 +117,36 @@ export async function loadContentDictionary(db: Queryable, language: Language): 
 }
 
 /** Keys whose text is catalogue content wherever they appear in an answer of the API. */
-const TEXT_KEYS = new Set(['serviceName', 'planName', 'categoryName', 'tradeName', 'addonName', 'title', 'label', 'description', 'service', 'plan', 'trade']);
+const TEXT_KEYS = new Set([
+  'serviceName',
+  'planName',
+  'categoryName',
+  'tradeName',
+  'addonName',
+  'title',
+  'label',
+  'description',
+  'service',
+  'plan',
+  'trade',
+]);
 /** Keys holding a list of catalogue texts. */
-const LIST_KEYS = new Set(['tasks', 'tradeNames', 'serviceNames', 'trades']);
+const LIST_KEYS = new Set(['tasks', 'tasksDone', 'tradeNames', 'serviceNames', 'trades']);
 /** `name` is a trade's, service's or plan's only inside these; elsewhere it is a person's or a place's. */
-const NAME_PARENTS = new Set(['categories', 'category', 'services', 'service', 'plans', 'plan', 'items', 'trades', 'pendingTrades', 'trade', 'addon', 'rank']);
+const NAME_PARENTS = new Set([
+  'categories',
+  'category',
+  'services',
+  'service',
+  'plans',
+  'plan',
+  'items',
+  'trades',
+  'pendingTrades',
+  'trade',
+  'addon',
+  'rank',
+]);
 /** What people wrote themselves stays as written: saved addresses and chat messages are never looked at. */
 const SKIP_KEYS = new Set(['addresses', 'messages']);
 
@@ -114,7 +158,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function walk(value: unknown, key: string | null, dictionary: ContentDictionary): unknown {
   if (Array.isArray(value)) {
-    return value.map((item) => (typeof item === 'string' ? (key !== null && LIST_KEYS.has(key) ? dictionary.text(item) : item) : walk(item, key, dictionary)));
+    return value.map((item) =>
+      typeof item === 'string' ? (key !== null && LIST_KEYS.has(key) ? dictionary.text(item) : item) : walk(item, key, dictionary),
+    );
   }
   if (!isPlainObject(value)) return value;
   const out: Record<string, unknown> = {};
@@ -141,7 +187,8 @@ export function localizeContent<T>(payload: T, dictionary: ContentDictionary): T
 
 /** Whether an answer holds any field that can carry catalogue content, so a dictionary is only loaded when needed. */
 export function hasContentFields(payload: unknown, key: string | null = null): boolean {
-  if (Array.isArray(payload)) return payload.some((item) => (typeof item === 'string' ? key !== null && LIST_KEYS.has(key) : hasContentFields(item, key)));
+  if (Array.isArray(payload))
+    return payload.some((item) => (typeof item === 'string' ? key !== null && LIST_KEYS.has(key) : hasContentFields(item, key)));
   if (!isPlainObject(payload)) return false;
   return Object.entries(payload).some(([field, inner]) => {
     if (SKIP_KEYS.has(field)) return false;
@@ -182,7 +229,10 @@ export function translationsSchema(limits: TranslationLimits) {
  * Translations as stored: trimmed, without blank fields or languages, and with tasks only for the row's current English
  * tasks, so a removed task's translation does not linger.
  */
-export function cleanTranslations(input: ContentTranslations | null | undefined, englishTasks: readonly string[] | null = null): ContentTranslations {
+export function cleanTranslations(
+  input: ContentTranslations | null | undefined,
+  englishTasks: readonly string[] | null = null,
+): ContentTranslations {
   const out: ContentTranslations = {};
   const current = englishTasks ? new Set(englishTasks) : null;
   for (const code of TRANSLATED_LANGUAGES) {

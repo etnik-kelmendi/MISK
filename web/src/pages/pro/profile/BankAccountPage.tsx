@@ -76,7 +76,7 @@ function AccountCard({ summary }: { summary: BankSummary }) {
 
 /** The yearly statement for taxes as a PDF, for the chosen year (the last full year at first). */
 function TaxStatement({ summary }: { summary: BankSummary }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useApi();
   const [year, setYear] = useState(summary.defaultStatementYear);
   return (
@@ -96,7 +96,7 @@ function TaxStatement({ summary }: { summary: BankSummary }) {
           </select>
         </div>
       )}
-      <a className="cta ghost" href={`${api.baseUrl}/pro/earnings/tax-statement?year=${year}`} download aria-label={t('bank.taxLabel', { year })}>
+      <a className="cta ghost" href={`${api.baseUrl}/pro/earnings/tax-statement?year=${year}&lang=${encodeURIComponent(i18n.language)}`} download aria-label={t('bank.taxLabel', { year })}>
         <Icon name="download" /> {t('bank.tax')}
       </a>
       <p className="tiny muted">{t('bank.taxHint', { year })}</p>

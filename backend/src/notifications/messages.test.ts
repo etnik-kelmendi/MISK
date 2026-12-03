@@ -26,9 +26,11 @@ describe('messages (D131)', () => {
     expect(String(messages.payoutSent(3500, 'Lawn mowing', calendarDay('2026-11-13')))).toBe(
       `MISK: we sent you €35 for Lawn mowing. It reaches your bank with the payout on ${englishDay(new Date('2026-11-13T12:00:00Z'), 'UTC')}.`,
     );
-    expect(messages.bookingConfirmed('Planting', bookingWhen({ starts_at: friday, flexible_window: 'morning', time_confirmed_at: null }, TZ)).text()).toBe(
-      `MISK: your Planting on ${englishDay(friday, TZ)} (morning) is booked. We are finding your pro now.`,
-    );
+    expect(
+      messages
+        .bookingConfirmed('Planting', bookingWhen({ starts_at: friday, flexible_window: 'morning', time_confirmed_at: null }, TZ))
+        .text(),
+    ).toBe(`MISK: your Planting on ${englishDay(friday, TZ)} (morning) is booked. We are finding your pro now.`);
     expect(messages.documentsExpired([documentName('id'), documentName('insurance')]).text()).toBe(
       'MISK: your ID card or passport and liability insurance ran out, so you get no new jobs for now. Upload the new one in the app and we check it quickly.',
     );
@@ -68,5 +70,36 @@ describe('messages (D131)', () => {
     expect(Message.fromRecord({ key: 'noSuchMessage', args: [] })).toBeNull();
     expect(Message.fromRecord({ key: 'jobOffer', args: [{ $when: { at: 'never', tz: TZ, style: 'slot' } }] })).toBeNull();
     expect(Message.fromRecord('jobOffer')).toBeNull();
+  });
+
+  it('writes account notices in every language, keeping the English text they always had (D132)', () => {
+    const suspended = messages.accountNoticeSuspended(2, 1, true, 'Three late cancellations', 'help@misk.app', '+4930123456');
+    expect(suspended.text()).toBe(
+      'MISK: your account is suspended, so you cannot sign in for now. 2 upcoming bookings were cancelled and 1 plan has ended; any money held on your card is released. Your upcoming jobs go to other pros. Message from the MISK team: Three late cancellations Questions? Contact the MISK team at help@misk.app or +4930123456.',
+    );
+    expect(suspended.text('de')).toContain('dein Konto ist gesperrt');
+    expect(suspended.text('de')).toContain('help@misk.app oder +4930123456');
+    expect(suspended.text('sq')).toContain('llogaria jote është pezulluar');
+    // The team's note is what a person wrote: it stays as written in every language.
+    for (const language of LANGUAGES) expect(suspended.text(language)).toContain('Three late cancellations');
+    expect(messages.accountNoticeReinstated().text('sq')).toBe('MISK: llogaria jote është sërish aktive. Mund të hysh si më parë.');
+    const notices = [
+      messages.accountNoticeClosed(null, null),
+      messages.accountNoticeSelfClosed('help@misk.app', null),
+      messages.accountNoticePhone('phone_added', '67', null, '+4930123456'),
+      messages.accountNoticePhone('phone_changed', '67', null, null),
+      messages.accountNoticePhone('phone_removed', '', 'help@misk.app', null),
+      messages.accountNoticeEmailStarted(true, 'n***@x.de', null, null),
+      messages.accountNoticeEmailChanged(false, 'n***@x.de', null, null),
+    ];
+    for (const notice of notices) {
+      const kept = Message.fromRecord(JSON.parse(JSON.stringify(notice.toRecord())));
+      for (const language of LANGUAGES) {
+        expect(kept?.text(language)).toBe(notice.text(language));
+        expect(notice.text(language)).toMatch(/^MISK/);
+      }
+      expect(notice.text('de')).not.toBe(notice.text());
+      expect(notice.text('sq')).not.toBe(notice.text());
+    }
   });
 });

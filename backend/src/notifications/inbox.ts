@@ -23,7 +23,7 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards } = ctx;
 
   // Each message is shown in the language the app asks for (D131), so switching the language shows every message in it
-  // at once. A message kept before then, or one without its own wording (an account notice), shows its English text.
+  // at once, account notices included (D132). A message kept before then shows the English text it was sent with.
   app.get('/inbox', { preHandler: guards.signedIn }, async (request) => {
     const userId = currentUser(request).id;
     const language = requestLanguage(request);

@@ -123,8 +123,8 @@ export function subjectOf(kind: NotificationKind): string {
 }
 
 /**
- * What a message says: a Message from messages.ts, which each channel writes in its own language (D131), or a text that
- * is the same everywhere, such as an account notice (D87).
+ * What a message says: a Message from messages.ts, which each channel writes in its own language (D131, D132), or a
+ * text that is the same everywhere, such as the control panel's test message.
  */
 export type MessageBody = string | Message;
 

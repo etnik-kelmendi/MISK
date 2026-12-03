@@ -73,7 +73,7 @@ function EarningCard({ item }: { item: EarningItem }) {
 
 /** The Earnings page (D99): Ready, Pending and Paid, this month's statement, every job and past payouts. */
 export function EarningsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useApi();
   const [filter, setFilter] = useState<EarningFilter>('all');
   const load = useCallback(() => api.get<EarningsData>(`/pro/earnings?status=${filter}&limit=${PAGE_SIZE}`), [api, filter]);
@@ -91,7 +91,7 @@ export function EarningsPage() {
       <header className="prohead">
         <div className="row between">
           <h1>{t('earnings.title')}</h1>
-          <a className="mini-btn dark-btn" href={`${api.baseUrl}/pro/earnings/statement`} download aria-label={t('earnings.statementLabel')}>
+          <a className="mini-btn dark-btn" href={`${api.baseUrl}/pro/earnings/statement?lang=${encodeURIComponent(i18n.language)}`} download aria-label={t('earnings.statementLabel')}>
             <Icon name="download" /> {t('earnings.statement')}
           </a>
         </div>

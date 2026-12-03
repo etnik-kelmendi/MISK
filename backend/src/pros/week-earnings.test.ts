@@ -445,6 +445,15 @@ describe('earnings (D99)', () => {
       expect(pdf).toContain(pdfString(text).slice(1, -1));
     }
 
+    // In the app's language, which the download link names as the browser sends its own languages (D132).
+    await t.pool.query(`UPDATE services SET translations = '{"de": {"name": "Garten aufräumen"}}' WHERE name = 'Garden clean-up'`);
+    const german = (await get(`/pro/earnings/statement?month=${month}&lang=de`, pro.cookie)).rawPayload.toString('latin1');
+    for (const text of ['Verdienstabrechnung', 'Garten aufräumen', 'Sara', 'Bezahlt', '40,00 €', 'MISK-Provision 18 %', 'An •••• 3000']) {
+      expect(german, text).toContain(pdfString(text).slice(1, -1));
+    }
+    expect(german).not.toContain(pdfString('Garden clean-up').slice(1, -1));
+    expect((await get(`/pro/earnings/statement?month=${month}&lang=fr`, pro.cookie)).statusCode).toBe(400);
+
     // This month by default; never a future or malformed month.
     const current = await get('/pro/earnings/statement', pro.cookie);
     expect(current.headers['content-disposition']).toBe(`attachment; filename="misk-statement-${today().slice(0, 7)}.pdf"`);
