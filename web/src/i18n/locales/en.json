@@ -3126,6 +3126,7 @@
     "isOn": "Push notifications are on for this device.",
     "isOff": "Get messages about your jobs as notifications on this device.",
     "unsupported": "This browser cannot show push notifications.",
+    "installFirst": "On iPhone and iPad, notifications work once MISK is on your Home Screen: tap Share, then “Add to Home Screen”, and open MISK from there.",
     "notSetUp": "Push notifications are not set up on the server yet.",
     "denied": "Notifications are blocked for MISK in this browser’s settings."
   },

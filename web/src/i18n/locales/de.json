@@ -3126,6 +3126,7 @@
     "isOn": "Push-Benachrichtigungen sind für dieses Gerät eingeschaltet.",
     "isOff": "Erhalte Nachrichten zu deinen Aufträgen als Benachrichtigungen auf diesem Gerät.",
     "unsupported": "Dieser Browser kann keine Push-Benachrichtigungen anzeigen.",
+    "installFirst": "Auf iPhone und iPad funktionieren Benachrichtigungen, sobald MISK auf deinem Home-Bildschirm ist: Tippe auf „Teilen“, dann auf „Zum Home-Bildschirm“, und öffne MISK von dort.",
     "notSetUp": "Push-Benachrichtigungen sind auf dem Server noch nicht eingerichtet.",
     "denied": "Benachrichtigungen für MISK sind in den Einstellungen dieses Browsers blockiert."
   },

@@ -1,12 +1,53 @@
 import type { Api } from '../api/client';
 
-/** What this browser can do with push notifications right now. */
-export type PushState = 'unsupported' | 'not_set_up' | 'denied' | 'off' | 'on';
+/**
+ * What this browser can do with push notifications right now. "install_first": an iPhone or iPad where MISK is
+ * open in the browser, not from the Home Screen; push works there only once it is added (D134).
+ */
+export type PushState = 'unsupported' | 'install_first' | 'not_set_up' | 'denied' | 'off' | 'on';
 
 const WORKER_URL = '/sw.js';
 
 function supported(): boolean {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+/** The parts of navigator and window that tell an iPhone or iPad, and an app opened from the Home Screen. */
+export interface DeviceInfo {
+  userAgent: string;
+  maxTouchPoints: number;
+  /** Safari's own flag for a page opened from the Home Screen. */
+  standalone?: boolean;
+  matchMedia?: (query: string) => { matches: boolean };
+}
+
+function currentDevice(): DeviceInfo | null {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return null;
+  return {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    standalone: (navigator as Navigator & { standalone?: boolean }).standalone,
+    matchMedia: typeof window.matchMedia === 'function' ? (query) => window.matchMedia(query) : undefined,
+  };
+}
+
+/**
+ * True on an iPhone or iPad (iOS 16.4 and later offer Web Push to Home Screen apps only) when MISK is open in a
+ * browser tab. iPads ask for the desktop site and say "Macintosh"; their touch screen gives them away.
+ */
+export function needsHomeScreen(device: DeviceInfo | null = currentDevice()): boolean {
+  if (!device) return false;
+  const apple = /iPhone|iPad|iPod/.test(device.userAgent) || (/Macintosh/.test(device.userAgent) && device.maxTouchPoints > 1);
+  if (!apple) return false;
+  const installed = device.standalone === true || device.matchMedia?.('(display-mode: standalone)').matches === true;
+  return !installed;
+}
+
+/** Why push cannot be turned on in a browser without it: added to the Home Screen it could, or not at all. */
+async function stateWithoutPush(api: Api): Promise<PushState> {
+  if (!needsHomeScreen()) return 'unsupported';
+  const { publicKey } = await api.get<{ publicKey: string | null }>('/push/key');
+  return publicKey ? 'install_first' : 'not_set_up';
 }
 
 /** The server's VAPID public key, turned into the bytes the browser asks for. */
@@ -19,7 +60,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function pushState(api: Api): Promise<PushState> {
-  if (!supported()) return 'unsupported';
+  if (!supported()) return stateWithoutPush(api);
   const { publicKey } = await api.get<{ publicKey: string | null }>('/push/key');
   if (!publicKey) return 'not_set_up';
   if (Notification.permission === 'denied') return 'denied';
@@ -41,7 +82,10 @@ export async function turnPushOn(api: Api): Promise<PushState> {
     (await registration.pushManager.getSubscription()) ??
     (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
   const json = subscription.toJSON();
-  await api.post('/push/subscriptions', { endpoint: subscription.endpoint, keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' } });
+  await api.post('/push/subscriptions', {
+    endpoint: subscription.endpoint,
+    keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' },
+  });
   return 'on';
 }
 

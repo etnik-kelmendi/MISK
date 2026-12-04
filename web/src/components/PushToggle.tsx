@@ -37,6 +37,7 @@ export function PushToggle({ onChange, buttonClass = 'btn btn-ghost' }: { onChan
   if (state === null) return null;
   const text = {
     unsupported: t('push.unsupported'),
+    install_first: t('push.installFirst'),
     not_set_up: t('push.notSetUp'),
     denied: t('push.denied'),
     off: t('push.isOff'),

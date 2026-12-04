@@ -3126,6 +3126,7 @@
     "isOn": "Njoftimet push janë aktive për këtë pajisje.",
     "isOff": "Merr mesazhe për punët e tua si njoftime në këtë pajisje.",
     "unsupported": "Ky shfletues nuk mund të shfaqë njoftime push.",
+    "installFirst": "Në iPhone dhe iPad, njoftimet funksionojnë sapo MISK të jetë në ekranin bazë: prek “Ndaj”, pastaj “Shto në ekranin bazë” dhe hape MISK prej andej.",
     "notSetUp": "Njoftimet push nuk janë konfiguruar ende në server.",
     "denied": "Njoftimet janë bllokuar për MISK në cilësimet e këtij shfletuesi."
   },

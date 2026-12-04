@@ -200,6 +200,16 @@ Push messages need a VAPID key pair. Create one once with `npx web-push generate
 `backend/.env` as `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address). Without
 them push messages are kept as not sent and the apps say push is not set up.
 
+On iPhone and iPad (iOS 16.4 or later), push only works once MISK is added to the Home Screen; the app tells
+people how there (D134).
+
+### Installing on phones
+
+Both sites can be added to the home screen as an app (D134). The build writes `manifest.webmanifest` into
+`web/dist` and `web/dist-admin`; the icons are in `web/public/icons` and are redrawn with `npm run icons`.
+Serve `.webmanifest` as `application/manifest+json`, and do not answer `/manifest.webmanifest` or `/icons/*`
+with `index.html`. Browsers only offer installation over HTTPS (or on `localhost`).
+
 ### Twilio
 
 Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` (international format). Required

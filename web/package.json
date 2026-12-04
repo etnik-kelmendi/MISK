@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "preview:admin": "vite preview --mode admin --outDir dist-admin --port 4174",
     "lint": "eslint . --max-warnings 0",
+    "icons": "node scripts/make-icons.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
