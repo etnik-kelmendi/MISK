@@ -1,9 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import type { ProProfile } from '../../api/types';
 import { useResource } from '../../api/useResource';
+import { useUser } from '../../auth/AuthContext';
+import { AccountPhone } from '../AccountPhone';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
@@ -23,9 +25,14 @@ function ApplicationSteps({ profile, onChange }: { profile: ProProfile; onChange
   const { t } = useTranslation();
   const api = useApi();
   const navigate = useNavigate();
+  const account = useUser();
   const draft = useApplicationDraft(profile, onChange);
   const submit = useAction();
   const agreed = draft.draft.backgroundConsent;
+  const hasPhone = Boolean(account.phone);
+  // A pro who signed up with email is asked for a phone, as job offers are texted (D135). The section stays once
+  // the number is added, so the pro sees it was saved.
+  const [asksPhone] = useState(() => !account.phone);
 
   async function send() {
     // Whatever is still waiting to be saved goes first, so the team gets the application as shown.
@@ -47,7 +54,7 @@ function ApplicationSteps({ profile, onChange }: { profile: ProProfile; onChange
           </Link>
           <h1>{t('apply.title')}</h1>
         </div>
-        <ApplicationProgress profile={profile} draft={draft.draft} />
+        <ApplicationProgress profile={profile} draft={draft.draft} hasPhone={asksPhone ? hasPhone : undefined} />
       </header>
       <div className="body stack">
         {profile.status === 'info_requested' && profile.reviewNote && (
@@ -59,6 +66,7 @@ function ApplicationSteps({ profile, onChange }: { profile: ProProfile; onChange
           </div>
         )}
         <p className="muted small">{t('apply.intro')}</p>
+        {asksPhone && <AccountPhone intro={t('apply.phoneIntro')} />}
         <TradesSection profile={profile} draft={draft} />
         <AddressSection draft={draft} />
         <TravelSection draft={draft} />
@@ -84,8 +92,14 @@ function ApplicationSteps({ profile, onChange }: { profile: ProProfile; onChange
       </div>
       <div className="cta-bar">
         <ErrorText error={submit.error} />
-        <button type="button" className="cta dark" disabled={!agreed || submit.busy} onClick={() => void send()}>
-          {!agreed ? t('apply.agreeFirst') : profile.status === 'info_requested' ? t('apply.sendAgain') : t('apply.submit')}
+        <button type="button" className="cta dark" disabled={!hasPhone || !agreed || submit.busy} onClick={() => void send()}>
+          {!hasPhone
+            ? t('apply.phoneFirst')
+            : !agreed
+              ? t('apply.agreeFirst')
+              : profile.status === 'info_requested'
+                ? t('apply.sendAgain')
+                : t('apply.submit')}
         </button>
       </div>
     </>

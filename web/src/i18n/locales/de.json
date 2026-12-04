@@ -65,6 +65,7 @@
     "too_many_photos": "Es können keine weiteren Fotos hinzugefügt werden.",
     "already_submitted": "Deine Bewerbung wurde bereits gesendet.",
     "application_incomplete": "Bitte wähle zuerst deine Gewerke, Heimat-Postleitzahl und Arbeitstage und lade alle drei Dokumente hoch.",
+    "phone_missing": "Bitte füge zuerst deine Telefonnummer hinzu: Auftragsangebote bekommst du per SMS.",
     "trades_missing": "Bitte wähle mindestens ein Gewerk.",
     "home_address_missing": "Bitte gib deine Heimatadresse ein: Straße mit Hausnummer und Postleitzahl.",
     "radius_invalid": "Bitte wähle eine Anfahrtsstrecke von 3 bis 30 km.",
@@ -259,7 +260,8 @@
     "refund_too_large": "Das ist mehr, als für diese Buchung noch erstattet werden kann.",
     "reason_required": "Bitte gib einen Grund an.",
     "revisit_time": "Wähle eine Zeit in den nächsten 60 Tagen.",
-    "issue_in_support": "Zu dieser Buchung wurde ein Problem gemeldet: Erstatte sie in ihrer Unterhaltung unter Support, Gemeldete Probleme."
+    "issue_in_support": "Zu dieser Buchung wurde ein Problem gemeldet: Erstatte sie in ihrer Unterhaltung unter Support, Gemeldete Probleme.",
+    "phone_needed_for_offers": "Auftragsangebote bekommst du per SMS, daher kann deine Telefonnummer nicht entfernt werden. Ändere sie stattdessen auf eine andere Nummer."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -697,8 +699,9 @@
       "insurance": "Haftpflichtversicherung",
       "background": "Hintergrundprüfung"
     },
-    "progress": "Deine Bewerbung: {{done}} von 4 Teilen erledigt",
+    "progress": "Deine Bewerbung: {{done}} von {{total}} Teilen erledigt",
     "part": {
+      "phone": "Telefonnummer",
       "trades": "Gewerke",
       "documents": "Dokumente",
       "background": "Hintergrundprüfung",
@@ -729,6 +732,7 @@
       "valid": "Einwandfrei."
     },
     "daysHint": "Deine Zeiten, freien Tage und Urlaube kannst du später in deinem Profil ändern",
+    "phoneFirst": "Füge zuerst deine Telefonnummer hinzu",
     "agreeFirst": "Stimme zuerst der Hintergrundprüfung zu",
     "saving": "Wird gespeichert…",
     "saved": "Gespeichert",
@@ -774,7 +778,8 @@
     "pendingApproval": "Ein Dokument ist abgelaufen, daher bekommst du vorerst keine neuen Aufträge.",
     "pendingApprovalHint": "Lade unten das neue hoch. Sobald das MISK-Team es geprüft hat, kommen wieder Aufträge rein.",
     "jobsPaused": "Das MISK-Team hat neue Aufträge für dich pausiert. Deine gebuchten Aufträge bleiben bestehen. Das Team meldet sich bei dir.",
-    "uploadNow": "Lade es in deinem Profil hoch."
+    "uploadNow": "Lade es in deinem Profil hoch.",
+    "phoneIntro": "Auftragsangebote bekommst du per SMS, daher brauchen wir deine Handynummer. Wir schicken dir einen Code, um zu prüfen, dass sie dir gehört."
   },
   "application": {
     "title": "Deine Bewerbung",
@@ -856,6 +861,7 @@
   "pro": {
     "jobsTitle": "Aufträge",
     "online": "Online",
+    "phoneNeeded": "Füge deine Telefonnummer hinzu, damit dich Auftragsangebote per SMS erreichen.",
     "payoutsNeeded": "Richte Auszahlungen ein, um Aufträge zu erhalten.",
     "noOffers": "Gerade keine neuen Auftragsanfragen. Neue Aufträge erscheinen hier und per SMS.",
     "noOffersUntilPayouts": "Du bekommst Auftragsanfragen, sobald die Auszahlungen eingerichtet sind.",

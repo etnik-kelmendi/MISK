@@ -329,7 +329,8 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
-  // Only an account that can still sign in with its email and password may remove its phone.
+  // Only an account that can still sign in with its email and password may remove its phone. A pro may only
+  // change it: job offers are texted, and an application is only sent with a phone (D135).
   app.delete('/account/phone', { preHandler: guards.signedIn }, async (request, reply) => {
     if (refuseWrongSite(request, reply, config, 'app')) {
       return reply;
@@ -337,11 +338,13 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = accountHolder(request);
     const removed = await pool.query(
       `UPDATE users SET phone = NULL
-       WHERE id = $1 AND phone IS NOT NULL AND email IS NOT NULL AND password_hash IS NOT NULL AND email_verified_at IS NOT NULL`,
+       WHERE id = $1 AND phone IS NOT NULL AND email IS NOT NULL AND password_hash IS NOT NULL AND email_verified_at IS NOT NULL
+         AND role IS DISTINCT FROM 'pro'`,
       [user.id],
     );
     if (!removed.rowCount) {
-      return reply.code(409).send({ error: user.phone ? 'phone_needed_to_sign_in' : 'no_phone' });
+      const reason = !user.phone ? 'no_phone' : user.role === 'pro' ? 'phone_needed_for_offers' : 'phone_needed_to_sign_in';
+      return reply.code(409).send({ error: reason });
     }
     await phoneChanged(user, 'phone_removed', null);
     request.log.info({ event: 'phone_changed', userId: user.id, change: 'phone_removed' });

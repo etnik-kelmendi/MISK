@@ -141,6 +141,14 @@ describe('adding a phone number to an account (D87)', () => {
     expect(removed.statusCode).toBe(200);
     expect(removed.json().user.phone).toBeNull();
     expect((await log(anna.id)).map((entry) => entry.action)).toEqual(['phone_added', 'phone_removed']);
+
+    // A pro keeps a phone for job-offer texts (D135): it can be changed, never removed.
+    const pro = await emailCustomer('daniel@example.com');
+    await t.pool.query(`UPDATE users SET role = 'pro' WHERE id = $1`, [pro.id]);
+    await start(pro.cookie, '+4915100000010');
+    await verify(pro.cookie, '+4915100000010', lastCode(t, '+4915100000010'));
+    expect((await call(t, 'DELETE', '/account/phone', { cookie: pro.cookie })).json()).toEqual({ error: 'phone_needed_for_offers' });
+    expect(await phoneOf(pro.id)).toBe('+4915100000010');
     expect((await accountNotices(anna.id)).at(-1)?.body).toContain('The phone number was removed from your MISK account');
   });
 });

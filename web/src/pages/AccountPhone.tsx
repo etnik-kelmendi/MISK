@@ -15,9 +15,10 @@ type Step = { name: 'idle' } | { name: 'number' } | { name: 'code'; phone: strin
 /**
  * The phone number of one's own account (D87): add or change it with a texted code, or remove it when the
  * account can still sign in with email and password. With a phone the account can also sign in by code,
- * gets texts about bookings, and the team can find it by phone.
+ * gets texts about bookings, and the team can find it by phone. A pro can change the number but not remove
+ * it, as job offers are texted (D135). `intro` replaces the line shown while there is no number yet.
  */
-export function AccountPhone() {
+export function AccountPhone({ intro }: { intro?: string } = {}) {
   const { t } = useTranslation();
   const user = useUser();
   const [step, setStep] = useState<Step>({ name: 'idle' });
@@ -49,7 +50,7 @@ export function AccountPhone() {
               <p className="small muted">{t('account.phoneUses')}</p>
             </>
           ) : (
-            <p className="small">{t('account.phoneNone')}</p>
+            <p className="small">{intro ?? t('account.phoneNone')}</p>
           )}
           {done && (
             <p className="small brand-text" role="status">
@@ -60,7 +61,7 @@ export function AccountPhone() {
             <button ref={actions} type="button" className="btn btn-ghost" onClick={() => setStep({ name: 'number' })}>
               <Icon name="phone" /> {user.phone ? t('account.phoneChange') : t('account.phoneAdd')}
             </button>
-            {user.phone && user.email && (
+            {user.phone && user.email && user.role !== 'pro' && (
               <button type="button" className="btn btn-ghost" onClick={() => setStep({ name: 'remove' })}>
                 {t('account.phoneRemove')}
               </button>

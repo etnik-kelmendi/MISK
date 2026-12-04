@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ApplicationView, ProDocument, ProProfile } from '../../api/types';
+import type { ApplicationView, ProDocument, ProProfile, User } from '../../api/types';
 import { catalogue, fakeApi, renderAt, users, type FakeApi } from '../../test/harness';
 
 const user = () => userEvent.setup();
@@ -46,8 +46,8 @@ function waiting(fileName: string, extra: Partial<ProDocument> = {}) {
 }
 
 /** A pro on the Application page, whose saves answer with the profile changed as asked. */
-function applying(profile: ProProfile = draft): FakeApi {
-  const api = fakeApi(users.pro);
+function applying(profile: ProProfile = draft, account: User = users.pro): FakeApi {
+  const api = fakeApi(account);
   let current = profile;
   api.on('GET /catalogue', { body: { ...catalogue, categories: [...catalogue.categories, cleaning] } });
   api.on('GET /pro/profile', () => ({ body: { profile: current } }));
@@ -202,6 +202,40 @@ describe('the Application page (D93)', () => {
     expect(api.bodies['PATCH /pro/profile']).toEqual({ backgroundConsent: true });
     expect(api.calls.indexOf('PATCH /pro/profile')).toBeLessThan(api.calls.indexOf('POST /pro/submit'));
     expect(await screen.findByRole('heading', { name: 'Under review' })).toBeInTheDocument();
+  });
+
+  it('asks a pro who signed up with email for a phone number first, checked with a texted code (D135)', async () => {
+    const emailPro = { ...users.pro, phone: null, email: 'daniel@example.com' };
+    const api = applying({ ...draft, backgroundConsentAt: '2026-11-09T09:00:00.000Z' }, emailPro);
+    api.on('POST /account/phone/start', { status: 202, body: { phone: '+4915100000009' } });
+    api.on('POST /account/phone/verify', { body: { user: { ...emailPro, phone: '+4915100000009' } } });
+    renderAt('/pro/apply');
+
+    const progress = await screen.findByRole('list', { name: 'Your application: 2 of 5 parts done' });
+    expect(within(progress).getAllByRole('listitem')[0]).toHaveTextContent('Phone number, not done yet');
+    expect(within(progress).getAllByRole('listitem')[0]).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText(/Job offers come to you by text/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add your phone number first' })).toBeDisabled();
+
+    await user().click(screen.getByRole('button', { name: 'Add phone number' }));
+    await user().type(screen.getByLabelText('Mobile number'), '+49 151 00000009');
+    await user().click(screen.getByRole('button', { name: 'Send code' }));
+    await user().type(await screen.findByLabelText('6-digit code'), '123456');
+    await user().click(screen.getByRole('button', { name: 'Save phone number' }));
+
+    expect(await screen.findByText('Your phone number is saved.')).toBeInTheDocument();
+    expect(screen.getByText('+4915100000009')).toBeInTheDocument();
+    // A pro's number can be changed, never removed: offers are texted.
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Your application: 3 of 5 parts done' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit application' })).toBeEnabled();
+  });
+
+  it('does not ask a pro who signed up with a phone number', async () => {
+    applying();
+    renderAt('/pro/apply');
+    expect(await screen.findByRole('list', { name: 'Your application: 1 of 4 parts done' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add phone number' })).not.toBeInTheDocument();
   });
 
   it('shows the reason when the application cannot be sent yet', async () => {

@@ -89,8 +89,8 @@ const offer: Offer = {
 };
 
 describe('Jobs page (D86)', () => {
-  function jobsApi(current: ProProfile = profile) {
-    const api = fakeApi(users.pro);
+  function jobsApi(current: ProProfile = profile, account = users.pro) {
+    const api = fakeApi(account);
     let online = current.online !== false;
     api.on('GET /pro/profile', () => ({ body: { profile: { ...current, online } } }));
     api.on('PUT /pro/online', ({ body }) => {
@@ -164,6 +164,20 @@ describe('Jobs page (D86)', () => {
     expect(await screen.findByRole('heading', { name: "You're offline" })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Online for new job offers' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText(/New job offers are paused until .*because you cancelled 3 jobs late within 30 days/)).toBeInTheDocument();
+  });
+
+  it('asks an approved pro without a phone number to add one, as offers are texted (D135)', async () => {
+    jobsApi(profile, { ...users.pro, phone: null, email: 'daniel@example.com' });
+    renderAt('/pro');
+    const ask = await screen.findByRole('link', { name: 'Add your phone number so job offers reach you by text.' });
+    expect(ask).toHaveAttribute('href', '/pro/profile/personal');
+  });
+
+  it('does not ask a pro who has a phone number', async () => {
+    jobsApi();
+    renderAt('/pro');
+    await screen.findByRole('article', { name: 'New job request' });
+    expect(screen.queryByRole('link', { name: /Add your phone number/ })).not.toBeInTheDocument();
   });
 });
 

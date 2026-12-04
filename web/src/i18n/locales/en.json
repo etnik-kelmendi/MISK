@@ -65,6 +65,7 @@
     "too_many_photos": "No more photos can be added.",
     "already_submitted": "Your application has already been sent.",
     "application_incomplete": "Please choose your trades, home postcode and working days, and upload all three documents first.",
+    "phone_missing": "Please add your phone number first: job offers come to you by text.",
     "trades_missing": "Please choose at least one trade.",
     "home_address_missing": "Please enter your home address: street and house number, and postcode.",
     "radius_invalid": "Please choose a travel distance from 3 to 30 km.",
@@ -259,7 +260,8 @@
     "refund_too_large": "That is more than can still be refunded for this booking.",
     "reason_required": "Please give a reason.",
     "revisit_time": "Pick a time in the next 60 days.",
-    "issue_in_support": "This booking has a reported problem: refund it from its conversation in Support, Reported issues."
+    "issue_in_support": "This booking has a reported problem: refund it from its conversation in Support, Reported issues.",
+    "phone_needed_for_offers": "Job offers come to you by text, so your phone number cannot be removed. Change it to another number instead."
   },
   "nav": {
     "customer": "Main menu",
@@ -697,8 +699,9 @@
       "insurance": "Liability insurance",
       "background": "Background check"
     },
-    "progress": "Your application: {{done}} of 4 parts done",
+    "progress": "Your application: {{done}} of {{total}} parts done",
     "part": {
+      "phone": "Phone number",
       "trades": "Trades",
       "documents": "Documents",
       "background": "Background check",
@@ -729,6 +732,7 @@
       "valid": "Clear."
     },
     "daysHint": "You can change your hours, days off and holidays later in your profile",
+    "phoneFirst": "Add your phone number first",
     "agreeFirst": "Agree to the background check first",
     "saving": "Saving…",
     "saved": "Saved",
@@ -774,7 +778,8 @@
     "pendingApproval": "A document ran out, so you get no new jobs for now.",
     "pendingApprovalHint": "Upload the new one below. As soon as the MISK team has checked it, jobs come in again.",
     "jobsPaused": "The MISK team has paused new jobs for you. Your booked jobs stay. They will contact you.",
-    "uploadNow": "Upload it in your profile."
+    "uploadNow": "Upload it in your profile.",
+    "phoneIntro": "Job offers come to you by text, so we need your mobile number. We text you a code to check it is yours."
   },
   "application": {
     "title": "Your application",
@@ -856,6 +861,7 @@
   "pro": {
     "jobsTitle": "Jobs",
     "online": "Online",
+    "phoneNeeded": "Add your phone number so job offers reach you by text.",
     "payoutsNeeded": "Set up payouts to start getting jobs.",
     "noOffers": "No new job requests right now. New jobs appear here and by text message.",
     "noOffersUntilPayouts": "You get job requests once payouts are set up.",

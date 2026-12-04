@@ -262,6 +262,7 @@ function offlineReason(availability: ProAvailability | undefined, t: TFunction):
 function ApprovedHome({ profile, onOnline }: { profile: ProProfile; onOnline: (online: boolean) => Promise<ProProfile> }) {
   const { t } = useTranslation();
   const api = useApi();
+  const account = useUser();
   const { timezone } = useMarket();
   const online = isOnlineNow(profile);
   const reason = offlineReason(profile.availability, t);
@@ -306,6 +307,12 @@ function ApprovedHome({ profile, onOnline }: { profile: ProProfile; onOnline: (o
       <div role="status" aria-live="polite">
         {accepted && <AcceptedNotice job={accepted} onClose={closeAccepted} />}
       </div>
+      {/* Pros approved before the application asked for a phone (D135): offers are texted, so they are asked here. */}
+      {!account.phone && (
+        <Link to="/pro/profile/personal" className="info amber link-card">
+          <Icon name="phone" /> {t('pro.phoneNeeded')}
+        </Link>
+      )}
       {!profile.payoutsEnabled && (
         <Link to="/pro/profile" className="info amber link-card">
           <Icon name="card" /> {t('pro.payoutsNeeded')}

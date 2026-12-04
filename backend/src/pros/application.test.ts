@@ -3,14 +3,17 @@ import {
   call,
   createTestContext,
   FILES,
+  lastCode,
   resetDatabase,
   seedMarket,
+  sessionCookie,
   signIn,
   signInAdmin,
   upload,
   type Market,
   type TestContext,
 } from '../../test/helpers.js';
+import { hashPassword } from '../auth/passwords.js';
 import { applicationTimeline, type Check, type CheckState, type DocumentKind } from './checks.js';
 
 let t: TestContext;
@@ -35,6 +38,7 @@ beforeEach(async () => {
 
 const PRO_PHONE = '+4915111111111';
 const ADDRESS = 'Secret Lane 7';
+const PASSWORD = 'garden42';
 
 const patch = (cookie: string, body: object) => call(t, 'PATCH', '/pro/profile', { cookie, body });
 const submit = (cookie: string) => call(t, 'POST', '/pro/submit', { cookie });
@@ -117,6 +121,28 @@ describe('the application form', () => {
     expect(done.json().profile).toMatchObject({ status: 'submitted', editable: false });
     // Sending starts the background check: it waits for the partner's result.
     expect(done.json().profile.documents.background).toMatchObject({ uploadId: null, state: 'waiting_review' });
+  });
+
+  it('is not sent without a phone number for job-offer texts, which a pro who signed up with email adds first (D135)', async () => {
+    const created = await t.pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, first_name, email_verified_at, terms_accepted_at)
+       VALUES ('daniel@example.com', $1, 'Daniel', now(), now()) RETURNING id`,
+      [await hashPassword(PASSWORD)],
+    );
+    const id = created.rows[0]?.id ?? '';
+    const cookie = sessionCookie(await call(t, 'POST', '/auth/login', { body: { email: 'daniel@example.com', password: PASSWORD } }));
+    expect((await call(t, 'POST', '/account/role', { cookie, body: { role: 'pro' } })).statusCode).toBe(200);
+    await patch(cookie, { trades: [market.gardening], homePostcode: '10115', homeAddress: ADDRESS, backgroundConsent: true });
+    await uploadDocuments(cookie);
+
+    expect((await submit(cookie)).json()).toEqual({ error: 'phone_missing' });
+    const status = await t.pool.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [id]);
+    expect(status.rows[0]?.status).toBe('draft');
+
+    expect((await call(t, 'POST', '/account/phone/start', { cookie, body: { phone: PRO_PHONE } })).statusCode).toBe(202);
+    const added = await call(t, 'POST', '/account/phone/verify', { cookie, body: { phone: PRO_PHONE, code: lastCode(t, PRO_PHONE) } });
+    expect(added.json().user.phone).toBe(PRO_PHONE);
+    expect((await submit(cookie)).json().profile).toMatchObject({ status: 'submitted' });
   });
 
   it('needs no trade certificate when every chosen trade is cleaning', async () => {

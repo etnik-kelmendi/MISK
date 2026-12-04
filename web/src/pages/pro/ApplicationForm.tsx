@@ -131,9 +131,13 @@ export function useApplicationDraft(profile: ProProfile, onChange: (p: ProProfil
 
 type Draft = ReturnType<typeof useApplicationDraft>;
 
-/** The four parts of the application and whether each is done, for the progress bar. */
-export function applicationParts(profile: ProProfile, draft: ApplicationDraft) {
+/**
+ * The parts of the application and whether each is done, for the progress bar: trades, documents, background
+ * check and working days, with the phone number first when the page asks for one (`hasPhone` given, D135).
+ */
+export function applicationParts(profile: ProProfile, draft: ApplicationDraft, hasPhone?: boolean) {
   return [
+    ...(hasPhone === undefined ? [] : [{ key: 'phone', done: hasPhone } as const]),
     { key: 'trades', done: draft.trades.length > 0 },
     { key: 'documents', done: requiredDocuments(profile).every((kind) => uploaded(profile, kind)) },
     { key: 'background', done: draft.backgroundConsent },
@@ -152,13 +156,13 @@ function uploaded(profile: ProProfile, kind: UploadKind): boolean {
 }
 
 /** The progress bar at the top of the Application page: trades, documents, background check, working days. */
-export function ApplicationProgress({ profile, draft }: { profile: ProProfile; draft: ApplicationDraft }) {
+export function ApplicationProgress({ profile, draft, hasPhone }: { profile: ProProfile; draft: ApplicationDraft; hasPhone?: boolean }) {
   const { t } = useTranslation();
-  const parts = applicationParts(profile, draft);
+  const parts = applicationParts(profile, draft, hasPhone);
   const done = parts.filter((p) => p.done).length;
   const next = parts.find((p) => !p.done)?.key;
   return (
-    <ol className="flow" aria-label={t('apply.progress', { done })}>
+    <ol className="flow" aria-label={t('apply.progress', { done, total: parts.length })}>
       {parts.map((part) => (
         <li key={part.key} className={part.done ? 'on' : ''} aria-current={part.key === next ? 'step' : undefined}>
           <span className="visually-hidden">

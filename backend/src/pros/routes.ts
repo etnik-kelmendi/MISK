@@ -144,16 +144,20 @@ async function lockProfile(db: Queryable, userId: string) {
 
 /**
  * Checks that an application can be sent, in the order of the page, with one clear reason each.
- * Required documents: ID, liability insurance and, unless every chosen trade needs none, the trade
- * certificate; each uploaded, not turned down and not run out.
+ * The account needs a confirmed phone number, because job offers are texted (D135): a pro who signed up with
+ * email adds it at the top of the page. Required documents: ID, liability insurance and, unless every chosen
+ * trade needs none, the trade certificate; each uploaded, not turned down and not run out.
  */
-function checkComplete(profile: Profile, today: string) {
+function checkComplete(profile: Profile, today: string, phone: string | null) {
   // A document waiting for review still has its date, so judge the date itself, not only the check state.
   for (const kind of DOCUMENT_KINDS) {
     const doc = profile.documents[kind];
     if (doc && (doc.state === 'expired' || (doc.expiresOn && doc.expiresOn < today))) {
       throw badRequest('document_expired');
     }
+  }
+  if (!phone) {
+    throw badRequest('phone_missing');
   }
   if (!profile.trades.length) {
     throw badRequest('trades_missing');
@@ -475,7 +479,10 @@ export async function proRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!EDITABLE_TRADES.has(status)) {
         throw conflict('already_submitted');
       }
-      checkComplete(await loadProfile(ctx, userId, client), marketToday(ctx.config.timezone));
+      // Read inside the transaction, so the number checked is the one the account has now (it is only ever added
+      // or changed with a texted code, never removed from a pro's account).
+      const account = await client.query<{ phone: string | null }>('SELECT phone FROM users WHERE id = $1', [userId]);
+      checkComplete(await loadProfile(ctx, userId, client), marketToday(ctx.config.timezone), account.rows[0]?.phone ?? null);
       await client.query(
         `UPDATE pro_profiles SET status = 'submitted', review_note = NULL, requested_documents = '{}', updated_at = now(),
            submitted_at = CASE WHEN status = 'info_requested' AND submitted_at IS NOT NULL THEN submitted_at ELSE now() END

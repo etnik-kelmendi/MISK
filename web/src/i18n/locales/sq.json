@@ -65,6 +65,7 @@
     "too_many_photos": "Nuk mund të shtohen më foto.",
     "already_submitted": "Aplikimi yt është dërguar tashmë.",
     "application_incomplete": "Zgjidh më parë profesionet, kodin postar të shtëpisë dhe ditët e punës, dhe ngarko të tre dokumentet.",
+    "phone_missing": "Shto fillimisht numrin e telefonit: ofertat e punës të vijnë me SMS.",
     "trades_missing": "Zgjidh të paktën një profesion.",
     "home_address_missing": "Shkruaj adresën e shtëpisë: rrugën dhe numrin e shtëpisë, si dhe kodin postar.",
     "radius_invalid": "Zgjidh një largësi udhëtimi nga 3 deri në 30 km.",
@@ -259,7 +260,8 @@
     "refund_too_large": "Kjo është më shumë sesa mund të rimbursohet ende për këtë rezervim.",
     "reason_required": "Të lutem jep një arsye.",
     "revisit_time": "Zgjidh një orë brenda 60 ditëve të ardhshme.",
-    "issue_in_support": "Ky rezervim ka një problem të raportuar: rimburso atë nga biseda e tij te Mbështetja, Problemet e raportuara."
+    "issue_in_support": "Ky rezervim ka një problem të raportuar: rimburso atë nga biseda e tij te Mbështetja, Problemet e raportuara.",
+    "phone_needed_for_offers": "Ofertat e punës të vijnë me SMS, prandaj numri yt i telefonit nuk mund të hiqet. Ndryshoje në një numër tjetër."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -697,8 +699,9 @@
       "insurance": "Sigurim përgjegjësie",
       "background": "Kontroll i së kaluarës"
     },
-    "progress": "Aplikimi yt: {{done}} nga 4 pjesë të kryera",
+    "progress": "Aplikimi yt: {{done}} nga {{total}} pjesë të kryera",
     "part": {
+      "phone": "Numri i telefonit",
       "trades": "Profesionet",
       "documents": "Dokumentet",
       "background": "Kontroll i së kaluarës",
@@ -729,6 +732,7 @@
       "valid": "E pastër."
     },
     "daysHint": "Orarin, ditët e pushimit dhe pushimet mund t'i ndryshosh më vonë në profilin tënd",
+    "phoneFirst": "Shto fillimisht numrin e telefonit",
     "agreeFirst": "Pranoje më parë kontrollin e së kaluarës",
     "saving": "Po ruhet…",
     "saved": "U ruajt",
@@ -774,7 +778,8 @@
     "pendingApproval": "Një dokument ka skaduar, prandaj tani nuk merr punë të reja.",
     "pendingApprovalHint": "Ngarko të riun më poshtë. Sapo ekipi i MISK ta kontrollojë, punët vijnë përsëri.",
     "jobsPaused": "Ekipi i MISK ka pezulluar punët e reja për ty. Punët e rezervuara mbeten. Do të të kontaktojnë.",
-    "uploadNow": "Ngarkoje në profilin tënd."
+    "uploadNow": "Ngarkoje në profilin tënd.",
+    "phoneIntro": "Ofertat e punës të vijnë me SMS, prandaj na duhet numri yt i celularit. Të dërgojmë një kod me SMS për të kontrolluar që është i yti."
   },
   "application": {
     "title": "Aplikimi yt",
@@ -856,6 +861,7 @@
   "pro": {
     "jobsTitle": "Punët",
     "online": "Online",
+    "phoneNeeded": "Shto numrin e telefonit që ofertat e punës të të arrijnë me SMS.",
     "payoutsNeeded": "Konfiguro pagesat për të filluar të marrësh punë.",
     "noOffers": "Nuk ka kërkesa të reja për punë tani. Punët e reja shfaqen këtu dhe me mesazh.",
     "noOffersUntilPayouts": "Merr kërkesa për punë sapo të konfigurohen pagesat.",
