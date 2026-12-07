@@ -246,11 +246,17 @@ describe('the list of cases (D133)', () => {
 
   it('searches by name or booking while typing', async () => {
     const { api } = supportApi();
+    // The fake API records paths only, so the query each list request sends is kept here.
+    const queries: string[] = [];
+    api.on('GET /admin/support/conversations', ({ url }) => {
+      queries.push(url.search);
+      return { body: { conversations: [ISSUE_ROW, PRO_ROW], hasMore: false } };
+    });
     renderAt('/admin/support/issues');
     const search = await screen.findByRole('searchbox', { name: 'Search name or booking' });
     expect(search).toHaveAttribute('placeholder', 'Search name or booking');
     await user().type(search, 'B-1042');
-    await waitFor(() => expect(api.calls).toContain('GET /admin/support/conversations?q=B-1042&kind=issue'));
+    await waitFor(() => expect(queries).toContain('?q=B-1042&kind=issue'));
   });
 });
 
@@ -335,21 +341,22 @@ describe('a reported issue', () => {
   });
 
   it('asks for the amount and a reason before a refund, then shows it in the chat and the booking', async () => {
-    const { api } = supportApi();
+    const { api, state } = supportApi();
     const after = issue({ booking: { ...issue().booking, refundedCents: 1250 }, refundableCents: 3590 });
-    api.on('POST /admin/support/conversations/c-issue/issue/refund', {
-      body: {
-        issue: after,
-        message: {
-          id: '41',
-          from: 'system',
-          body: 'Refunded €12.50.',
-          createdAt: '2026-11-30T13:20:00.000Z',
-          authorName: 'Fiona Weiss',
-          event: { type: 'refund', amountCents: 1250, full: false, reason: 'One corner missed' },
-          attachments: [],
-        },
-      },
+    const refunded: SupportMessage = {
+      id: '41',
+      from: 'system',
+      body: 'Refunded €12.50.',
+      createdAt: '2026-11-30T13:20:00.000Z',
+      authorName: 'Fiona Weiss',
+      event: { type: 'refund', amountCents: 1250, full: false, reason: 'One corner missed' },
+      attachments: [],
+    };
+    // Like the server, the refund changes what the conversation answers next: the page loads it again afterwards.
+    api.on('POST /admin/support/conversations/c-issue/issue/refund', () => {
+      state.issue = after;
+      state.messages = [...state.messages, refunded];
+      return { body: { issue: after, message: refunded } };
     });
     renderAt('/admin/support/issues/c-issue');
     await user().click(within(await openMenu()).getByRole('menuitem', { name: 'Issue refund' }));
@@ -395,18 +402,20 @@ describe('a reported issue', () => {
   });
 
   it('marks as resolved after a confirmation, and then offers to reopen', async () => {
-    const { api } = supportApi();
-    api.on('POST /admin/support/conversations/c-issue/issue/resolve', {
-      body: {
-        issue: issue({ open: false, actions: ['reopen'] }),
-        message: {
-          id: '42',
-          from: 'system',
-          body: 'Issue marked as resolved.',
-          createdAt: '2026-11-30T13:30:00.000Z',
-          event: { type: 'resolved' },
-        },
-      },
+    const { api, state } = supportApi();
+    const resolved: SupportMessage = {
+      id: '42',
+      from: 'system',
+      body: 'Issue marked as resolved.',
+      createdAt: '2026-11-30T13:30:00.000Z',
+      authorName: null,
+      event: { type: 'resolved' },
+    };
+    // Like the server, resolving changes what the conversation answers next: the page loads it again afterwards.
+    api.on('POST /admin/support/conversations/c-issue/issue/resolve', () => {
+      state.issue = issue({ open: false, actions: ['reopen'] });
+      state.messages = [...state.messages, resolved];
+      return { body: { issue: state.issue, message: resolved } };
     });
     renderAt('/admin/support/issues/c-issue');
     await user().click(within(await openMenu()).getByRole('menuitem', { name: 'Mark as resolved' }));
@@ -414,7 +423,7 @@ describe('a reported issue', () => {
       within(screen.getByRole('alertdialog', { name: 'Mark as resolved' })).getByRole('button', { name: 'Mark as resolved' }),
     );
     expect(await within(screen.getByRole('log')).findByText('Issue marked as resolved.')).toBeInTheDocument();
-    expect(within(await chat()).getByText('Issue resolved')).toHaveClass('resolved');
+    expect(await within(await chat()).findByText('Issue resolved')).toHaveClass('resolved');
     expect(menuItems(await openMenu())).toEqual(['Reopen issue']);
   });
 });

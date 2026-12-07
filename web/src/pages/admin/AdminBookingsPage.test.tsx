@@ -727,7 +727,9 @@ describe('admin booking side panel', () => {
     // Following it opens the conversation under Support, Reported issues, not the booking's panel.
     await user().click(marker);
     expect(await screen.findByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Reported issues' })).toHaveClass('on');
+    // The tab shows its open cases since D133, "Reported issues · 0".
+    const tabs = screen.getByRole('navigation', { name: 'Support sections' });
+    expect(within(tabs).getByRole('link', { name: /^Reported issues/ })).toHaveClass('on');
     expect(screen.queryByRole('dialog', { name: 'B-1042' })).not.toBeInTheDocument();
   });
 });

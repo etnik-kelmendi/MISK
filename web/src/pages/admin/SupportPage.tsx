@@ -164,7 +164,12 @@ function ConversationRow({ row, selected, kind }: { row: SupportConversationRow;
           {unread && <span className="support-dot" aria-hidden="true" />}
           <span className="support-row-name">
             {name}
-            {row.accountType === 'pro' && <span className="support-row-role"> · {t('admin.support.accountType.pro')}</span>}
+            {row.accountType === 'pro' && (
+              <>
+                {' '}
+                <span className="support-row-role">· {t('admin.support.accountType.pro')}</span>
+              </>
+            )}
           </span>
           <time className="support-row-time" dateTime={row.lastMessageAt}>
             {messageDate(row.lastMessageAt, timezone)}
@@ -645,7 +650,13 @@ function ChatHead({
       <div className="support-who grow">
         <h2>
           {name}
-          {role && <span className="support-role"> · {t(`admin.support.accountType.${role}`)}</span>}
+          {/* The space sits outside the span, so screen readers read "Sara Meier · Customer", not "Meier·". */}
+          {role && (
+            <>
+              {' '}
+              <span className="support-role">· {t(`admin.support.accountType.${role}`)}</span>
+            </>
+          )}
           {person && person.account !== 'active' && fullName(person) !== '' && (
             <span className="badge a">{t(person.account === 'closed' ? 'admin.support.closed' : 'admin.support.suspended')}</span>
           )}

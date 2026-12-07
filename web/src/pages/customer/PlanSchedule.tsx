@@ -73,7 +73,8 @@ export function PlanSchedule() {
               ))}
             </div>
             <p id="sub-days-hint" className="tiny muted days-hint">
-              {draft.days.length > needed ? t('subscribe.daysMore', { count: needed }) : t('subscribe.daysHint')}
+              {/* With as many days ticked as the plan needs, or more, the pro comes on them; "No preference?" would be wrong. */}
+              {draft.days.length >= needed ? t('subscribe.daysMore', { count: needed }) : t('subscribe.daysHint')}
             </p>
           </fieldset>
           <RadioSeg

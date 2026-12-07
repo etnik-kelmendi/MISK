@@ -541,7 +541,8 @@ describe('paid waiting time in the job chat (D132)', () => {
   };
 
   it('writes the line from its minutes in the language the app is shown in', async () => {
-    expect(chatText(waiting(20))).toContain('Waiting time at the door (20 min) +€12.00, as the booking terms say');
+    // Whole euros are written without cents, as everywhere in the app ("€45", lib/format).
+    expect(chatText(waiting(20))).toContain('Waiting time at the door (20 min) +€12, as the booking terms say');
     cleanupRender();
     await setAppLanguage('de');
     const german = chatText(waiting(20));

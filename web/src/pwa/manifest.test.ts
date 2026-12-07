@@ -1,12 +1,13 @@
 /// <reference types="node" />
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLE_TOUCH_ICON, FAVICON_PNG, FAVICON_SVG, headTags, MANIFEST_FILE, MANIFEST_ICONS, webManifest } from './manifest';
 
 /** D134: the manifest that makes MISK installable, and the icons it points at. */
 
-const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
+// Built from the file's own path: Vite rewrites `new URL(..., import.meta.url)` into an asset URL, not a file one.
+const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../public');
 
 /** Width and height from a PNG's IHDR chunk, or null when the file is not a PNG. */
 function pngSize(path: string): { width: number; height: number } | null {
