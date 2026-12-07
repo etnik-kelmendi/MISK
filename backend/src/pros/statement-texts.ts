@@ -37,6 +37,9 @@ export interface StatementTexts {
   taxDocument: (year: number) => string;
 }
 
+/** A non-breaking space, written out so the source shows it. */
+const NBSP = String.fromCharCode(0xa0);
+
 const en: StatementTexts = {
   earningsTitle: (month) => `Earnings statement · ${month}`,
   page: (number) => `Page ${number}`,
@@ -98,7 +101,8 @@ const de: StatementTexts = {
   planVisit: 'Planbesuch · feste Auszahlung pro Besuch',
   noShow: 'Anfahrtspauschale · Kunde nicht zu Hause',
   waitingTime: 'Wartezeit',
-  commissionPct: (pct) => `MISK-Provision ${pct} %`,
+  // German writes a space before %, a non-breaking one, so "18" and "%" never part at a line end.
+  commissionPct: (pct) => `MISK-Provision ${pct}${NBSP}%`,
   totals: { prices: 'Auftragspreise (einmalige Aufträge)', commission: 'MISK-Provision', tips: 'Trinkgeld', visits: 'Planbesuche' },
   youGet: 'Du erhältst',
   payoutsTitle: 'Auszahlungen in diesem Monat',

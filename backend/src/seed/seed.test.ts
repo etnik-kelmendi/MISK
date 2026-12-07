@@ -153,7 +153,11 @@ describe('demo data', () => {
     const clara = (await call(t, 'GET', `/admin/support/conversations/${conversations[1].id}`, { cookie: admin })).json();
     expect(clara.messages.map((m: { from: string }) => m.from)).toEqual(['customer', 'team', 'customer', 'customer']);
     expect(clara.messages[1].authorName).toBe('Sam Okafor');
-    expect((await call(t, 'GET', '/admin/support/unread', { cookie: admin })).json().unread).toBe(3);
+    // The 3 unread "Chat with us" messages above; since D126 the total also counts unread messages of reported issues.
+    const unread = (await call(t, 'GET', '/admin/support/unread', { cookie: admin })).json();
+    expect(unread.unreadGeneral).toBe(3);
+    expect(unread.unread).toBe(unread.unreadGeneral + unread.unreadIssues);
+    expect(unread.unreadIssues).toBeGreaterThan(0);
   });
 
   it('lists plan visits next to one-off bookings for admins, with their details', async () => {

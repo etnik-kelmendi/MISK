@@ -840,8 +840,13 @@ describe('managing a plan', () => {
       const told = await inbox('visit_skipped');
       expect(told).toHaveLength(2);
       expect(told[0]).toEqual({ user_id: pro.proId, body: expect.stringContaining('Sara skipped the Lawn care visit') });
-      const to = new Date(Date.now() + 61 * DAY).toISOString();
-      const from = new Date(Date.now() + 30 * DAY).toISOString();
+      // The window around the skipped visits themselves: a fixed span from today missed the second one on some days of the month.
+      const span = await t.pool.query<{ from: Date; to: Date }>(
+        `SELECT min(starts_at) - interval '1 day' AS "from", max(starts_at) + interval '1 day' AS "to" FROM subscription_visits WHERE id = ANY($1::uuid[])`,
+        [[a, b]],
+      );
+      const from = (span.rows[0]?.from ?? new Date()).toISOString();
+      const to = (span.rows[0]?.to ?? new Date()).toISOString();
       const listed = (await call(t, 'GET', `/pro/visits?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { cookie: pro.cookie })).json()
         .visits as Visit[];
       expect(listed.filter((v) => v.status === 'skipped').map((v) => v.id).sort()).toEqual([a, b].sort());

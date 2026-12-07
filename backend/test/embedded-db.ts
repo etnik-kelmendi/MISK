@@ -16,6 +16,13 @@ function findFreePort(): Promise<number> {
   });
 }
 
+/**
+ * Every embedded database is UTF-8, as on the real servers. Without this, initdb takes the machine's code page: on Windows
+ * that is WIN1252, which cannot store emoji or many Albanian and German letters, so tests of such text failed only there.
+ * Sorting uses the ICU English rules, as a UTF-8 server's en_US locale does, not the byte order of the C locale.
+ */
+export const INITDB_FLAGS = ['--encoding=UTF8', '--locale=C', '--locale-provider=icu', '--icu-locale=en-US'];
+
 /** Starts a throwaway PostgreSQL server for automated tests. */
 export async function startTemporaryDatabase() {
   const databaseDir = mkdtempSync(join(tmpdir(), 'misk-test-db-'));
@@ -26,6 +33,7 @@ export async function startTemporaryDatabase() {
     user: 'postgres',
     password: 'postgres',
     persistent: true,
+    initdbFlags: INITDB_FLAGS,
     onLog: () => undefined,
   });
   await server.initialise();

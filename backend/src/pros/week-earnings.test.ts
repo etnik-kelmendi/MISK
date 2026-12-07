@@ -446,7 +446,11 @@ describe('earnings (D99)', () => {
     }
 
     // In the app's language, which the download link names as the browser sends its own languages (D132).
-    await t.pool.query(`UPDATE services SET translations = '{"de": {"name": "Garten aufräumen"}}' WHERE name = 'Garden clean-up'`);
+    // The booking's own service, named as the booking was, with its German name: names are translated by their English text.
+    await t.pool.query(
+      `UPDATE services SET name = 'Garden clean-up', translations = '{"de": {"name": "Garten aufräumen"}}' WHERE id = $1`,
+      [market.hedge],
+    );
     const german = (await get(`/pro/earnings/statement?month=${month}&lang=de`, pro.cookie)).rawPayload.toString('latin1');
     for (const text of ['Verdienstabrechnung', 'Garten aufräumen', 'Sara', 'Bezahlt', '40,00 €', 'MISK-Provision 18 %', 'An •••• 3000']) {
       expect(german, text).toContain(pdfString(text).slice(1, -1));
