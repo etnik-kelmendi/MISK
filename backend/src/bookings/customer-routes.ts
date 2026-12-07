@@ -9,6 +9,7 @@ import { isExclusionViolation, isUniqueViolation, uuidParams } from '../http.js'
 import { formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { saveFirstAddress } from '../customers/addresses.js';
+import { discountFor, usablePromo } from '../promo/promo-codes.js';
 import { addReport, attachToReport } from '../support/issues.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 import {
@@ -70,6 +71,8 @@ interface BookingBody {
   day?: string;
   /** The pro picked on Home, who gets the job offer first (D89). */
   preferredProId?: string;
+  /** A promo code from Review & pay (D139). */
+  promoCode?: string;
 }
 
 const paymentUnavailable = () => new ApiError(502, 'payment_unavailable');
@@ -299,6 +302,8 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
                 cardId: { type: 'string', minLength: 1, maxLength: 255 },
               },
             },
+            // A promo code entered on Review & pay (D139), checked again here.
+            promoCode: { type: 'string', minLength: 1, maxLength: 40 },
           },
         },
       },
@@ -385,11 +390,16 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
           'SELECT service_fee_cents AS fee, pro_share_pct AS share FROM settings',
         );
         const { fee, share } = onlyRow(settings);
+        // The code is checked again with its row locked, so two bookings at once cannot both take its last use (D139).
+        const promo = body.promoCode
+          ? await usablePromo(client, { code: body.promoCode, customerId: customer.id, timezone: ctx.config.timezone, lock: true })
+          : null;
+        const promoCents = promo ? discountFor(promo, priceCents, fee) : 0;
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO bookings (customer_id, service_id, category_id, service_name, size, address, postcode, notes,
              starts_at, ends_at, price_cents, fee_cents, pro_share_pct, package_discount_cents, flexible_window, confirm_by,
-             payment_choice, payment_card_id, preferred_pro_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+             payment_choice, payment_card_id, preferred_pro_id, promo_code_id, promo_code, promo_discount_cents)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id`,
           [
             customer.id,
             service.id,
@@ -410,6 +420,9 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
             choice,
             cardId,
             preferred?.id ?? null,
+            promo?.id ?? null,
+            promo?.code ?? null,
+            promoCents,
           ],
         );
         const id = onlyRow(inserted).id;
@@ -427,7 +440,7 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
           [id, services.map((s) => s.id), services.map((s) => s.name), price.lines, services.map((s) => s.durationMinutes)],
         );
         await client.query('INSERT INTO booking_events (booking_id, status) VALUES ($1, $2)', [id, 'awaiting_payment']);
-        return { id, totalCents: priceCents + fee };
+        return { id, totalCents: priceCents + fee - promoCents };
       });
 
       // The payment provider is called outside the transaction, so a slow provider never holds locks.
@@ -510,8 +523,9 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
            CASE WHEN b.time_confirmed_at IS NULL THEN b.flexible_window END AS "flexibleWindow",
            CASE WHEN b.no_show_at IS NOT NULL
              -- A customer no-show (D94) pays the call-out fee and any waiting at the door, never more than was held.
-             THEN LEAST(b.no_show_fee_cents + COALESCE(b.no_show_waiting_cents, 0), b.price_cents + b.fee_cents)
-             ELSE b.price_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END
+             THEN LEAST(b.no_show_fee_cents + COALESCE(b.no_show_waiting_cents, 0), b.price_cents + b.fee_cents - b.promo_discount_cents)
+             -- A promo code's discount (D139) comes off the job price.
+             ELSE b.price_cents - b.promo_discount_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END
                + COALESCE((SELECT sum(x.price_cents) FROM extra_requests x WHERE x.booking_id = b.id AND x.status = 'approved'
                            AND x.funded_by = 'customer'), 0)::int
            END AS "totalCents",

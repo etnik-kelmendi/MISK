@@ -279,7 +279,9 @@ export function ReceiptSheet({ bookingId, onClose }: { bookingId: string; onClos
                         : receipt.serviceName
                       : line.kind === 'extra'
                         ? line.label
-                        : t(`receipt.kind.${line.kind}`)}
+                        : line.kind === 'promo'
+                          ? t('promo.line', { code: receipt.promoCode ?? '' })
+                          : t(`receipt.kind.${line.kind}`)}
                   </span>
                   <span>{euro(line.cents)}</span>
                 </p>

@@ -32,7 +32,8 @@ const COUNTED_BOOKING = `b.status <> 'awaiting_payment' AND b.cancelled_by IS DI
 
 /** Money charged for jobs finished between two moments: price, fee and approved extras. */
 function gross(from: string, until: string) {
-  return `((SELECT COALESCE(sum(b.price_cents + b.fee_cents), 0) FROM bookings b
+  // What customers paid: a promo code's discount (D139) was never taken.
+  return `((SELECT COALESCE(sum(b.price_cents + b.fee_cents - b.promo_discount_cents), 0) FROM bookings b
               WHERE b.completed_at >= ${from} AND b.completed_at < ${until} AND b.payment_status = 'captured')
           + (SELECT COALESCE(sum(e.price_cents), 0) FROM extra_requests e JOIN bookings b ON b.id = e.booking_id
               WHERE b.completed_at >= ${from} AND b.completed_at < ${until} AND e.payment_status = 'captured'))::int`;

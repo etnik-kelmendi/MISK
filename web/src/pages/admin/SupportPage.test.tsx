@@ -242,7 +242,7 @@ describe('the Support entry in the menu', () => {
     expect(api.calls).not.toContain('GET /admin/settings');
   });
 
-  it('leaves four Settings tabs, without Support, for the admin', async () => {
+  it('leaves the Settings tabs without Support for the admin', async () => {
     const { api } = supportApi();
     api.on('GET /admin/zones', { body: { zones: [], elsewhere: [] } });
     renderAt('/admin/settings/area');
@@ -251,7 +251,7 @@ describe('the Support entry in the menu', () => {
       within(tabs)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Fees & payments', 'Service area', 'Notifications', 'Team & access']);
+    ).toEqual(['Fees & payments', 'Promo codes', 'Service area', 'Notifications', 'Team & access']);
     expect(within(tabs).queryByText(/unread/)).not.toBeInTheDocument();
   });
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
-import type { Category, CustomerBooking, HomePro, PaymentStep, Service } from '../../api/types';
+import type { Category, CustomerBooking, HomePro, PaymentStep, PromoCheck, Service } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
@@ -25,7 +25,7 @@ import type { When } from './ChooseTimeStep';
 import { CATEGORY_COLORS } from './categoryColors';
 import { sizeGroup } from '../../lib/sizes';
 import type { Details } from './JobDetailsStep';
-
+import { isPromoError, PromoCodeField } from './PromoCodeField';
 
 /** "about 2 h 30 min" for a visit length. */
 function lengthText(minutes: number, t: TFunction): string {
@@ -63,24 +63,35 @@ function PayForm({
   const [unavailable, setUnavailable] = useState<Wallet[]>([]);
   const [cardStep, setCardStep] = useState<{ booking: CustomerBooking; payment: PaymentStep } | null>(null);
   const { run, busy, error } = useAction();
+  // A promo code applied below (D139): its discount comes off the job price; booking checks it again.
+  const [promo, setPromo] = useState<PromoCheck | null>(null);
   const price = packagePrice(services, details.size);
-  const total = price.jobCents + feeCents;
+  const discountCents = promo?.discountCents ?? 0;
+  const total = price.jobCents + feeCents - discountCents;
   const key = methods.publishableKey;
   const wallet: Wallet | null = walletOf(option);
   const open = (id: string) => navigate(`/bookings/${id}`, { replace: true });
 
   /** Makes the booking with the chosen way to pay, then sends the photos. */
   async function createBooking(): Promise<{ booking: CustomerBooking; payment: PaymentStep | null }> {
-    const result = await api.post<{ booking: CustomerBooking; payment: PaymentStep | null }>('/bookings', {
-      serviceIds: services.map((service) => service.id),
-      size: details.size,
-      address: details.address,
-      postcode: details.postcode,
-      notes: details.notes,
-      ...(when.kind === 'slot' ? { startsAt: when.slot.startsAt } : { flexibleWindow: when.window, day: when.day }),
-      paymentMethod: paymentMethodBody(option),
-      ...(picked ? { preferredProId: picked.id } : {}),
-    });
+    let result: { booking: CustomerBooking; payment: PaymentStep | null };
+    try {
+      result = await api.post<{ booking: CustomerBooking; payment: PaymentStep | null }>('/bookings', {
+        serviceIds: services.map((service) => service.id),
+        size: details.size,
+        address: details.address,
+        postcode: details.postcode,
+        notes: details.notes,
+        ...(when.kind === 'slot' ? { startsAt: when.slot.startsAt } : { flexibleWindow: when.window, day: when.day }),
+        paymentMethod: paymentMethodBody(option),
+        ...(picked ? { preferredProId: picked.id } : {}),
+        ...(promo ? { promoCode: promo.code } : {}),
+      });
+    } catch (caught) {
+      // The code ran out or expired since it was applied: nothing was booked; the price goes back and the error says why.
+      if (isPromoError(caught)) setPromo(null);
+      throw caught;
+    }
     // The booking is made; its photos follow. One that fails can be added again on the booking page.
     for (const photo of details.photos) {
       try {
@@ -169,6 +180,12 @@ function PayForm({
             <span>{names}</span>
             <span>{euro(price.jobCents)}</span>
           </p>
+          {promo && discountCents > 0 && (
+            <p className="line promo-line">
+              <span>{t('promo.line', { code: promo.code })}</span>
+              <span>−{euro(discountCents)}</span>
+            </p>
+          )}
           <p className="line">
             <span className="muted">{t('book.fee')}</span>
             <span>{euro(feeCents)}</span>
@@ -183,6 +200,8 @@ function PayForm({
             </p>
           )}
         </section>
+
+        <PromoCodeField serviceIds={services.map((service) => service.id)} size={details.size} applied={promo} onChange={setPromo} />
 
         <PaymentOptionList methods={methods} option={option} onChange={setOption} unavailable={unavailable} legend={t('review.payment')} />
 

@@ -84,7 +84,8 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
   ]);
   const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips, supportMessages] = await Promise.all([
     many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.address, b.postcode,
-            b.price_cents AS "priceCents", b.fee_cents AS "feeCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
+            b.price_cents AS "priceCents", b.fee_cents AS "feeCents", b.promo_code AS "promoCode",
+            b.promo_discount_cents AS "promoDiscountCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
           FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id WHERE b.customer_id = $1 ORDER BY b.starts_at DESC`),
     many(`SELECT s.plan_name AS plan, s.status, s.frequency, s.address, s.price_cents AS "priceCents", s.started_at AS "startedAt",
             pu.first_name AS "proFirstName"

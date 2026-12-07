@@ -261,7 +261,15 @@
     "reason_required": "Please give a reason.",
     "revisit_time": "Pick a time in the next 60 days.",
     "issue_in_support": "This booking has a reported problem: refund it from its conversation in Support, Reported issues.",
-    "phone_needed_for_offers": "Job offers come to you by text, so your phone number cannot be removed. Change it to another number instead."
+    "phone_needed_for_offers": "Job offers come to you by text, so your phone number cannot be removed. Change it to another number instead.",
+    "promo_not_found": "This code is not valid. Check it and try again.",
+    "promo_expired": "This code has expired.",
+    "promo_used_up": "This code has been used up.",
+    "promo_already_used": "You have already used this code.",
+    "promo_code_invalid": "A code has 3 to 24 letters, digits or dashes.",
+    "promo_percent_invalid": "A percentage is between 1 and 100.",
+    "promo_expiry_past": "The last day cannot be before today.",
+    "promo_code_taken": "There is already a code with this name."
   },
   "nav": {
     "customer": "Main menu",
@@ -1835,7 +1843,8 @@
         "fees": "Fees & payments",
         "area": "Service area",
         "notifications": "Notifications",
-        "team": "Team & access"
+        "team": "Team & access",
+        "promo": "Promo codes"
       },
       "saved": "All changes saved",
       "saving": "Saving…",
@@ -2137,7 +2146,10 @@
           "plan_published": "Published the plan \"{{name}}\"",
           "plan_unpublished": "Unpublished the plan \"{{name}}\"",
           "visit_stand_in_assigned": "Assigned a stand-in for a plan visit: {{name}}",
-          "trades_reordered": "Changed the order of the trades in the app"
+          "trades_reordered": "Changed the order of the trades in the app",
+          "promo_created": "Created promo code {{code}}",
+          "promo_turned_off": "Turned off promo code {{code}}",
+          "promo_turned_on": "Turned on promo code {{code}}"
         },
         "requests": "Account requests",
         "online": "Online now",
@@ -2691,6 +2703,50 @@
       "save": "Save translations",
       "saved": "Translations saved.",
       "editLabel": "Edit the translations of {{name}}"
+    },
+    "promo": {
+      "new": "New promo code",
+      "code": "Code",
+      "kind": "Discount",
+      "kinds": {
+        "percent": "% off",
+        "amount": "€ off"
+      },
+      "valuePercent": "Percent off",
+      "valueAmount": "Euros off",
+      "expiresOn": "Last day",
+      "usageLimit": "Usage limit",
+      "rules": "The discount comes off the job price, not the service fee or extra work, and MISK pays it: pros earn their share of the full price. Each customer can use a code once. A booking cancelled with nothing charged gives its use back.",
+      "create": "Create code",
+      "creating": "Creating…",
+      "percent": "{{pct}}% off",
+      "amount": "{{amount}} off",
+      "usedOf": "{{used}} of {{limit}}",
+      "given": "{{amount}} given",
+      "status": {
+        "active": "Active",
+        "off": "Off",
+        "expired": "Expired",
+        "used_up": "Used up"
+      },
+      "turnOff": "Turn off",
+      "turnOn": "Turn on",
+      "turnOffLabel": "Turn off {{code}}",
+      "turnOnLabel": "Turn on {{code}}",
+      "intro": "Customers enter a code on Review & pay. Codes apply to one-off bookings, not to monthly plans.",
+      "none": "No promo codes yet.",
+      "discount": "Discount",
+      "lastDay": "Last day",
+      "uses": "Used",
+      "state": "Status",
+      "actions": "Actions",
+      "problem": {
+        "code": "Use 3 to 24 letters, digits or dashes.",
+        "percent": "Enter a whole number from 1 to 100.",
+        "amount": "Enter an amount from €0.01 to €1,000.",
+        "expiresOn": "Choose today or a later day.",
+        "usageLimit": "Enter a whole number from 1 to 100,000."
+      }
     }
   },
   "signUp": {
@@ -3153,6 +3209,17 @@
     "pro": "Pro: {{name}}",
     "customer": "Customer: {{name}}",
     "tasks": "Tasks: {{tasks}}"
+  },
+  "promo": {
+    "title": "Promo code",
+    "placeholder": "Enter code",
+    "apply": "Apply",
+    "checking": "Checking…",
+    "remove": "Remove",
+    "removeLabel": "Remove promo code {{code}}",
+    "line": "Promo code {{code}}",
+    "percentOff": "{{pct}}% off the job: −{{amount}}",
+    "amountOff": "{{amount}} off the job"
   },
   "verifyEmail": {
     "title": "Confirm your email",

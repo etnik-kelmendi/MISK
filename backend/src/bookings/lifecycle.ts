@@ -211,10 +211,11 @@ export async function settleLateCancellation(deps: BookingDeps, bookingId: strin
     payment_status: string;
     price_cents: number;
     fee_cents: number;
+    promo_discount_cents: number;
     pro_share_pct: number;
     service_name: string;
   }>(
-    `SELECT pro_id, customer_id, payment_intent_id, payment_status, price_cents, fee_cents, pro_share_pct, service_name
+    `SELECT pro_id, customer_id, payment_intent_id, payment_status, price_cents, fee_cents, promo_discount_cents, pro_share_pct, service_name
      FROM bookings WHERE id = $1 AND status = 'cancelled' AND late_cancel AND pro_id IS NOT NULL AND payment_hold_at IS NULL`,
     [bookingId],
   );
@@ -236,7 +237,8 @@ export async function settleLateCancellation(deps: BookingDeps, bookingId: strin
         client,
         booking.customer_id,
         'booking_cancelled',
-        messages.lateCancelCharged(booking.service_name, booking.price_cents + booking.fee_cents),
+        // What was held, which is what is taken: a promo code's discount (D139) is already off it.
+        messages.lateCancelCharged(booking.service_name, booking.price_cents + booking.fee_cents - booking.promo_discount_cents),
       );
       await enqueue(client, booking.pro_id, 'booking_cancelled', messages.lateCancelForPro(booking.service_name, share));
     });
@@ -265,11 +267,12 @@ export async function settleNoShow(deps: BookingDeps, bookingId: string): Promis
     pro_id: string;
     price_cents: number;
     fee_cents: number;
+    promo_discount_cents: number;
     pro_share_pct: number;
     no_show_fee_cents: number;
     no_show_waiting_cents: number | null;
   }>(
-    `SELECT payment_intent_id, payment_status, pro_id, price_cents, fee_cents, pro_share_pct, no_show_fee_cents, no_show_waiting_cents
+    `SELECT payment_intent_id, payment_status, pro_id, price_cents, fee_cents, promo_discount_cents, pro_share_pct, no_show_fee_cents, no_show_waiting_cents
      FROM bookings WHERE id = $1 AND status = 'cancelled' AND no_show_at IS NOT NULL AND pro_id IS NOT NULL AND payment_hold_at IS NULL`,
     [bookingId],
   );
@@ -281,7 +284,7 @@ export async function settleNoShow(deps: BookingDeps, bookingId: string): Promis
     const { chargeCents, proCents } = noShowAmounts({
       feeCents: booking.no_show_fee_cents,
       waitingCents: booking.no_show_waiting_cents ?? 0,
-      heldCents: booking.price_cents + booking.fee_cents,
+      heldCents: booking.price_cents + booking.fee_cents - booking.promo_discount_cents,
       proSharePct: booking.pro_share_pct,
     });
     if (chargeCents <= 0) {
@@ -345,11 +348,12 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
     payment_status: string;
     price_cents: number;
     fee_cents: number;
+    promo_discount_cents: number;
     refunded_cents: number;
     pro_share_pct: number;
     stripe_account_id: string | null;
   }>(
-    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.price_cents, b.fee_cents, b.refunded_cents, b.pro_share_pct,
+    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.price_cents, b.fee_cents, b.promo_discount_cents, b.refunded_cents, b.pro_share_pct,
        p.stripe_account_id
      FROM bookings b JOIN pro_profiles p ON p.user_id = b.pro_id WHERE b.id = $1`,
     [bookingId],
@@ -367,7 +371,8 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
   if (booking.payment_status === 'held') {
     const share = proShareCents(booking.price_cents, booking.pro_share_pct);
     // A partial refund before the charge (D126) is taken off what is charged; the pro never gets more than is taken.
-    const charged = booking.price_cents + booking.fee_cents - booking.refunded_cents;
+    // MISK pays a promo code's discount (D139): it is off what is charged, never off the pro's share.
+    const charged = booking.price_cents + booking.fee_cents - booking.promo_discount_cents - booking.refunded_cents;
     toCapture.push({
       intentId: booking.payment_intent_id,
       table: 'bookings',
@@ -546,7 +551,7 @@ export async function renewHoldsTick(deps: BookingDeps): Promise<number> {
     service_name: string;
     starts_at: Date;
   }>(
-    `SELECT b.id, b.payment_intent_id, b.price_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END AS amount,
+    `SELECT b.id, b.payment_intent_id, b.price_cents - b.promo_discount_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END AS amount,
        b.customer_id, u.stripe_customer_id AS customer_ref, b.service_name, b.starts_at
      FROM bookings b JOIN users u ON u.id = b.customer_id
      WHERE b.payment_status = 'held' AND b.payment_intent_id IS NOT NULL

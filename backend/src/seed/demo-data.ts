@@ -930,6 +930,14 @@ async function fill(
     [adminId, at(3), 'team', 'invited', { email: 'new.hire@example.com', role: 'operations' }],
     [adminId, at(2), 'team', 'role_changed', { memberId: support, from: 'operations', to: 'support' }],
   ];
+  // Promo codes (D139): one in use, and one whose last day has passed, both made by Finance.
+  await db.query(
+    `INSERT INTO promo_codes (code, discount_kind, discount_value, expires_on, usage_limit, created_by, created_at) VALUES
+       ('WELCOME-10', 'percent', 10, (now() AT TIME ZONE $2)::date + 90, 200, $1, now() - interval '9 days'),
+       ('AUTUMN-5', 'amount', 500, (now() AT TIME ZONE $2)::date - 5, 50, $1, now() - interval '60 days')`,
+    [finance, tz],
+  );
+  activity.push([finance, at(9), 'fees', 'promo_created', { code: 'WELCOME-10', kind: 'percent', value: 10, usageLimit: 200 }]);
   for (const [who, when, area, action, details] of activity) {
     await db.query(`INSERT INTO admin_activity (admin_id, area, action, details, created_at) VALUES ($1, $2, $3, $4, ${when})`, [
       who,

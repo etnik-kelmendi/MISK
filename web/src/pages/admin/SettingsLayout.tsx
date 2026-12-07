@@ -6,8 +6,10 @@ import { useUser } from '../../auth/AuthContext';
 import { Icon, type IconKey } from '../../components/Icon';
 import { SaveStatusProvider } from './settings/SaveStatus';
 
-const TABS: { to: string; key: 'fees' | 'area' | 'notifications' | 'team'; area: AdminArea; icon: IconKey; end?: boolean }[] = [
+const TABS: { to: string; key: 'fees' | 'promo' | 'area' | 'notifications' | 'team'; area: AdminArea; icon: IconKey; end?: boolean }[] = [
   { to: '/admin/settings', key: 'fees', area: 'fees', icon: 'euro', end: true },
+  // Promo codes (D139) are money, so the roles that may change fees make them.
+  { to: '/admin/settings/promo-codes', key: 'promo', area: 'fees', icon: 'tag' },
   { to: '/admin/settings/area', key: 'area', area: 'zones', icon: 'pin' },
   { to: '/admin/settings/notifications', key: 'notifications', area: 'notifications', icon: 'bell' },
   { to: '/admin/settings/team', key: 'team', area: 'team', icon: 'users' },

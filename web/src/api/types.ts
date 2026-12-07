@@ -267,9 +267,42 @@ export type PaymentStatus = 'pending' | 'held' | 'captured' | 'released' | 'refu
 export interface Money {
   priceCents: number;
   feeCents: number;
+  /** A promo code (D139): what it took off the job price, which MISK pays. 0 without a code. */
+  promoCode?: string | null;
+  promoDiscountCents?: number;
   extrasCents: number;
   totalCents: number;
   paymentStatus: PaymentStatus;
+}
+
+/** What a promo code takes off a job on Review & pay (D139). */
+export interface PromoCheck {
+  code: string;
+  kind: 'percent' | 'amount';
+  /** Percent, or cents for a fixed amount. */
+  value: number;
+  discountCents: number;
+}
+
+export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up';
+
+/** A promo code in Settings (D139). */
+export interface AdminPromoCode {
+  id: string;
+  code: string;
+  kind: 'percent' | 'amount';
+  value: number;
+  /** The last day it can be used, YYYY-MM-DD in the market's time zone. */
+  expiresOn: string;
+  usageLimit: number;
+  /** Bookings that used it, except those cancelled with nothing charged. */
+  used: number;
+  /** What it took off bookings that were charged. */
+  discountGivenCents: number;
+  active: boolean;
+  status: PromoStatus;
+  createdAt: string;
+  createdBy: string | null;
 }
 
 export interface CustomerBooking extends BookingBase, Money {
@@ -816,7 +849,9 @@ export interface Receipt {
   serviceName: string;
   proName: string | null;
   address: string;
-  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'extra' | 'fee' | 'tip' }[];
+  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'extra' | 'fee' | 'tip' }[];
+  /** The promo code of the "promo" line (D139). */
+  promoCode?: string | null;
   totalCents: number;
   state: ReceiptState;
   chargeAt: string | null;

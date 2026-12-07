@@ -615,6 +615,10 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
         <h3>{t('admin.booking.money')}</h3>
         <dl className="kv money">
           <MoneyRow label={t('admin.booking.price')} value={euro(booking.priceCents)} />
+          {/* MISK pays a promo code's discount (D139): it is off the total and MISK's part, never the pro's. */}
+          {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
+            <MoneyRow label={t('promo.line', { code: booking.promoCode })} value={`−${euro(booking.promoDiscountCents ?? 0)}`} />
+          )}
           <MoneyRow label={t('admin.booking.fee')} value={euro(booking.feeCents)} />
           {booking.extrasCents > 0 && <MoneyRow label={t('admin.booking.extras')} value={euro(booking.extrasCents)} />}
           <MoneyRow label={t('admin.booking.total')} value={euro(booking.totalCents)} strong />

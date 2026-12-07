@@ -73,7 +73,8 @@ export async function loadIssue(db: Queryable, conversationId: string, lock = fa
   const found = await db.query<IssueState>(
     `SELECT c.id AS "conversationId", c.user_id AS "userId", c.reporter, b.id AS "bookingId", 'B-' || b.number AS "bookingNumber",
        b.service_name AS "serviceName", b.customer_id AS "customerId", b.pro_id AS "proId", b.status AS "bookingStatus",
-       b.payment_status AS "paymentStatus", b.payment_intent_id AS "paymentIntentId", (b.price_cents + b.fee_cents)::int AS "jobCents",
+       b.payment_status AS "paymentStatus", b.payment_intent_id AS "paymentIntentId",
+       (b.price_cents + b.fee_cents - b.promo_discount_cents)::int AS "jobCents",
        b.refunded_cents AS "refundedCents",
        COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
          WHERE e.booking_id = b.id AND e.payment_status IN ('held', 'captured')), 0)::int AS "extrasCents",
@@ -196,7 +197,7 @@ export async function loadIssueDetails(db: Queryable, conversationId: string, ro
       `SELECT b.id, 'B-' || b.number AS number, b.service_name AS "serviceName", b.starts_at AS "startsAt", b.status, b.customer_id AS "customerId",
          CASE WHEN cu.disabled_at IS NULL THEN NULLIF(concat_ws(' ', cu.first_name, cu.last_name), '') END AS "customerName",
          CASE WHEN pu.disabled_at IS NULL THEN NULLIF(concat_ws(' ', pu.first_name, pu.last_name), '') END AS "proName",
-         (b.price_cents + b.fee_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
+         (b.price_cents + b.fee_cents - b.promo_discount_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
            WHERE e.booking_id = b.id AND e.status = 'approved' AND e.funded_by = 'customer'), 0))::int AS "totalCents",
          b.payment_status AS "paymentStatus", b.refunded_cents AS "refundedCents", b.payment_hold_at AS "paymentHeldAt",
          (SELECT r.starts_at FROM booking_revisits r WHERE r.booking_id = b.id AND r.starts_at > now()

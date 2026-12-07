@@ -12,6 +12,7 @@ export function canOpen(user: User, area: AdminArea): boolean {
 /** The Settings tabs in order, with the area each needs. Support is not one of them any more (D123). */
 export const SETTINGS_TABS: { path: string; area: AdminArea }[] = [
   { path: '/admin/settings', area: 'fees' },
+  { path: '/admin/settings/promo-codes', area: 'fees' },
   { path: '/admin/settings/area', area: 'zones' },
   { path: '/admin/settings/notifications', area: 'notifications' },
   { path: '/admin/settings/team', area: 'team' },

@@ -261,7 +261,15 @@
     "reason_required": "Të lutem jep një arsye.",
     "revisit_time": "Zgjidh një orë brenda 60 ditëve të ardhshme.",
     "issue_in_support": "Ky rezervim ka një problem të raportuar: rimburso atë nga biseda e tij te Mbështetja, Problemet e raportuara.",
-    "phone_needed_for_offers": "Ofertat e punës të vijnë me SMS, prandaj numri yt i telefonit nuk mund të hiqet. Ndryshoje në një numër tjetër."
+    "phone_needed_for_offers": "Ofertat e punës të vijnë me SMS, prandaj numri yt i telefonit nuk mund të hiqet. Ndryshoje në një numër tjetër.",
+    "promo_not_found": "Ky kod nuk është i vlefshëm. Kontrolloje dhe provo përsëri.",
+    "promo_expired": "Ky kod ka skaduar.",
+    "promo_used_up": "Ky kod është përdorur plotësisht.",
+    "promo_already_used": "E ke përdorur tashmë këtë kod.",
+    "promo_code_invalid": "Një kod ka 3 deri në 24 shkronja, shifra ose viza.",
+    "promo_percent_invalid": "Përqindja është nga 1 deri në 100.",
+    "promo_expiry_past": "Dita e fundit nuk mund të jetë para sotit.",
+    "promo_code_taken": "Ekziston tashmë një kod me këtë emër."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -1835,7 +1843,8 @@
         "fees": "Tarifat dhe pagesat",
         "area": "Zona e shërbimit",
         "notifications": "Njoftimet",
-        "team": "Ekipi dhe qasja"
+        "team": "Ekipi dhe qasja",
+        "promo": "Kodet promocionale"
       },
       "saved": "Të gjitha ndryshimet u ruajtën",
       "saving": "Po ruhet…",
@@ -2137,7 +2146,10 @@
           "plan_published": "Publikoi planin \"{{name}}\"",
           "plan_unpublished": "Hoqi nga publikimi planin \"{{name}}\"",
           "visit_stand_in_assigned": "Caktoi një zëvendësues për një vizitë plani: {{name}}",
-          "trades_reordered": "Ndryshoi rendin e profesioneve në aplikacion"
+          "trades_reordered": "Ndryshoi rendin e profesioneve në aplikacion",
+          "promo_created": "Krijoi kodin promocional {{code}}",
+          "promo_turned_off": "Çaktivizoi kodin promocional {{code}}",
+          "promo_turned_on": "Aktivizoi kodin promocional {{code}}"
         },
         "requests": "Kërkesat për llogari",
         "online": "Online tani",
@@ -2691,6 +2703,50 @@
       "save": "Ruaj përkthimet",
       "saved": "Përkthimet u ruajtën.",
       "editLabel": "Ndrysho përkthimet e {{name}}"
+    },
+    "promo": {
+      "new": "Kod i ri promocional",
+      "code": "Kodi",
+      "kind": "Zbritja",
+      "kinds": {
+        "percent": "% zbritje",
+        "amount": "€ zbritje"
+      },
+      "valuePercent": "Përqindja e zbritjes",
+      "valueAmount": "Euro zbritje",
+      "expiresOn": "Dita e fundit",
+      "usageLimit": "Kufiri i përdorimeve",
+      "rules": "Zbritja vlen për çmimin e punës, jo për tarifën e shërbimit apo punën shtesë, dhe e paguan MISK: profesionistët marrin pjesën e tyre nga çmimi i plotë. Çdo klient mund ta përdorë një kod një herë. Një rezervim i anuluar pa pagesë e kthen përdorimin.",
+      "create": "Krijo kodin",
+      "creating": "Duke krijuar…",
+      "percent": "{{pct}}% zbritje",
+      "amount": "{{amount}} zbritje",
+      "usedOf": "{{used}} nga {{limit}}",
+      "given": "{{amount}} të dhëna",
+      "status": {
+        "active": "Aktiv",
+        "off": "Joaktiv",
+        "expired": "Skaduar",
+        "used_up": "Përdorur plotësisht"
+      },
+      "turnOff": "Çaktivizo",
+      "turnOn": "Aktivizo",
+      "turnOffLabel": "Çaktivizo {{code}}",
+      "turnOnLabel": "Aktivizo {{code}}",
+      "intro": "Klientët e shkruajnë kodin te „Rishiko dhe paguaj“. Kodet vlejnë për rezervime të vetme, jo për planet mujore.",
+      "none": "Ende nuk ka kode promocionale.",
+      "discount": "Zbritja",
+      "lastDay": "Dita e fundit",
+      "uses": "Përdorur",
+      "state": "Statusi",
+      "actions": "Veprimet",
+      "problem": {
+        "code": "Përdor 3 deri në 24 shkronja, shifra ose viza.",
+        "percent": "Shkruaj një numër të plotë nga 1 deri në 100.",
+        "amount": "Shkruaj një shumë nga 0,01 € deri në 1.000 €.",
+        "expiresOn": "Zgjidh sot ose një ditë më vonë.",
+        "usageLimit": "Shkruaj një numër të plotë nga 1 deri në 100.000."
+      }
     }
   },
   "signUp": {
@@ -3153,6 +3209,17 @@
     "pro": "Profesionisti: {{name}}",
     "customer": "Klienti: {{name}}",
     "tasks": "Detyrat: {{tasks}}"
+  },
+  "promo": {
+    "title": "Kodi promocional",
+    "placeholder": "Shkruaj kodin",
+    "apply": "Apliko",
+    "checking": "Duke kontrolluar…",
+    "remove": "Hiqe",
+    "removeLabel": "Hiq kodin promocional {{code}}",
+    "line": "Kodi promocional {{code}}",
+    "percentOff": "{{pct}}% zbritje për punën: −{{amount}}",
+    "amountOff": "{{amount}} zbritje për punën"
   },
   "verifyEmail": {
     "title": "Konfirmo emailin tënd",

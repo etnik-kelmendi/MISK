@@ -14,7 +14,9 @@ export interface Receipt {
   serviceName: string;
   proName: string | null;
   address: string;
-  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'extra' | 'fee' | 'tip' }[];
+  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'extra' | 'fee' | 'tip' }[];
+  /** The promo code the booking used (D139), for the app to name the "promo" line in its language. */
+  promoCode: string | null;
   totalCents: number;
   state: ReceiptState;
   chargeAt: string | null;
@@ -66,13 +68,15 @@ export async function loadReceipt(
     no_show_at: Date | null;
     no_show_fee_cents: number | null;
     no_show_waiting_cents: number | null;
+    promo_code: string | null;
+    promo_discount_cents: number;
   }>(
     `SELECT b.number, b.service_name, b.size, b.address, b.postcode, b.price_cents, b.fee_cents, b.status, b.late_cancel,
        b.payment_status, (b.problem_reported_at IS NOT NULL AND b.problem_resolved_at IS NULL) AS problem_open,
        CASE WHEN b.status = 'completed' THEN b.completed_at + make_interval(hours => $3) END AS charge_at,
        COALESCE(b.completed_at, b.starts_at) AS "when", pu.first_name AS pro_name, b.package_discount_cents,
        b.payment_intent_id, b.payment_method_brand, b.payment_method_last4, b.payment_method_wallet,
-       b.no_show_at, b.no_show_fee_cents, b.no_show_waiting_cents
+       b.no_show_at, b.no_show_fee_cents, b.no_show_waiting_cents, b.promo_code, b.promo_discount_cents
      FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id
      WHERE b.id = $1 AND b.customer_id = $2`,
     [bookingId, customerId, CHARGE_DELAY_HOURS],
@@ -104,7 +108,7 @@ export async function loadReceipt(
   const lines: Receipt['lines'] = [];
   if (b.no_show_at && b.no_show_fee_cents !== null) {
     // A customer no-show (D94) is charged the call-out fee and any waiting at a locked door, at most what was held.
-    const held = b.price_cents + b.fee_cents;
+    const held = b.price_cents + b.fee_cents - b.promo_discount_cents;
     const fee = Math.min(b.no_show_fee_cents, held);
     lines.push({ label: 'Call-out fee: the pro could not get in', cents: fee, kind: 'fee' });
     const waiting = Math.min(b.no_show_waiting_cents ?? 0, held - fee);
@@ -112,6 +116,10 @@ export async function loadReceipt(
   } else {
     lines.push(
       ...jobLines,
+      // A promo code's discount (D139) comes off the job price, also when a late cancellation charges it.
+      ...(b.promo_code && b.promo_discount_cents > 0
+        ? [{ label: `Promo code ${b.promo_code}`, cents: -b.promo_discount_cents, kind: 'promo' as const }]
+        : []),
       ...extras.rows.map((x) => ({
         // Paid waiting at a locked door (D94) is in the booking terms, not approved in the app.
         label: x.kind === 'waiting' ? x.description : `${x.description} (approved in the app)`,
@@ -149,6 +157,7 @@ export async function loadReceipt(
     proName: b.pro_name,
     address: `${b.address}, ${b.postcode}`,
     lines,
+    promoCode: b.promo_code,
     totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
     state,
     chargeAt: b.charge_at?.toISOString() ?? null,

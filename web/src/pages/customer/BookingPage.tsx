@@ -695,6 +695,12 @@ function BookingView({
                 <span>{booking.serviceName}</span>
                 <span>{euro(booking.priceCents)}</span>
               </p>
+              {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
+                <p className="line promo-line">
+                  <span>{t('promo.line', { code: booking.promoCode })}</span>
+                  <span>−{euro(booking.promoDiscountCents ?? 0)}</span>
+                </p>
+              )}
               <p className="line">
                 <span className="muted">{t('book.fee')}</span>
                 <span>{euro(booking.feeCents)}</span>

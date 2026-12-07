@@ -261,7 +261,15 @@
     "reason_required": "Bitte gib einen Grund an.",
     "revisit_time": "Wähle eine Zeit in den nächsten 60 Tagen.",
     "issue_in_support": "Zu dieser Buchung wurde ein Problem gemeldet: Erstatte sie in ihrer Unterhaltung unter Support, Gemeldete Probleme.",
-    "phone_needed_for_offers": "Auftragsangebote bekommst du per SMS, daher kann deine Telefonnummer nicht entfernt werden. Ändere sie stattdessen auf eine andere Nummer."
+    "phone_needed_for_offers": "Auftragsangebote bekommst du per SMS, daher kann deine Telefonnummer nicht entfernt werden. Ändere sie stattdessen auf eine andere Nummer.",
+    "promo_not_found": "Dieser Code ist ungültig. Prüfe ihn und versuche es noch einmal.",
+    "promo_expired": "Dieser Code ist abgelaufen.",
+    "promo_used_up": "Dieser Code ist aufgebraucht.",
+    "promo_already_used": "Du hast diesen Code bereits verwendet.",
+    "promo_code_invalid": "Ein Code hat 3 bis 24 Buchstaben, Ziffern oder Bindestriche.",
+    "promo_percent_invalid": "Ein Prozentsatz liegt zwischen 1 und 100.",
+    "promo_expiry_past": "Der letzte Tag kann nicht vor heute liegen.",
+    "promo_code_taken": "Es gibt bereits einen Code mit diesem Namen."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -1835,7 +1843,8 @@
         "fees": "Gebühren und Zahlungen",
         "area": "Servicegebiet",
         "notifications": "Benachrichtigungen",
-        "team": "Team und Zugriff"
+        "team": "Team und Zugriff",
+        "promo": "Gutscheincodes"
       },
       "saved": "Alle Änderungen gespeichert",
       "saving": "Wird gespeichert…",
@@ -2137,7 +2146,10 @@
           "plan_published": "Plan „{{name}}“ veröffentlicht",
           "plan_unpublished": "Veröffentlichung von Plan „{{name}}“ zurückgenommen",
           "visit_stand_in_assigned": "Vertretung für einen Plan-Besuch zugewiesen: {{name}}",
-          "trades_reordered": "Reihenfolge der Gewerke in der App geändert"
+          "trades_reordered": "Reihenfolge der Gewerke in der App geändert",
+          "promo_created": "Gutscheincode {{code}} erstellt",
+          "promo_turned_off": "Gutscheincode {{code}} ausgeschaltet",
+          "promo_turned_on": "Gutscheincode {{code}} eingeschaltet"
         },
         "requests": "Kontoanfragen",
         "online": "Jetzt online",
@@ -2691,6 +2703,50 @@
       "save": "Übersetzungen speichern",
       "saved": "Übersetzungen gespeichert.",
       "editLabel": "Übersetzungen von {{name}} bearbeiten"
+    },
+    "promo": {
+      "new": "Neuer Gutscheincode",
+      "code": "Code",
+      "kind": "Rabatt",
+      "kinds": {
+        "percent": "% Rabatt",
+        "amount": "€ Rabatt"
+      },
+      "valuePercent": "Prozent Rabatt",
+      "valueAmount": "Euro Rabatt",
+      "expiresOn": "Letzter Tag",
+      "usageLimit": "Nutzungslimit",
+      "rules": "Der Rabatt gilt für den Auftragspreis, nicht für die Servicegebühr oder Zusatzarbeiten, und MISK trägt ihn: Profis erhalten ihren Anteil am vollen Preis. Jeder Kunde kann einen Code einmal nutzen. Eine Buchung, die ohne Belastung storniert wird, gibt ihre Nutzung zurück.",
+      "create": "Code erstellen",
+      "creating": "Wird erstellt…",
+      "percent": "{{pct}} % Rabatt",
+      "amount": "{{amount}} Rabatt",
+      "usedOf": "{{used}} von {{limit}}",
+      "given": "{{amount}} gewährt",
+      "status": {
+        "active": "Aktiv",
+        "off": "Aus",
+        "expired": "Abgelaufen",
+        "used_up": "Aufgebraucht"
+      },
+      "turnOff": "Ausschalten",
+      "turnOn": "Einschalten",
+      "turnOffLabel": "{{code}} ausschalten",
+      "turnOnLabel": "{{code}} einschalten",
+      "intro": "Kunden geben einen Code bei „Prüfen & bezahlen“ ein. Codes gelten für einzelne Buchungen, nicht für Monatspläne.",
+      "none": "Noch keine Gutscheincodes.",
+      "discount": "Rabatt",
+      "lastDay": "Letzter Tag",
+      "uses": "Genutzt",
+      "state": "Status",
+      "actions": "Aktionen",
+      "problem": {
+        "code": "Verwende 3 bis 24 Buchstaben, Ziffern oder Bindestriche.",
+        "percent": "Gib eine ganze Zahl von 1 bis 100 ein.",
+        "amount": "Gib einen Betrag von 0,01 € bis 1.000 € ein.",
+        "expiresOn": "Wähle heute oder einen späteren Tag.",
+        "usageLimit": "Gib eine ganze Zahl von 1 bis 100.000 ein."
+      }
     }
   },
   "signUp": {
@@ -3153,6 +3209,17 @@
     "pro": "Profi: {{name}}",
     "customer": "Kunde: {{name}}",
     "tasks": "Aufgaben: {{tasks}}"
+  },
+  "promo": {
+    "title": "Gutscheincode",
+    "placeholder": "Code eingeben",
+    "apply": "Einlösen",
+    "checking": "Wird geprüft…",
+    "remove": "Entfernen",
+    "removeLabel": "Gutscheincode {{code}} entfernen",
+    "line": "Gutscheincode {{code}}",
+    "percentOff": "{{pct}} % auf den Auftrag: −{{amount}}",
+    "amountOff": "{{amount}} Rabatt auf den Auftrag"
   },
   "verifyEmail": {
     "title": "E-Mail bestätigen",

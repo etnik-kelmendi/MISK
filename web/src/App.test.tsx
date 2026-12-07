@@ -1146,6 +1146,42 @@ describe('a booking', () => {
     expect(screen.getByText('12 Linden Street, 10115')).toBeInTheDocument();
   });
 
+  it('shows the promo code on the price and on the receipt (D139)', async () => {
+    const api = fakeApi(users.customer);
+    const done = { status: 'completed' as const, canCancel: false, promoCode: 'SUMMER-10', promoDiscountCents: 455, totalCents: 4385 };
+    api.on('GET /bookings/b1', { body: { booking: booking(done) } });
+    api.on('GET /bookings/b1/receipt', {
+      body: {
+        receipt: {
+          number: 'R-1001',
+          bookingNumber: 'B-1001',
+          date: '2026-11-06T10:00:00.000Z',
+          serviceName: 'Lawn mowing',
+          proName: 'Daniel',
+          address: '12 Linden Street, 10115',
+          lines: [
+            { label: 'Lawn mowing, medium job', cents: 4550, kind: 'job' },
+            { label: 'Promo code SUMMER-10', cents: -455, kind: 'promo' },
+            { label: 'Service fee', cents: 290, kind: 'fee' },
+          ],
+          promoCode: 'SUMMER-10',
+          totalCents: 4385,
+          state: 'paid',
+          chargeAt: null,
+          paymentMethod: null,
+        },
+      },
+    });
+    renderAt('/bookings/b1');
+    const price = await screen.findByRole('region', { name: 'Price' });
+    expect(within(price).getByText('Promo code SUMMER-10').nextSibling).toHaveTextContent('−€4.55');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€43.85');
+    await user().click(screen.getByRole('button', { name: 'Receipt' }));
+    const receipt = await screen.findByRole('dialog', { name: 'Receipt' });
+    expect((await within(receipt).findByText('Promo code SUMMER-10')).nextSibling).toHaveTextContent('-€4.55');
+    expect(within(receipt).getByText('Total').nextSibling).toHaveTextContent('€43.85');
+  });
+
   it('links to the rating once the job is done, and opens the receipt', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', { body: { booking: booking({ status: 'completed', canCancel: false, canRate: true }) } });
@@ -2289,6 +2325,59 @@ describe('Review & pay (D73)', () => {
     expect(screen.getByRole('region', { name: 'Your booking' })).toHaveTextContent('Medium · about 2 h 30 min');
   });
 
+  it('applies a promo code: the discount line, the lower total and the code sent with the booking (D139)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', { body: { promo: { code: 'SUMMER-10', kind: 'percent', value: 10, discountCents: 455 } } });
+    await toReview();
+    const field = screen.getByRole('textbox', { name: 'Promo code' });
+    const apply = screen.getByRole('button', { name: 'Apply' });
+    expect(apply).toBeDisabled();
+    await user().type(field, 'summer-10{Enter}');
+    expect(api.bodies['POST /promo-codes/check']).toEqual({ code: 'summer-10', serviceIds: ['svc-mow'], size: 'M' });
+    const applied = await screen.findByRole('region', { name: 'Promo code' });
+    expect(applied).toHaveTextContent('SUMMER-10');
+    expect(applied).toHaveTextContent('10% off the job: −€4.55');
+    const price = screen.getByRole('region', { name: 'Price' });
+    expect(within(price).getByText('Promo code SUMMER-10').nextSibling).toHaveTextContent('−€4.55');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€43.85');
+    await user().click(screen.getByRole('button', { name: 'Book & pay €43.85' }));
+    await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ promoCode: 'SUMMER-10' }));
+  });
+
+  it('says why a code cannot be used, and removing a code brings the full price back (D139)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', { status: 404, body: { error: 'promo_not_found' } });
+    await toReview();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'NOPE');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This code is not valid. Check it and try again.');
+    expect(screen.getByRole('textbox', { name: 'Promo code' })).toHaveAttribute('aria-invalid', 'true');
+
+    api.on('POST /promo-codes/check', { body: { promo: { code: 'FIVE-OFF', kind: 'amount', value: 500, discountCents: 500 } } });
+    await user().clear(screen.getByRole('textbox', { name: 'Promo code' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'FIVE-OFF');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('€5 off the job')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book & pay €43.40' })).toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Remove promo code FIVE-OFF' }));
+    expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Promo code' })).toBeInTheDocument();
+  });
+
+  it('drops a code that ran out before booking, and says so; nothing is booked (D139)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', { body: { promo: { code: 'LAST-ONE', kind: 'percent', value: 10, discountCents: 455 } } });
+    api.on('POST /bookings', { status: 409, body: { error: 'promo_used_up' } });
+    await toReview();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'LAST-ONE');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    await user().click(await screen.findByRole('button', { name: 'Book & pay €43.85' }));
+    expect(await screen.findByText('This code has been used up.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
+    expect(screen.queryByText('Promo code LAST-ONE')).not.toBeInTheDocument();
+  });
+
   it('lists the saved cards, Apple Pay and Google Pay, with the choice from last time selected', async () => {
     setUp({ cards: [visa, master], last: { choice: 'card', cardId: 'pm_mc' } });
     await toReview();
@@ -2670,7 +2759,7 @@ describe('admin navigation', () => {
     }
   });
 
-  it('has four Settings tabs, the saved label, and sign out at the top', async () => {
+  it('has five Settings tabs, the saved label, and sign out at the top', async () => {
     const api = fakeApi(users.admin);
     stubAdminPages(api);
     api.on('GET /admin/zones', { body: { zones: [], elsewhere: [] } });
@@ -2679,6 +2768,8 @@ describe('admin navigation', () => {
     const tabs = screen.getByRole('navigation', { name: 'Settings sections' });
     expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Fees & payments',
+      // Promo codes (D139) belong with the money.
+      'Promo codes',
       'Service area',
       'Notifications',
       'Team & access',

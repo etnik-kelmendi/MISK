@@ -41,7 +41,7 @@ export async function loadCustomerProfile(db: Queryable, customerId: string): Pr
          'upcoming', (SELECT count(*)::int FROM bookings b WHERE b.customer_id = u.id
                         AND b.status IN ('searching', 'unassigned', 'accepted', 'on_the_way', 'working'))
        ) AS bookings,
-       ((SELECT COALESCE(sum(b.price_cents + b.fee_cents), 0) FROM bookings b
+       ((SELECT COALESCE(sum(b.price_cents + b.fee_cents - b.promo_discount_cents), 0) FROM bookings b
            WHERE b.customer_id = u.id AND b.payment_status = 'captured')
         + (SELECT COALESCE(sum(e.price_cents), 0) FROM extra_requests e JOIN bookings b ON b.id = e.booking_id
            WHERE b.customer_id = u.id AND e.payment_status = 'captured'))::int AS "spentCents",

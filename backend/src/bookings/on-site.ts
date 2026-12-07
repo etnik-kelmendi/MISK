@@ -228,9 +228,10 @@ export async function leaveAsNoShow(deps: BookingDeps, proId: string, bookingId:
       starts_at: Date;
       price_cents: number;
       fee_cents: number;
+      promo_discount_cents: number;
       pro_share_pct: number;
     }>(
-      `SELECT status, no_show_at, customer_id, service_name, starts_at, price_cents, fee_cents, pro_share_pct
+      `SELECT status, no_show_at, customer_id, service_name, starts_at, price_cents, fee_cents, promo_discount_cents, pro_share_pct
        FROM bookings WHERE id = $1 AND pro_id = $2 FOR UPDATE`,
       [bookingId, proId],
     );
@@ -283,7 +284,8 @@ export async function leaveAsNoShow(deps: BookingDeps, proId: string, bookingId:
     const { chargeCents, proCents } = noShowAmounts({
       feeCents: noShowFeeCents,
       waitingCents: waiting.cents,
-      heldCents: booking.price_cents + booking.fee_cents,
+      // What was held: a promo code's discount (D139) is already off it.
+      heldCents: booking.price_cents + booking.fee_cents - booking.promo_discount_cents,
       proSharePct: booking.pro_share_pct,
     });
     await logAction(client, bookingId, null, 'no_show', {
@@ -370,12 +372,14 @@ export function noShowEarnings(row: {
   noShowWaitingCents: number | null;
   priceCents: number;
   feeCents: number;
+  /** A promo code's discount (D139), already off what was held. */
+  promoDiscountCents: number;
   proSharePct: number;
 }): number {
   return noShowAmounts({
     feeCents: row.noShowFeeCents,
     waitingCents: row.noShowWaitingCents ?? 0,
-    heldCents: row.priceCents + row.feeCents,
+    heldCents: row.priceCents + row.feeCents - row.promoDiscountCents,
     proSharePct: row.proSharePct,
   }).proCents;
 }

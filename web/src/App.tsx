@@ -26,6 +26,7 @@ import { ResetPasswordPage } from './pages/admin/ResetPasswordPage';
 import { PlanEditorPage, PlansPage } from './pages/admin/PlansPage';
 import { SettingsLayout } from './pages/admin/SettingsLayout';
 import { SettingsPage } from './pages/admin/SettingsPage';
+import { PromoCodesPage } from './pages/admin/PromoCodesPage';
 import { SupportPage, SupportRedirect } from './pages/admin/SupportPage';
 import { NotificationsPage } from './pages/admin/NotificationsPage';
 import { AreaGuard } from './auth/AreaGuard';
@@ -276,6 +277,14 @@ function AdminRoutes() {
             element={
               <AreaGuard area="fees">
                 <SettingsPage />
+              </AreaGuard>
+            }
+          />
+          <Route
+            path="promo-codes"
+            element={
+              <AreaGuard area="fees">
+                <PromoCodesPage />
               </AreaGuard>
             }
           />

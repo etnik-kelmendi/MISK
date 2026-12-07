@@ -1327,6 +1327,20 @@ ol.tl { list-style: none; padding: 0; margin: 0; }
 .help-chat { text-decoration: none; }
 /* Add to calendar (D137): under the time and place of a booking or plan visit. */
 .add-calendar { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+/* Promo codes (D139): the field on Review & pay, the discount line, and the Settings form. */
+.promo-field input { min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); padding: 8px 12px; min-width: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.promo-field input::placeholder { text-transform: none; letter-spacing: 0; }
+.promo-field input:focus { border-color: var(--brand-text); outline: 0; }
+.promo-field input[aria-invalid='true'] { border-color: var(--danger); }
+.promo-applied .row { gap: 10px; }
+.promo-applied svg { color: var(--brand-text); flex: none; }
+.line.promo-line span { color: var(--brand-text); font-weight: 600; }
+.promo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; align-items: start; }
+.promo-form fieldset.field { margin: 0; }
+.promo-form .seg label { padding: 8px 12px; border-radius: 9px; font-weight: 700; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.promo-form .seg label.on { background: var(--brand); color: #fff; }
+.promo-form .seg label:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.promo-table td .error-text { margin-top: 4px; }
 .next-visit .add-calendar, .sheet .add-calendar { margin-top: 0; }
 .help-note { text-align: center; }
 /* The pro Application and Application status pages (D93). */
