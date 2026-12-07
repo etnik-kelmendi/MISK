@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useApi } from '../api/ApiContext';
 import { useAuth, useUser } from '../auth/AuthContext';
+import { DarkModeButton } from '../components/DarkModeSwitch';
 import { Icon, type IconKey } from '../components/Icon';
 import { usePolling } from '../lib/usePolling';
 import { canOpen, firstSettingsTab } from '../auth/AreaGuard';
@@ -279,6 +280,7 @@ function AdminFrame() {
             <Icon name="user" /> {t('admin.signedIn', { name: user.email ?? user.username ?? '' })}
           </span>
           <AdminLanguageMenu />
+          <DarkModeButton />
           <button type="button" className="abtn ghost" onClick={() => void logout().then(() => navigate('/admin/login'))}>
             <Icon name="logout" /> {t('common.signOut')}
           </button>

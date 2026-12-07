@@ -5,6 +5,7 @@ import { useApi } from '../../../api/ApiContext';
 import type { FavouritePro } from '../../../api/types';
 import { useResource } from '../../../api/useResource';
 import { useAuth, useUser } from '../../../auth/AuthContext';
+import { DarkModeRow } from '../../../components/DarkModeSwitch';
 import { Icon, type IconKey } from '../../../components/Icon';
 import { Avatar } from '../../../components/Photos';
 import { isAppLanguage, LANGUAGE } from '../../../i18n';
@@ -124,6 +125,7 @@ export function ProfilePage() {
             label={t('proProfile.language')}
             value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
           />
+          <DarkModeRow />
           <ProfileRow to={PROFILE_PATHS.help} icon="help" label={t('profile.help')} />
           <ProfileRow to={PROFILE_PATHS.legal} icon="shield" label={t('profile.legal')} />
         </ul>

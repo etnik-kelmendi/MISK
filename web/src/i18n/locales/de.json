@@ -3136,6 +3136,11 @@
     "notSetUp": "Push-Benachrichtigungen sind auf dem Server noch nicht eingerichtet.",
     "denied": "Benachrichtigungen für MISK sind in den Einstellungen dieses Browsers blockiert."
   },
+  "theme": {
+    "dark": "Dunkelmodus",
+    "followsDevice": "Folgt der Einstellung dieses Geräts.",
+    "useDevice": "Geräteeinstellung verwenden"
+  },
   "verifyEmail": {
     "title": "E-Mail bestätigen",
     "checking": "Deine E-Mail wird bestätigt…",

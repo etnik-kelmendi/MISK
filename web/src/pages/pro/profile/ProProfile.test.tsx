@@ -87,6 +87,13 @@ describe('the pro Profile', () => {
       ['Help & support', '/pro/profile/help'],
       ['Terms', '/pro/profile/terms'],
     ]);
+    // Dark mode is a switch in App, directly below Notifications (D136).
+    const darkMode = within(screen.getByRole('list', { name: 'App' })).getByRole('switch', { name: 'Dark mode' });
+    expect(darkMode).toHaveAttribute('aria-checked', 'false');
+    const notifications = screen.getByRole('link', { name: 'Notifications' });
+    expect(notifications.compareDocumentPosition(darkMode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const help = screen.getByRole('link', { name: 'Help & support' });
+    expect(darkMode.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // At the top of the page instead, before the groups (D103).
     const switchApp = screen.getByRole('link', { name: /Switch to Customer app/ });
     expect(switchApp).toHaveAttribute('href', '/');

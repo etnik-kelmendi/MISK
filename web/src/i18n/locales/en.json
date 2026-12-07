@@ -3136,6 +3136,11 @@
     "notSetUp": "Push notifications are not set up on the server yet.",
     "denied": "Notifications are blocked for MISK in this browser’s settings."
   },
+  "theme": {
+    "dark": "Dark mode",
+    "followsDevice": "Follows this device’s setting.",
+    "useDevice": "Use device setting"
+  },
   "verifyEmail": {
     "title": "Confirm your email",
     "checking": "Confirming your email…",

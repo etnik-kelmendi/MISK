@@ -3136,6 +3136,11 @@
     "notSetUp": "Njoftimet push nuk janë konfiguruar ende në server.",
     "denied": "Njoftimet janë bllokuar për MISK në cilësimet e këtij shfletuesi."
   },
+  "theme": {
+    "dark": "Modaliteti i errët",
+    "followsDevice": "Ndjek cilësimin e kësaj pajisjeje.",
+    "useDevice": "Përdor cilësimin e pajisjes"
+  },
   "verifyEmail": {
     "title": "Konfirmo emailin tënd",
     "checking": "Po konfirmohet emaili yt…",

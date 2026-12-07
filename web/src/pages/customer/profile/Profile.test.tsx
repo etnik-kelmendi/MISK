@@ -156,6 +156,39 @@ describe('Profile', () => {
     expect(api.calls).toContain('POST /auth/logout');
   });
 
+  it('turns dark mode on and off with the switch in MISK, remembers it on this device, and can follow the device again (D136)', async () => {
+    fakeApi(sara);
+    renderAt('/profile');
+    const misk = await screen.findByRole('list', { name: 'MISK' });
+    const darkMode = within(misk).getByRole('switch', { name: 'Dark mode' });
+    // Off on a light device, following it.
+    expect(darkMode).toHaveAttribute('aria-checked', 'false');
+    expect(darkMode).toHaveAccessibleDescription('Follows this device’s setting.');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(within(misk).queryByRole('button', { name: 'Use device setting' })).not.toBeInTheDocument();
+
+    await user().click(darkMode);
+    expect(darkMode).toHaveAttribute('aria-checked', 'true');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#0e1411');
+    expect(window.localStorage.getItem('misk.theme')).toBe('dark');
+    expect(screen.queryByText('Follows this device’s setting.')).not.toBeInTheDocument();
+
+    await user().click(darkMode);
+    expect(darkMode).toHaveAttribute('aria-checked', 'false');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem('misk.theme')).toBe('light');
+
+    await user().click(within(misk).getByRole('button', { name: 'Use device setting' }));
+    expect(window.localStorage.getItem('misk.theme')).toBeNull();
+    expect(darkMode).toHaveAccessibleDescription('Follows this device’s setting.');
+    // Between Language and Help & support.
+    const help = within(misk).getByRole('link', { name: 'Help & support' });
+    const language = within(misk).getByRole('link', { name: /Language/ });
+    expect(language.compareDocumentPosition(darkMode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(darkMode.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('offers a pro "Switch to Pro app" in Account, above Favourite pros, instead of Become a pro, and no Notifications (D127)', async () => {
     fakeApi(users.pro);
     renderAt('/profile');

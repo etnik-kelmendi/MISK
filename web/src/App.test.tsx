@@ -2636,6 +2636,28 @@ describe('admin navigation', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
+  it('(D136) turns dark mode on and off from the header button, before Sign out, and keeps it on every page', async () => {
+    const api = fakeApi(users.admin);
+    stubAdminPages(api);
+    renderAt('/admin');
+    const nav = await screen.findByRole('navigation', { name: 'Control panel' });
+    const button = screen.getByRole('button', { name: 'Dark mode' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button.compareDocumentPosition(screen.getByRole('button', { name: 'Sign out' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user().click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem('misk.theme')).toBe('dark');
+
+    await user().click(within(nav).getByRole('link', { name: 'Bookings' }));
+    const again = screen.getByRole('button', { name: 'Dark mode' });
+    expect(again).toHaveAttribute('aria-pressed', 'true');
+    await user().click(again);
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem('misk.theme')).toBe('light');
+  });
+
   it('shows each team role only its parts of the control panel', async () => {
     const support = { ...users.admin, adminRole: 'support' as const, areas: ['overview' as const, 'bookings' as const, 'providers' as const] };
     const api = fakeApi(support);
