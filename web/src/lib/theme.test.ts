@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { applyTheme, readChoice, resolveTheme, saveChoice, setThemeChoice, startTheme, THEME_BAR_COLORS, THEME_STORAGE_KEY } from './theme';
@@ -143,7 +144,7 @@ describe('following the device', () => {
 });
 
 describe('before the app loads (index.html)', () => {
-  const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8');
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.html'), 'utf8');
   const boot = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
   const runBoot = () => new Function(boot)();
 

@@ -459,7 +459,7 @@ describe('Become a pro', () => {
 });
 
 describe('Help & support', () => {
-  it('opens the answer of a question and offers the chat in the app (D115) and the call', async () => {
+  it('opens the answer of a question and offers the chat in the app (D115), with no call (D130)', async () => {
     const api = fakeApi(sara);
     api.on('GET /account/settings', { body: { language: 'en', languages: ['en', 'de', 'sq'], support: { email: 'help@example.com', phone: '+493012345678' } } });
     renderAt('/profile/help');
@@ -475,20 +475,21 @@ describe('Help & support', () => {
 
     expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/profile/help/chat');
     expect(screen.getByText('Chat with us opens a chat with the MISK team here in the app.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+493012345678');
+    // MISK has no phone support, so a support phone in the settings is never offered (D130).
+    expect(screen.queryByRole('link', { name: 'Call' })).not.toBeInTheDocument();
     // The problems the customer reported, each a conversation with the team (D126).
     expect(screen.getByRole('link', { name: 'Reported issues' })).toHaveAttribute('href', '/profile/help/issues');
   });
 
-  it('keeps the chat and Call when no support contact is set up, and says how to reach the team', async () => {
+  it('keeps the chat in the app when no support contact is set up, and offers no call (D130)', async () => {
     fakeApi(sara);
     renderAt('/profile/help');
     expect(await screen.findByRole('link', { name: 'Chat with us' })).toHaveAttribute('href', '/profile/help/chat');
-    const call = screen.getByRole('button', { name: 'Call' });
+    expect(screen.getByText('Chat with us opens a chat with the MISK team here in the app.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Call' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Call' })).not.toBeInTheDocument();
+    // The chat in the app always reaches the team, so the "no contact" explanation is not needed.
     expect(screen.queryByText('Reply to any message from MISK and the team gets back to you.')).not.toBeInTheDocument();
-    await user().click(call);
-    expect(call).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByText('Reply to any message from MISK and the team gets back to you.')).toBeInTheDocument();
   });
 });
 
