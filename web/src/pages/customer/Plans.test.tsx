@@ -1520,3 +1520,48 @@ describe('pro app: skipped plan visits (D90)', () => {
     expect(screen.queryByRole('button', { name: /Complete/ })).not.toBeInTheDocument();
   });
 });
+
+describe('Add to calendar for plan visits (D137)', () => {
+  const icsOf = (link: HTMLElement) => {
+    const href = link.getAttribute('href') ?? '';
+    return decodeURIComponent(href.slice(href.indexOf(',') + 1)).replace(/\r\n /g, '');
+  };
+
+  it('offers the next visit on My plan, and each later visit in its pop-up', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /subscriptions/sub-1', { body: { subscription: subscription() } });
+    renderAt('/my-plans/sub-1');
+    const next = await screen.findByRole('region', { name: 'Next visit' });
+    const file = within(next).getByRole('link', { name: 'Calendar file (.ics)' });
+    expect(file.getAttribute('download')).toMatch(/^misk-visit-\d{4}-\d{2}-\d{2}\.ics$/);
+    const ics = icsOf(file);
+    expect(ics).toContain('UID:visit-v1@misk');
+    expect(ics).toContain('SUMMARY:MISK plan visit: Lawn care');
+    expect(ics).toContain('LOCATION:12 Linden Street\\, 10115');
+    expect(ics).toContain('Pro: Daniel\\nTasks: Mow\\, Edge\\, Blow paths');
+    expect(ics).toContain(`${window.location.origin}/my-plans/sub-1`);
+    expect(within(next).getByRole('link', { name: 'Google Calendar (opens in a new tab)' })).toBeInTheDocument();
+
+    const later = document.querySelector<HTMLButtonElement>('button.visit-row[aria-haspopup="dialog"]');
+    expect(later).not.toBeNull();
+    await user().click(later as HTMLButtonElement);
+    const sheet = await screen.findByRole('dialog', { name: 'Plan visit' });
+    expect(icsOf(within(sheet).getByRole('link', { name: 'Calendar file (.ics)' }))).toContain('UID:visit-v2@misk');
+  });
+
+  it('offers nothing for a plan that is not paid yet or was cancelled, or for a skipped visit', async () => {
+    const api = fakeApi(users.customer);
+    const plans = [
+      subscription({ status: 'awaiting_payment' }),
+      subscription({ status: 'cancelled' }),
+      subscription({ visits: [visit({ status: 'skipped', skippedAt: new Date().toISOString() })] }),
+    ];
+    for (const plan of plans) {
+      api.on('GET /subscriptions/sub-1', { body: { subscription: plan } });
+      const { unmount } = renderAt('/my-plans/sub-1');
+      expect(await screen.findAllByText('Lawn care')).not.toHaveLength(0);
+      expect(screen.queryByRole('link', { name: 'Calendar file (.ics)' })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+});

@@ -7,6 +7,7 @@ import { CUSTOMER_RATING_TAGS, type BookingStatus, type CustomerRatingTag, type 
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
 import { FieldError } from '../../components/FieldError';
+import { AddToCalendar, proJobEvent } from '../../components/AddToCalendar';
 import { Icon, type IconKey } from '../../components/Icon';
 import { Avatar, IMAGE_TYPES, MAX_FILE_BYTES, PhotoGrid } from '../../components/Photos';
 import { ResourceState } from '../../components/ResourceState';
@@ -551,6 +552,7 @@ function JobView({
               ))}
             </ol>
           )}
+          <AddToCalendar event={proJobEvent(job, t)} fileName={job.number} />
         </section>
 
         <IssueState job={job} onChanged={onChanged} />

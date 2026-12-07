@@ -1,6 +1,6 @@
 import { cleanup as cleanupRender, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BookingBase, CustomerBooking, Offer, ProJob, ProProfile } from '../../api/types';
+import type { BookingBase, CustomerBooking, Offer, ProJob, ProProfile, ProVisit } from '../../api/types';
 import i18n, { setAppLanguage } from '../../i18n';
 import { fakeApi, renderAt, users } from '../../test/harness';
 import { proChatEvents } from './JobSheets';
@@ -553,5 +553,83 @@ describe('paid waiting time in the job chat (D132)', () => {
   it('keeps the stored text of a line without minutes', async () => {
     await setAppLanguage('sq');
     expect(chatText(waiting(null))).toContain('Waiting time at the door (20 min)');
+  });
+});
+
+describe('Add to calendar for pros (D137)', () => {
+  const ahead = (hours: number) => new Date(Date.now() + hours * 3600 * 1000).toISOString();
+  const icsOf = (link: HTMLElement) => {
+    const href = link.getAttribute('href') ?? '';
+    return decodeURIComponent(href.slice(href.indexOf(',') + 1)).replace(/\r\n /g, '');
+  };
+
+  it('offers an accepted job, with the customer and the address', async () => {
+    const api = fakeApi(users.pro);
+    api.on('GET /pro/jobs/b1', { body: { job: job({ startsAt: ahead(24), endsAt: ahead(25) }) } });
+    renderAt('/pro/jobs/b1');
+    const calendar = await screen.findByRole('region', { name: 'Add to calendar' });
+    const file = within(calendar).getByRole('link', { name: 'Calendar file (.ics)' });
+    expect(file).toHaveAttribute('download', 'misk-B-1001.ics');
+    const ics = icsOf(file);
+    expect(ics).toContain('UID:job-b1@misk');
+    expect(ics).toContain('SUMMARY:MISK job: Lawn mowing');
+    expect(ics).toContain('Customer: Sara');
+    expect(ics).toContain(`${window.location.origin}/pro/jobs/b1`);
+    expect(within(calendar).getByRole('link', { name: 'Google Calendar (opens in a new tab)' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&/),
+    );
+  });
+
+  it('does not offer a job the pro is already on the way to, or one that is over', async () => {
+    const api = fakeApi(users.pro);
+    for (const status of ['on_the_way', 'completed', 'cancelled'] as const) {
+      api.on('GET /pro/jobs/b1', { body: { job: job({ status, startsAt: ahead(24), endsAt: ahead(25), canCancel: false }) } });
+      const { unmount } = renderAt('/pro/jobs/b1');
+      expect(await screen.findByRole('heading', { name: 'Lawn mowing' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Add to calendar' })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  const visit = (overrides: Partial<ProVisit> = {}): ProVisit => ({
+    id: 'v1',
+    subscriptionId: 'sub-1',
+    startsAt: ahead(48),
+    endsAt: ahead(49),
+    status: 'planned',
+    tasksDone: [],
+    tasks: ['Mow', 'Edge'],
+    planName: 'Lawn care',
+    address: '12 Linden Street',
+    postcode: '10115',
+    notes: '',
+    customerName: 'Sara',
+    earningsCents: 798,
+    ...overrides,
+  });
+
+  it('offers a planned plan visit, with the customer and the tasks', async () => {
+    const api = fakeApi(users.pro);
+    api.on('GET /pro/visits/v1', { body: { visit: visit() } });
+    renderAt('/pro/visits/v1');
+    const calendar = await screen.findByRole('region', { name: 'Add to calendar' });
+    const file = within(calendar).getByRole('link', { name: 'Calendar file (.ics)' });
+    expect(file.getAttribute('download')).toMatch(/^misk-visit-\d{4}-\d{2}-\d{2}\.ics$/);
+    const ics = icsOf(file);
+    expect(ics).toContain('UID:pro-visit-v1@misk');
+    expect(ics).toContain('SUMMARY:MISK plan visit: Lawn care');
+    expect(ics).toContain('Customer: Sara\\nTasks: Mow\\, Edge');
+  });
+
+  it('does not offer a skipped or completed visit', async () => {
+    const api = fakeApi(users.pro);
+    for (const status of ['skipped', 'completed'] as const) {
+      api.on('GET /pro/visits/v1', { body: { visit: visit({ status }) } });
+      const { unmount } = renderAt('/pro/visits/v1');
+      expect(await screen.findByRole('heading', { name: 'Lawn care' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Add to calendar' })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

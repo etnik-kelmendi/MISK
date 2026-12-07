@@ -4,9 +4,10 @@ import { Link } from 'react-router';
 import { useMarket } from '../../api/MarketContext';
 import type { Subscription, SubscriptionVisit } from '../../api/types';
 import { ErrorText } from '../../components/ErrorText';
+import { AddToCalendar, customerVisitEvent } from '../../components/AddToCalendar';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
-import { dateTime, dayName, dayParts, time } from '../../lib/format';
+import { dateTime, dayKey, dayName, dayParts, time } from '../../lib/format';
 import { changeable, SKIPS_PER_MONTH } from '../../lib/plans';
 import type { PauseControl } from './PlanPause';
 
@@ -175,6 +176,7 @@ export function NextVisitCard({
         )}
       </div>
       {visit && <MoveState subscription={subscription} visit={visit} actions={actions} />}
+      {visit && <VisitCalendar subscription={subscription} visit={visit} />}
       {visit ? (
         <NextVisitActions subscription={subscription} visit={visit} now={now} actions={actions} pause={pause} />
       ) : (
@@ -183,6 +185,13 @@ export function NextVisitCard({
       {pause.notes}
     </section>
   );
+}
+
+/** "Add to calendar" for a planned visit (D137). */
+function VisitCalendar({ subscription, visit }: { subscription: Subscription; visit: SubscriptionVisit }) {
+  const { t } = useTranslation();
+  const { timezone } = useMarket();
+  return <AddToCalendar event={customerVisitEvent(subscription, visit, t)} fileName={`visit-${dayKey(visit.startsAt, timezone)}`} />;
 }
 
 function NextVisitWhen({ subscription, visit }: { subscription: Subscription; visit: SubscriptionVisit }) {
@@ -366,6 +375,7 @@ export function VisitSheet({
         </div>
         <p className="small muted">{subscription.tasks.join(', ')}</p>
         <MoveState subscription={subscription} visit={visit} actions={actions} />
+        <VisitCalendar subscription={subscription} visit={visit} />
         <div className="plan-actions">
           <MoveButton visit={visit} enabled={rules.canMove} noteId={rules.note ? noteId : undefined} onMove={() => actions.onMove(visit)} />
           <SkipButton

@@ -3141,6 +3141,19 @@
     "followsDevice": "Folgt der Einstellung dieses Geräts.",
     "useDevice": "Geräteeinstellung verwenden"
   },
+  "calendar": {
+    "add": "Zum Kalender hinzufügen",
+    "ics": "Kalenderdatei (.ics)",
+    "google": "Google Kalender",
+    "newTab": "(öffnet in einem neuen Tab)",
+    "booking": "MISK: {{service}}",
+    "job": "MISK-Auftrag: {{service}}",
+    "visit": "MISK-Planbesuch: {{plan}}",
+    "number": "Buchung {{number}}",
+    "pro": "Profi: {{name}}",
+    "customer": "Kunde: {{name}}",
+    "tasks": "Aufgaben: {{tasks}}"
+  },
   "verifyEmail": {
     "title": "E-Mail bestätigen",
     "checking": "Deine E-Mail wird bestätigt…",

@@ -8,6 +8,7 @@ import type { BookingStatus, CustomerBooking, Extra, PaymentStep } from '../../a
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
 import { FieldError } from '../../components/FieldError';
+import { AddToCalendar, customerBookingEvent } from '../../components/AddToCalendar';
 import { Icon } from '../../components/Icon';
 import { LiveMap } from '../../components/LiveMap';
 import { Avatar, FileButton, IMAGE_TYPES, PhotoGrid } from '../../components/Photos';
@@ -519,6 +520,7 @@ function BookingView({
               <Icon name="pin" /> {booking.address}, {booking.postcode}
             </p>
           )}
+          <AddToCalendar event={customerBookingEvent(booking, t)} fileName={booking.number} />
         </div>
 
         {late && (

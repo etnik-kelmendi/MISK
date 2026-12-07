@@ -5,10 +5,11 @@ import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { ProPlan, ProVisit } from '../../api/types';
 import { useResource } from '../../api/useResource';
+import { AddToCalendar, proVisitEvent } from '../../components/AddToCalendar';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
-import { dateTime, euro } from '../../lib/format';
+import { dateTime, dayKey, euro } from '../../lib/format';
 import { useAction } from '../../lib/useAction';
 import { AppHeader } from '../../shells/Shells';
 
@@ -55,6 +56,7 @@ function VisitView({ visit, onDone }: { visit: ProVisit; onDone: (v: ProVisit) =
             </Link>
           )}
           <p className="small muted">{t('visit.earns', { amount: euro(visit.earningsCents) })}</p>
+          <AddToCalendar event={proVisitEvent(visit, t)} fileName={`visit-${dayKey(visit.startsAt, timezone)}`} />
         </div>
         {skipped && (
           <p className="info amber" role="status">

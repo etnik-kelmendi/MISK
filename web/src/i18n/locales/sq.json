@@ -3141,6 +3141,19 @@
     "followsDevice": "Ndjek cilësimin e kësaj pajisjeje.",
     "useDevice": "Përdor cilësimin e pajisjes"
   },
+  "calendar": {
+    "add": "Shto në kalendar",
+    "ics": "Skedar kalendari (.ics)",
+    "google": "Google Calendar",
+    "newTab": "(hapet në një skedë të re)",
+    "booking": "MISK: {{service}}",
+    "job": "Punë MISK: {{service}}",
+    "visit": "Vizitë e planit MISK: {{plan}}",
+    "number": "Rezervimi {{number}}",
+    "pro": "Profesionisti: {{name}}",
+    "customer": "Klienti: {{name}}",
+    "tasks": "Detyrat: {{tasks}}"
+  },
   "verifyEmail": {
     "title": "Konfirmo emailin tënd",
     "checking": "Po konfirmohet emaili yt…",

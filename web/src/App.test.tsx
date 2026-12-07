@@ -1045,6 +1045,57 @@ describe('booking a job', () => {
 });
 
 describe('a booking', () => {
+  /** The .ics file behind "Calendar file (.ics)", as text. */
+  const icsOf = (link: HTMLElement) => {
+    const href = link.getAttribute('href') ?? '';
+    return decodeURIComponent(href.slice(href.indexOf(',') + 1));
+  };
+  const ahead = (hours: number) => new Date(Date.now() + hours * 3600 * 1000).toISOString();
+
+  it('offers to add an upcoming booking to a calendar, as a file and in Google Calendar (D137)', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /bookings/b1', { body: { booking: booking({ startsAt: ahead(48), endsAt: ahead(49) }) } });
+    renderAt('/bookings/b1');
+    const calendar = await screen.findByRole('region', { name: 'Add to calendar' });
+    const file = within(calendar).getByRole('link', { name: 'Calendar file (.ics)' });
+    expect(file).toHaveAttribute('download', 'misk-B-1001.ics');
+    const ics = icsOf(file);
+    expect(ics).toContain('UID:booking-b1@misk');
+    expect(ics).toContain('SUMMARY:MISK: Lawn mowing');
+    expect(ics).toContain('LOCATION:12 Linden Street\\, 10115');
+    expect(ics.replace(/\r\n /g, '')).toContain(`DESCRIPTION:Booking B-1001\\nPro: Daniel\\n${window.location.origin}/bookings/b1`);
+    const google = within(calendar).getByRole('link', { name: 'Google Calendar (opens in a new tab)' });
+    expect(google).toHaveAttribute('target', '_blank');
+    expect(google).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(new URL(google.getAttribute('href') ?? '').searchParams.get('text')).toBe('MISK: Lawn mowing');
+  });
+
+  it('offers no calendar while the time is not set, once the job is under way, done or cancelled (D137)', async () => {
+    const api = fakeApi(users.customer);
+    const later = { startsAt: ahead(48), endsAt: ahead(49) };
+    const cases: Partial<CustomerBooking>[] = [
+      { ...later, status: 'awaiting_payment' },
+      { ...later, flexibleWindow: 'morning', timeConfirmed: false },
+      { ...later, status: 'on_the_way' },
+      { ...later, status: 'cancelled', canCancel: false },
+      { startsAt: ahead(-1), endsAt: ahead(1) },
+    ];
+    for (const overrides of cases) {
+      api.on('GET /bookings/b1', { body: { booking: booking(overrides) } });
+      const { unmount } = renderAt('/bookings/b1');
+      expect(await screen.findByRole('heading', { name: 'Lawn mowing' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Add to calendar' })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('offers the calendar for a flexible booking once the pro confirms the time (D137)', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /bookings/b1', { body: { booking: booking({ startsAt: ahead(48), endsAt: ahead(49), flexibleWindow: 'morning', timeConfirmed: true }) } });
+    renderAt('/bookings/b1');
+    expect(await screen.findByRole('region', { name: 'Add to calendar' })).toBeInTheDocument();
+  });
+
   it('lets the customer approve extra work', async () => {
     const api = fakeApi(users.customer);
     const extra = { id: 'x1', description: 'Trim the front hedge', priceCents: 2000, status: 'pending' as const, createdAt: '' };
