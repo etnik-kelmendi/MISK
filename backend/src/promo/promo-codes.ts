@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { currentUser } from '../auth/guard.js';
 import { recordAttempt } from '../auth/sessions.js';
@@ -12,7 +13,21 @@ import { logActivity } from '../settings/activity.js';
  * Promo codes (D139). The team creates codes with a percentage or a fixed euro discount, a last valid day and a usage
  * limit; customers enter one on Review & pay. The discount comes off the job price only, never the service fee or
  * extra work, and MISK pays it: the pro's share is still worked out from the full job price.
+ *
+ * A gift card (D141) is a promo code with extra rules: a fixed euro amount, one use, and a trade (garden or cleaning) the
+ * booking must be in. Whatever part of the amount a booking cannot take is not kept.
  */
+
+export const CODE_TYPES = ['promo', 'gift_card'] as const;
+export type CodeType = (typeof CODE_TYPES)[number];
+/** What a gift card may be worth: €5 to €500. */
+export const MIN_GIFT_CENTS = 500;
+export const MAX_GIFT_CENTS = 50_000;
+/** The furthest ahead a gift card may last, in years from today. */
+export const MAX_GIFT_YEARS = 3;
+/** Letters and digits without the ones people mix up (0/O, 1/I/L), for the codes the server makes. */
+const GIFT_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const GIFT_CODE_TRIES = 10;
 
 export const DISCOUNT_KINDS = ['percent', 'amount'] as const;
 export type DiscountKind = (typeof DISCOUNT_KINDS)[number];
@@ -36,6 +51,10 @@ export interface PromoCode {
   expiresOn: string;
   usageLimit: number;
   active: boolean;
+  /** A gift card (D141) or a promo code. */
+  type: CodeType;
+  /** The trade a gift card is for; null for a promo code. */
+  categoryId: string | null;
 }
 
 /** "summer-10 " → "SUMMER-10": codes are matched without regard to case or surrounding spaces. */
@@ -45,6 +64,12 @@ export function normalizeCode(input: string): string {
 
 export function isValidCode(code: string): boolean {
   return CODE_REGEX.test(code);
+}
+
+/** A new gift card code: GIFT-XXXX-XXXX, from letters and digits that are hard to mix up. */
+export function generateGiftCode(): string {
+  const block = () => Array.from({ length: 4 }, () => GIFT_ALPHABET[randomInt(GIFT_ALPHABET.length)]).join('');
+  return `GIFT-${block()}-${block()}`;
 }
 
 /**
@@ -64,7 +89,7 @@ export function discountFor(promo: Pick<PromoCode, 'kind' | 'value'>, jobCents: 
 export const BOOKING_USES = `NOT (b.status = 'cancelled' AND b.payment_status <> 'captured')`;
 
 const PROMO_COLUMNS = `p.id, p.code, p.discount_kind AS kind, p.discount_value AS value, to_char(p.expires_on, 'YYYY-MM-DD') AS "expiresOn",
-  p.usage_limit AS "usageLimit", p.active`;
+  p.usage_limit AS "usageLimit", p.active, p.kind AS type, p.category_id AS "categoryId"`;
 
 /**
  * The code a customer may use now, or the reason they may not. Inside a transaction it locks the code first, so two
@@ -72,7 +97,7 @@ const PROMO_COLUMNS = `p.id, p.code, p.discount_kind AS kind, p.discount_value A
  */
 export async function usablePromo(
   db: Queryable,
-  input: { code: string; customerId: string; timezone: string; lock?: boolean },
+  input: { code: string; customerId: string; timezone: string; lock?: boolean; categoryId?: string },
 ): Promise<PromoCode> {
   const code = normalizeCode(input.code);
   if (!isValidCode(code)) throw notFound('promo_not_found');
@@ -85,6 +110,10 @@ export async function usablePromo(
   // A code that was turned off says the same as one that never existed, so nobody learns which codes there were.
   if (!promo || !promo.active) throw notFound('promo_not_found');
   if (promo.expired) throw conflict('promo_expired');
+  // A gift card only pays for its own trade (D141); every service of the booking is in one trade.
+  if (promo.type === 'gift_card' && input.categoryId !== undefined && promo.categoryId !== input.categoryId) {
+    throw conflict('promo_wrong_trade');
+  }
   const uses = await db.query<{ total: number; mine: number }>(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE b.customer_id = $2)::int AS mine
      FROM bookings b WHERE b.promo_code_id = $1 AND ${BOOKING_USES}`,
@@ -101,6 +130,8 @@ export async function usablePromo(
     expiresOn: promo.expiresOn,
     usageLimit: promo.usageLimit,
     active: promo.active,
+    type: promo.type,
+    categoryId: promo.categoryId,
   };
 }
 
@@ -118,6 +149,8 @@ interface AdminPromoRow extends PromoCode {
   discountGivenCents: number;
   createdAt: string;
   createdBy: string | null;
+  /** The trade of a gift card (D141). */
+  categoryName: string | null;
 }
 
 function statusOf(row: Pick<AdminPromoRow, 'active' | 'expired' | 'used' | 'usageLimit'>): PromoStatus {
@@ -134,8 +167,9 @@ async function adminPromos(db: Queryable, timezone: string, id?: string) {
        (SELECT count(*)::int FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) AS used,
        (SELECT COALESCE(sum(b.promo_discount_cents), 0)::int FROM bookings b
          WHERE b.promo_code_id = p.id AND b.payment_status = 'captured') AS "discountGivenCents",
-       COALESCE(NULLIF(concat_ws(' ', u.first_name, u.last_name), ''), u.email, u.username) AS "createdBy"
-     FROM promo_codes p LEFT JOIN users u ON u.id = p.created_by
+       COALESCE(NULLIF(concat_ws(' ', u.first_name, u.last_name), ''), u.email, u.username) AS "createdBy",
+       cat.name AS "categoryName"
+     FROM promo_codes p LEFT JOIN users u ON u.id = p.created_by LEFT JOIN categories cat ON cat.id = p.category_id
      ${id ? 'WHERE p.id = $2' : ''}
      ORDER BY p.created_at DESC, p.code`,
     id ? [timezone, id] : [timezone],
@@ -150,11 +184,15 @@ interface CheckBody {
 }
 
 interface CreateBody {
-  code: string;
-  kind: DiscountKind;
+  /** A promo code by default; a gift card (D141) has no kind or usage limit, only an amount and a trade. */
+  type?: CodeType;
+  /** Left out for a gift card to have the server make one. */
+  code?: string;
+  kind?: DiscountKind;
   value: number;
   expiresOn: string;
-  usageLimit: number;
+  usageLimit?: number;
+  categoryId?: string;
 }
 
 export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -182,10 +220,10 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
     async (request) => {
       const customerId = currentUser(request).id;
       await countCheck(pool, customerId);
-      const promo = await usablePromo(pool, { code: request.body.code, customerId, timezone });
       const services = await pool.query<{
         id: string;
         categoryId: string;
+        categoryName: string;
         name: string;
         priceCents: number;
         durationMinutes: number;
@@ -194,7 +232,7 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
         sizeLargePct: number;
         pricing: 'fixed' | 'hourly';
       }>(
-        `SELECT s.id, s.category_id AS "categoryId", s.name, s.price_cents AS "priceCents", s.duration_minutes AS "durationMinutes",
+        `SELECT s.id, s.category_id AS "categoryId", c.name AS "categoryName", s.name, s.price_cents AS "priceCents", s.duration_minutes AS "durationMinutes",
            s.size_small_pct AS "sizeSmallPct", s.size_medium_pct AS "sizeMediumPct", s.size_large_pct AS "sizeLargePct", s.pricing
          FROM services s JOIN categories c ON c.id = s.category_id
          WHERE s.id = ANY($1::uuid[]) AND s.active AND c.active`,
@@ -206,9 +244,21 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
       if (chosen.some((service) => !service)) throw notFound('service_not_found');
       const list = chosen as NonNullable<(typeof chosen)[number]>[];
       if (list.some((service) => service.categoryId !== list[0]?.categoryId)) throw badRequest('services_mixed_trades');
+      // Checked once the services are known, as a gift card is for one trade only (D141).
+      const promo = await usablePromo(pool, { code: request.body.code, customerId, timezone, categoryId: list[0]?.categoryId });
       const fee = onlyRow(await pool.query<{ fee: number }>('SELECT service_fee_cents AS fee FROM settings')).fee;
       const jobCents = packagePrice(list, request.body.size).jobCents;
-      return { promo: { code: promo.code, kind: promo.kind, value: promo.value, discountCents: discountFor(promo, jobCents, fee) } };
+      return {
+        promo: {
+          code: promo.code,
+          type: promo.type,
+          kind: promo.kind,
+          value: promo.value,
+          discountCents: discountFor(promo, jobCents, fee),
+          // The trade a gift card is for, so Review & pay can name it.
+          categoryName: promo.type === 'gift_card' ? (list[0]?.categoryName ?? null) : null,
+        },
+      };
     },
   );
 
@@ -221,46 +271,88 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
       schema: {
         body: {
           type: 'object',
-          required: ['code', 'kind', 'value', 'expiresOn', 'usageLimit'],
+          required: ['value', 'expiresOn'],
           additionalProperties: false,
           properties: {
+            type: { type: 'string', enum: CODE_TYPES },
             code: { type: 'string', minLength: 1, maxLength: 40 },
             kind: { type: 'string', enum: DISCOUNT_KINDS },
-            value: { type: 'integer', minimum: 1, maximum: MAX_AMOUNT_CENTS },
+            // A gift card may be worth more than a promo code's fixed discount; its own bounds are checked below.
+            value: { type: 'integer', minimum: 1, maximum: Math.max(MAX_AMOUNT_CENTS, MAX_GIFT_CENTS) },
             expiresOn: { type: 'string', format: 'date' },
             usageLimit: { type: 'integer', minimum: 1, maximum: MAX_USAGE_LIMIT },
+            categoryId: { type: 'string', format: 'uuid' },
           },
         },
       },
     },
     async (request, reply) => {
       const adminId = currentUser(request).id;
-      const { kind, value, expiresOn, usageLimit } = request.body;
-      const code = normalizeCode(request.body.code);
-      if (!isValidCode(code)) throw badRequest('promo_code_invalid');
+      const { value, expiresOn } = request.body;
+      const type = request.body.type ?? 'promo';
+      const giftCard = type === 'gift_card';
+      // A gift card is always a fixed amount for one use; a promo code has no trade.
+      const kind = giftCard ? 'amount' : request.body.kind;
+      const usageLimit = giftCard ? 1 : request.body.usageLimit;
+      if (giftCard ? request.body.kind !== undefined && request.body.kind !== 'amount' : request.body.categoryId !== undefined) {
+        throw badRequest('validation_failed');
+      }
+      if (giftCard && request.body.usageLimit !== undefined && request.body.usageLimit !== 1) throw badRequest('validation_failed');
+      if (!kind || !usageLimit) throw badRequest('validation_failed');
+      if (giftCard) {
+        if (!request.body.categoryId) throw badRequest('gift_card_trade_required');
+        if (value < MIN_GIFT_CENTS || value > MAX_GIFT_CENTS) throw badRequest('gift_card_amount_invalid');
+      } else if (value > MAX_AMOUNT_CENTS && kind === 'amount') {
+        throw badRequest('validation_failed');
+      }
+      // A gift card's code is made by the server when left empty; one the team typed must still be a valid code.
+      const typed = request.body.code === undefined ? null : normalizeCode(request.body.code);
+      if (typed === null && !giftCard) throw badRequest('promo_code_invalid');
+      if (typed !== null && !isValidCode(typed)) throw badRequest('promo_code_invalid');
       if (kind === 'percent' && value > 100) throw badRequest('promo_percent_invalid');
-      const id = await withTransaction(pool, async (client) => {
-        const today = onlyRow(
-          await client.query<{ today: string }>(`SELECT to_char((now() AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS today`, [timezone]),
-        ).today;
-        // A code that ends before today could never be used.
-        if (expiresOn < today) throw badRequest('promo_expiry_past');
-        const inserted = await client.query<{ id: string }>(
-          `INSERT INTO promo_codes (code, discount_kind, discount_value, expires_on, usage_limit, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING RETURNING id`,
-          [code, kind, value, expiresOn, usageLimit, adminId],
+      const created = await withTransaction(pool, async (client) => {
+        const days = onlyRow(
+          await client.query<{ today: string; latest: string }>(
+            `SELECT to_char((now() AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS today,
+               to_char((now() AT TIME ZONE $1)::date + interval '${MAX_GIFT_YEARS} years', 'YYYY-MM-DD') AS latest`,
+            [timezone],
+          ),
         );
-        const created = inserted.rows[0];
-        if (!created) throw conflict('promo_code_taken');
+        // A code that ends before today could never be used.
+        if (expiresOn < days.today) throw badRequest('promo_expiry_past');
+        let trade: string | null = null;
+        if (giftCard) {
+          if (expiresOn > days.latest) throw badRequest('gift_card_expiry_far');
+          const category = await client.query<{ name: string }>('SELECT name FROM categories WHERE id = $1 AND active', [
+            request.body.categoryId,
+          ]);
+          trade = category.rows[0]?.name ?? null;
+          if (!trade) throw notFound('category_not_found');
+        }
+        let made: { id: string; code: string } | undefined;
+        for (let attempt = 0; attempt < (typed === null ? GIFT_CODE_TRIES : 1) && !made; attempt += 1) {
+          const code = typed ?? generateGiftCode();
+          const inserted = await client.query<{ id: string }>(
+            `INSERT INTO promo_codes (code, kind, discount_kind, discount_value, expires_on, usage_limit, category_id, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (code) DO NOTHING RETURNING id`,
+            [code, type, kind, value, expiresOn, usageLimit, giftCard ? request.body.categoryId : null, adminId],
+          );
+          const row = inserted.rows[0];
+          if (row) made = { id: row.id, code };
+        }
+        if (!made) throw conflict('promo_code_taken');
         await logActivity(client, {
           adminId,
           area: 'fees',
-          action: 'promo_created',
-          details: { code, kind, value, expiresOn, usageLimit },
+          action: giftCard ? 'gift_card_created' : 'promo_created',
+          details: giftCard
+            ? { code: made.code, amount: value, trade, expiresOn }
+            : { code: made.code, kind, value, expiresOn, usageLimit },
         });
-        return created.id;
+        return made;
       });
-      request.log.info({ event: 'promo_code_created', promoId: id, adminId });
+      const id = created.id;
+      request.log.info({ event: giftCard ? 'gift_card_created' : 'promo_code_created', promoId: id, adminId });
       const [promo] = await adminPromos(pool, timezone, id);
       return reply.code(201).send({ promoCode: promo });
     },

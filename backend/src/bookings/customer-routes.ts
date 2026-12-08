@@ -393,7 +393,13 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
         const { fee, share } = onlyRow(settings);
         // The code is checked again with its row locked, so two bookings at once cannot both take its last use (D139).
         const promo = body.promoCode
-          ? await usablePromo(client, { code: body.promoCode, customerId: customer.id, timezone: ctx.config.timezone, lock: true })
+          ? await usablePromo(client, {
+              code: body.promoCode,
+              customerId: customer.id,
+              timezone: ctx.config.timezone,
+              lock: true,
+              categoryId: service.categoryId,
+            })
           : null;
         const promoCents = promo ? discountFor(promo, priceCents, fee) : 0;
         // Referral credit (D140) comes off next, by itself; the customer is locked so it is never spent twice.

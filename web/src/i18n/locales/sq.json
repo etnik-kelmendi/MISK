@@ -270,7 +270,11 @@
     "promo_percent_invalid": "Përqindja është nga 1 deri në 100.",
     "promo_expiry_past": "Dita e fundit nuk mund të jetë para sotit.",
     "promo_code_taken": "Ekziston tashmë një kod me këtë emër.",
-    "customers_only": "Ftesa e miqve është për llogaritë e klientëve."
+    "customers_only": "Ftesa e miqve është për llogaritë e klientëve.",
+    "promo_wrong_trade": "Kjo kartë dhuratë është për një shërbim tjetër.",
+    "gift_card_amount_invalid": "Një kartë dhuratë vlen nga 5 € deri në 500 €.",
+    "gift_card_trade_required": "Zgjidh shërbimin për të cilin vlen karta dhuratë.",
+    "gift_card_expiry_far": "Dita e fundit mund të jetë më së shumti 3 vjet nga sot."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -2154,7 +2158,8 @@
           "promo_created": "Krijoi kodin promocional {{code}}",
           "promo_turned_off": "Çaktivizoi kodin promocional {{code}}",
           "promo_turned_on": "Aktivizoi kodin promocional {{code}}",
-          "referral_credit": "Ndryshoi kredinë për ftesën e miqve nga {{from}} në {{to}}"
+          "referral_credit": "Ndryshoi kredinë për ftesën e miqve nga {{from}} në {{to}}",
+          "gift_card_created": "Krijoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})"
         },
         "requests": "Kërkesat për llogari",
         "online": "Online tani",
@@ -2750,8 +2755,26 @@
         "percent": "Shkruaj një numër të plotë nga 1 deri në 100.",
         "amount": "Shkruaj një shumë nga 0,01 € deri në 1.000 €.",
         "expiresOn": "Zgjidh sot ose një ditë më vonë.",
-        "usageLimit": "Shkruaj një numër të plotë nga 1 deri në 100.000."
-      }
+        "usageLimit": "Shkruaj një numër të plotë nga 1 deri në 100.000.",
+        "giftAmount": "Shkruaj një shumë nga 5 € deri në 500 €.",
+        "trade": "Zgjidh shërbimin.",
+        "giftExpiresOn": "Zgjidh një ditë nga sot deri 3 vjet përpara.",
+        "giftCode": "Lëre bosh ose përdor 3 deri në 24 shkronja, shifra ose viza."
+      },
+      "newGift": "Kartë e re dhuratë",
+      "type": "Lloji",
+      "types": {
+        "promo": "Kod promocional",
+        "gift_card": "Kartë dhuratë"
+      },
+      "trade": "Shërbimi",
+      "tradeChoose": "Zgjidh një shërbim",
+      "tradesNone": "Ende nuk ka shërbime aktive në katalog.",
+      "valueGift": "Shuma në euro",
+      "codeOptional": "Kodi (opsional)",
+      "codeOptionalHint": "Lëre bosh për të marrë një kod si GIFT-ABCD-EFGH.",
+      "giftRules": "Një kartë dhuratë e heq shumën e saj një herë nga një rezervim i vetëm në shërbimin e saj: klienti i parë që e përdor e shter. Pjesa që një rezervim nuk mund ta marrë nuk ruhet. E paguan MISK: profesionistët marrin pjesën e tyre nga çmimi i plotë. Një rezervim i anuluar pa pagesë e kthen kartën.",
+      "createGift": "Krijo kartën dhuratë"
     }
   },
   "signUp": {
@@ -3224,7 +3247,8 @@
     "removeLabel": "Hiq kodin promocional {{code}}",
     "line": "Kodi promocional {{code}}",
     "percentOff": "{{pct}}% zbritje për punën: −{{amount}}",
-    "amountOff": "{{amount}} zbritje për punën"
+    "amountOff": "{{amount}} zbritje për punën",
+    "hint": "Kodet promocionale dhe kartat dhuratë shkruhen të dyja këtu."
   },
   "referral": {
     "title": "Fto miqtë",
@@ -4413,5 +4437,11 @@
     "backToIssues": "Kthehu te problemet e raportuara",
     "viewBooking": "Shiko rezervimin",
     "resolvedNote": "Ky problem është zgjidhur. Mund të na shkruash ende nëse diçka nuk shkon."
+  },
+  "giftCard": {
+    "title": "Kartë dhuratë",
+    "line": "Karta dhuratë {{code}}",
+    "removeLabel": "Hiq kartën dhuratë {{code}}",
+    "applied": "Kartë dhuratë prej {{amount}} për {{trade}}: {{used}} zbritje për këtë rezervim. Pjesa që ky rezervim nuk mund ta marrë nuk ruhet."
   }
 }

@@ -164,7 +164,7 @@ describe('a customer checks a code on Review & pay', () => {
     await createCode({ code: 'SUMMER-10' });
     const checked = await check(' summer-10 ');
     expect(checked.statusCode).toBe(200);
-    expect(checked.json().promo).toEqual({ code: 'SUMMER-10', kind: 'percent', value: 10, discountCents: 455 });
+    expect(checked.json().promo).toEqual({ code: 'SUMMER-10', type: 'promo', kind: 'percent', value: 10, discountCents: 455, categoryName: null });
     await createCode({ code: 'FIVE-OFF', kind: 'amount', value: 500 });
     expect((await check('FIVE-OFF')).json().promo.discountCents).toBe(500);
   });

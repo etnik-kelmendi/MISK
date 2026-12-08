@@ -270,7 +270,11 @@
     "promo_percent_invalid": "A percentage is between 1 and 100.",
     "promo_expiry_past": "The last day cannot be before today.",
     "promo_code_taken": "There is already a code with this name.",
-    "customers_only": "Inviting friends is for customer accounts."
+    "customers_only": "Inviting friends is for customer accounts.",
+    "promo_wrong_trade": "This gift card is for another service.",
+    "gift_card_amount_invalid": "A gift card is worth €5 to €500.",
+    "gift_card_trade_required": "Choose the trade the gift card is for.",
+    "gift_card_expiry_far": "The last day can be at most 3 years from today."
   },
   "nav": {
     "customer": "Main menu",
@@ -2154,7 +2158,8 @@
           "promo_created": "Created promo code {{code}}",
           "promo_turned_off": "Turned off promo code {{code}}",
           "promo_turned_on": "Turned on promo code {{code}}",
-          "referral_credit": "Changed the invite-a-friend credit from {{from}} to {{to}}"
+          "referral_credit": "Changed the invite-a-friend credit from {{from}} to {{to}}",
+          "gift_card_created": "Created gift card {{code}} for {{amount}} ({{trade}})"
         },
         "requests": "Account requests",
         "online": "Online now",
@@ -2750,8 +2755,26 @@
         "percent": "Enter a whole number from 1 to 100.",
         "amount": "Enter an amount from €0.01 to €1,000.",
         "expiresOn": "Choose today or a later day.",
-        "usageLimit": "Enter a whole number from 1 to 100,000."
-      }
+        "usageLimit": "Enter a whole number from 1 to 100,000.",
+        "giftAmount": "Enter an amount from €5 to €500.",
+        "trade": "Choose the trade.",
+        "giftExpiresOn": "Choose a day from today up to 3 years ahead.",
+        "giftCode": "Leave empty, or use 3 to 24 letters, digits or dashes."
+      },
+      "newGift": "New gift card",
+      "type": "Type",
+      "types": {
+        "promo": "Promo code",
+        "gift_card": "Gift card"
+      },
+      "trade": "Trade",
+      "tradeChoose": "Choose a trade",
+      "tradesNone": "There are no active trades in the catalogue yet.",
+      "valueGift": "Amount in euros",
+      "codeOptional": "Code (optional)",
+      "codeOptionalHint": "Leave empty to get a code like GIFT-ABCD-EFGH.",
+      "giftRules": "A gift card takes its amount off one one-off booking in its trade, once: the first customer to use it uses it up. Any part of the amount a booking cannot take is not kept. MISK pays it: pros earn their share of the full price. A booking cancelled with nothing charged gives the card back.",
+      "createGift": "Create gift card"
     }
   },
   "signUp": {
@@ -3224,7 +3247,8 @@
     "removeLabel": "Remove promo code {{code}}",
     "line": "Promo code {{code}}",
     "percentOff": "{{pct}}% off the job: −{{amount}}",
-    "amountOff": "{{amount}} off the job"
+    "amountOff": "{{amount}} off the job",
+    "hint": "Promo codes and gift cards are both entered here."
   },
   "referral": {
     "title": "Invite friends",
@@ -4413,5 +4437,11 @@
     "backToIssues": "Back to reported issues",
     "viewBooking": "View booking",
     "resolvedNote": "This issue is resolved. You can still write to us if something is not right."
+  },
+  "giftCard": {
+    "title": "Gift card",
+    "line": "Gift card {{code}}",
+    "removeLabel": "Remove gift card {{code}}",
+    "applied": "Gift card of {{amount}} for {{trade}}: {{used}} off this booking. Any part of the card this booking cannot take is not kept."
   }
 }

@@ -18,7 +18,8 @@ export function isPromoError(error: unknown): boolean {
 
 /**
  * "Promo code" on Review & pay (D139): the customer types a code and applies it; the API answers what it takes off this
- * job, which the price and the pay button then show. Booking checks the code again.
+ * job, which the price and the pay button then show. Booking checks the code again. A gift card (D141) goes in the same
+ * field and is for one trade.
  */
 export function PromoCodeField({
   serviceIds,
@@ -56,19 +57,27 @@ export function PromoCodeField({
   }
 
   if (applied) {
+    const gift = applied.type === 'gift_card';
     return (
       <section className="card promo-applied" aria-label={t('promo.title')}>
         <p className="row">
           <Icon name="tag" />
           <span className="grow">
             <span className="b block">{applied.code}</span>
-            <span className="small muted">
-              {applied.kind === 'percent'
-                ? t('promo.percentOff', { pct: applied.value, amount: euro(applied.discountCents) })
-                : t('promo.amountOff', { amount: euro(applied.discountCents) })}
+            {gift && <span className="badge g">{t('giftCard.title')}</span>}
+            <span className="small muted block">
+              {gift
+                ? t('giftCard.applied', {
+                    amount: euro(applied.value),
+                    trade: applied.categoryName ?? '',
+                    used: euro(applied.discountCents),
+                  })
+                : applied.kind === 'percent'
+                  ? t('promo.percentOff', { pct: applied.value, amount: euro(applied.discountCents) })
+                  : t('promo.amountOff', { amount: euro(applied.discountCents) })}
             </span>
           </span>
-          <button type="button" className="link" onClick={() => onChange(null)} aria-label={t('promo.removeLabel', { code: applied.code })}>
+          <button type="button" className="link" onClick={() => onChange(null)} aria-label={t(gift ? 'giftCard.removeLabel' : 'promo.removeLabel', { code: applied.code })}>
             {t('promo.remove')}
           </button>
         </p>
@@ -102,6 +111,7 @@ export function PromoCodeField({
           {check.busy ? t('promo.checking') : t('promo.apply')}
         </button>
       </div>
+      <p className="tiny muted">{t('promo.hint')}</p>
       <ErrorText error={check.error} />
     </section>
   );

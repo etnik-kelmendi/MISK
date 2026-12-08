@@ -270,6 +270,8 @@ export interface Money {
   /** A promo code (D139): what it took off the job price, which MISK pays. 0 without a code. */
   promoCode?: string | null;
   promoDiscountCents?: number;
+  /** 'gift_card' when the code is a gift card (D141), which is named "Gift card CODE". */
+  promoKind?: 'promo' | 'gift_card' | null;
   /** Referral credit (D140) used on this booking, off the job price after a promo code; MISK pays it. */
   creditCents?: number;
   extrasCents: number;
@@ -303,10 +305,14 @@ export interface ReferralLink {
 /** What a promo code takes off a job on Review & pay (D139). */
 export interface PromoCheck {
   code: string;
+  /** A gift card (D141) is for one trade; a promo code works for any. */
+  type?: 'promo' | 'gift_card';
   kind: 'percent' | 'amount';
   /** Percent, or cents for a fixed amount. */
   value: number;
   discountCents: number;
+  /** The trade a gift card is for. */
+  categoryName?: string | null;
 }
 
 export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up';
@@ -315,6 +321,10 @@ export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up';
 export interface AdminPromoCode {
   id: string;
   code: string;
+  /** A gift card (D141) is a fixed amount, one use, for one trade. */
+  type?: 'promo' | 'gift_card';
+  categoryId?: string | null;
+  categoryName?: string | null;
   kind: 'percent' | 'amount';
   value: number;
   /** The last day it can be used, YYYY-MM-DD in the market's time zone. */
@@ -877,6 +887,7 @@ export interface Receipt {
   lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'extra' | 'fee' | 'tip' }[];
   /** The promo code of the "promo" line (D139). */
   promoCode?: string | null;
+  promoKind?: 'promo' | 'gift_card' | null;
   totalCents: number;
   state: ReceiptState;
   chargeAt: string | null;

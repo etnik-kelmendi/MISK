@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AdminPromoCode } from '../../api/types';
 import { fakeApi, renderAt, users } from '../../test/harness';
-import { draftProblems } from './PromoCodesPage';
+import { addYears, draftProblems } from './PromoCodesPage';
 
 /** D139: promo codes in Settings. */
 
@@ -118,6 +118,108 @@ describe('Settings, Promo codes (D139)', () => {
     await user().type(within(form).getByRole('textbox', { name: 'Usage limit' }), '5');
     await user().click(within(form).getByRole('button', { name: 'Create code' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('There is already a code with this name.');
+  });
+
+  it('makes a gift card: type, trade, amount and last day, with the code left to the server (D141)', async () => {
+    const api = setUp([code()]);
+    api.on('GET /admin/catalogue', {
+      body: {
+        categories: [
+          { id: 'cat-g', slug: 'gardening', name: 'Gardening', active: true },
+          { id: 'cat-c', slug: 'cleaning', name: 'Cleaning', active: true },
+          { id: 'cat-d', slug: 'draft', name: 'Draft trade', active: false },
+        ],
+      },
+    });
+    const card = code({
+      id: 'g1',
+      code: 'GIFT-K7QM-4XRD',
+      type: 'gift_card',
+      kind: 'amount',
+      value: 2500,
+      usageLimit: 1,
+      used: 0,
+      discountGivenCents: 0,
+      categoryId: 'cat-g',
+      categoryName: 'Gardening',
+    });
+    api.on('POST /admin/settings/promo-codes', { status: 201, body: { promoCode: card } });
+    renderAt('/admin/settings/promo-codes');
+    const form = await screen.findByRole('form', { name: 'New promo code' });
+    await user().click(within(form).getByRole('radio', { name: 'Gift card' }));
+    expect(screen.getByRole('form', { name: 'New gift card' })).toBe(form);
+    // A gift card has no discount type and no usage limit; its last day starts a year ahead.
+    expect(within(form).queryByRole('textbox', { name: 'Usage limit' })).not.toBeInTheDocument();
+    expect(within(form).queryByRole('radio', { name: '€ off' })).not.toBeInTheDocument();
+    expect(within(form).getByLabelText('Last day')).not.toHaveValue('');
+    expect(within(form).getByText(/Any part of the amount a booking cannot take is not kept/)).toBeInTheDocument();
+
+    await user().click(within(form).getByRole('button', { name: 'Create gift card' }));
+    expect(api.calls).not.toContain('POST /admin/settings/promo-codes');
+    expect(within(form).getByText('Enter an amount from €5 to €500.')).toBeInTheDocument();
+    expect(within(form).getByText('Choose the trade.')).toBeInTheDocument();
+
+    const trade = await within(form).findByRole('combobox', { name: 'Trade' });
+    expect(within(trade).getAllByRole('option').map((option) => option.textContent)).toEqual(['Choose a trade', 'Gardening', 'Cleaning']);
+    await user().selectOptions(trade, 'Gardening');
+    await user().type(within(form).getByRole('textbox', { name: 'Amount in euros' }), '4');
+    await user().click(within(form).getByRole('button', { name: 'Create gift card' }));
+    expect(within(form).getByText('Enter an amount from €5 to €500.')).toBeInTheDocument();
+    await user().type(within(form).getByRole('textbox', { name: 'Amount in euros' }), '5');
+    await user().click(within(form).getByRole('button', { name: 'Create gift card' }));
+    const sent = await waitFor(() => {
+      const body = api.bodies['POST /admin/settings/promo-codes'] as Record<string, unknown> | undefined;
+      expect(body).toBeDefined();
+      return body as Record<string, unknown>;
+    });
+    expect(sent).toMatchObject({ type: 'gift_card', value: 4500, categoryId: 'cat-g' });
+    expect(sent).not.toHaveProperty('code');
+    expect(sent).not.toHaveProperty('usageLimit');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row');
+    await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toHaveTextContent('GIFT-K7QM-4XRD'));
+    expect(rows.length).toBeGreaterThan(1);
+  });
+
+  it('lists a gift card with its badge, trade and amount', async () => {
+    setUp([
+      code({
+        id: 'g1',
+        code: 'GIFT-GRDN-2026',
+        type: 'gift_card',
+        kind: 'amount',
+        value: 2500,
+        usageLimit: 1,
+        used: 0,
+        discountGivenCents: 0,
+        categoryId: 'cat-g',
+        categoryName: 'Gardening',
+      }),
+      code(),
+    ]);
+    renderAt('/admin/settings/promo-codes');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('GIFT-GRDN-2026');
+    expect(within(rows[0] as HTMLElement).getByText('Gift card')).toHaveClass('badge');
+    expect(rows[0]).toHaveTextContent('Gardening');
+    expect(rows[0]).toHaveTextContent('€25 off');
+    expect(rows[0]).toHaveTextContent('0 of 1');
+    // A promo code has no badge.
+    expect(within(rows[1] as HTMLElement).queryByText('Gift card')).not.toBeInTheDocument();
+  });
+
+  it('checks a gift card by its own rules', () => {
+    const gift = { type: 'gift_card' as const, code: '', kind: 'amount' as const, value: '25', expiresOn: '2027-12-07', usageLimit: '', categoryId: 'cat-g' };
+    const today = '2026-12-07';
+    expect(draftProblems(gift, today)).toEqual({});
+    expect(draftProblems({ ...gift, value: '4.99' }, today)).toEqual({ value: 'admin.promo.problem.giftAmount' });
+    expect(draftProblems({ ...gift, value: '500.01' }, today)).toEqual({ value: 'admin.promo.problem.giftAmount' });
+    expect(draftProblems({ ...gift, value: '500' }, today)).toEqual({});
+    expect(draftProblems({ ...gift, categoryId: '' }, today)).toEqual({ categoryId: 'admin.promo.problem.trade' });
+    expect(draftProblems({ ...gift, code: 'a b' }, today)).toEqual({ code: 'admin.promo.problem.giftCode' });
+    expect(draftProblems({ ...gift, expiresOn: '2026-12-06' }, today)).toEqual({ expiresOn: 'admin.promo.problem.giftExpiresOn' });
+    expect(draftProblems({ ...gift, expiresOn: '2029-12-07' }, today)).toEqual({});
+    expect(draftProblems({ ...gift, expiresOn: '2029-12-08' }, today)).toEqual({ expiresOn: 'admin.promo.problem.giftExpiresOn' });
+    expect(addYears('2028-02-29', 3)).toBe('2031-02-28');
   });
 
   it('turns a code off and shows it as off', async () => {

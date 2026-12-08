@@ -938,6 +938,18 @@ async function fill(
     [finance, tz],
   );
   activity.push([finance, at(9), 'fees', 'promo_created', { code: 'WELCOME-10', kind: 'percent', value: 10, usageLimit: 200 }]);
+  // Gift cards (D141): one unused for gardening and one for cleaning, made by Finance.
+  await db.query(
+    `INSERT INTO promo_codes (code, kind, discount_kind, discount_value, expires_on, usage_limit, category_id, created_by, created_at)
+     SELECT g.code, 'gift_card', 'amount', g.cents, (now() AT TIME ZONE $2)::date + 365, 1, c.id, $1, now() - interval '5 days'
+     FROM (VALUES ('GIFT-GRDN-2026', 2500, 'gardening'), ('GIFT-CLEAN-2026', 4000, 'cleaning')) AS g (code, cents, slug)
+     JOIN categories c ON c.slug = g.slug`,
+    [finance, tz],
+  );
+  activity.push(
+    [finance, at(5), 'fees', 'gift_card_created', { code: 'GIFT-GRDN-2026', amount: 2500, trade: 'Gardening' }],
+    [finance, at(5), 'fees', 'gift_card_created', { code: 'GIFT-CLEAN-2026', amount: 4000, trade: 'Cleaning' }],
+  );
   // Referrals (D140): Sara invited Tom, whose first job was charged (so Sara has €10 credit for her next booking),
   // and Lea, who has not booked yet. Each friend got their own €10 on signing up.
   const referral = async (friend: string, daysAgo: number, rewardedDaysAgo: number | null) => {

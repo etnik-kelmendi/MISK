@@ -217,7 +217,7 @@ function PayForm({
           </p>
           {promo && discountCents > 0 && (
             <p className="line promo-line">
-              <span>{t('promo.line', { code: promo.code })}</span>
+              <span>{t(promo.type === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: promo.code })}</span>
               <span>−{euro(discountCents)}</span>
             </p>
           )}

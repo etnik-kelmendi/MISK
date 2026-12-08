@@ -17,6 +17,8 @@ export interface Receipt {
   lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'extra' | 'fee' | 'tip' }[];
   /** The promo code the booking used (D139), for the app to name the "promo" line in its language. */
   promoCode: string | null;
+  /** Whether that code is a gift card (D141), which the app names "Gift card CODE" rather than "Promo code CODE". */
+  promoKind: 'promo' | 'gift_card' | null;
   totalCents: number;
   state: ReceiptState;
   chargeAt: string | null;
@@ -69,6 +71,7 @@ export async function loadReceipt(
     no_show_fee_cents: number | null;
     no_show_waiting_cents: number | null;
     promo_code: string | null;
+    promo_kind: 'promo' | 'gift_card' | null;
     promo_discount_cents: number;
     credit_cents: number;
     discount_cents: number;
@@ -79,6 +82,7 @@ export async function loadReceipt(
        COALESCE(b.completed_at, b.starts_at) AS "when", pu.first_name AS pro_name, b.package_discount_cents,
        b.payment_intent_id, b.payment_method_brand, b.payment_method_last4, b.payment_method_wallet,
        b.no_show_at, b.no_show_fee_cents, b.no_show_waiting_cents, b.promo_code, b.promo_discount_cents,
+       (SELECT p.kind FROM promo_codes p WHERE p.id = b.promo_code_id) AS promo_kind,
        b.credit_cents, b.discount_cents
      FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id
      WHERE b.id = $1 AND b.customer_id = $2`,
@@ -121,7 +125,7 @@ export async function loadReceipt(
       ...jobLines,
       // A promo code's discount (D139) comes off the job price, also when a late cancellation charges it.
       ...(b.promo_code && b.promo_discount_cents > 0
-        ? [{ label: `Promo code ${b.promo_code}`, cents: -b.promo_discount_cents, kind: 'promo' as const }]
+        ? [{ label: `${b.promo_kind === 'gift_card' ? 'Gift card' : 'Promo code'} ${b.promo_code}`, cents: -b.promo_discount_cents, kind: 'promo' as const }]
         : []),
       // Referral credit (D140), the same way.
       ...(b.credit_cents > 0 ? [{ label: 'MISK credit', cents: -b.credit_cents, kind: 'credit' as const }] : []),
@@ -163,6 +167,7 @@ export async function loadReceipt(
     address: `${b.address}, ${b.postcode}`,
     lines,
     promoCode: b.promo_code,
+    promoKind: b.promo_code ? b.promo_kind : null,
     totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
     state,
     chargeAt: b.charge_at?.toISOString() ?? null,

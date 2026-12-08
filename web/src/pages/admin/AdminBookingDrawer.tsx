@@ -617,7 +617,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           <MoneyRow label={t('admin.booking.price')} value={euro(booking.priceCents)} />
           {/* MISK pays a promo code's discount (D139): it is off the total and MISK's part, never the pro's. */}
           {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
-            <MoneyRow label={t('promo.line', { code: booking.promoCode })} value={`−${euro(booking.promoDiscountCents ?? 0)}`} />
+            <MoneyRow label={t(booking.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: booking.promoCode })} value={`−${euro(booking.promoDiscountCents ?? 0)}`} />
           )}
           {/* Referral credit (D140), paid by MISK the same way. */}
           {(booking.creditCents ?? 0) > 0 && <MoneyRow label={t('referral.creditLine')} value={`−${euro(booking.creditCents ?? 0)}`} />}

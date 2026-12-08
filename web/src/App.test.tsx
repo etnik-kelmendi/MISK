@@ -1182,6 +1182,43 @@ describe('a booking', () => {
     expect(within(receipt).getByText('Total').nextSibling).toHaveTextContent('€43.85');
   });
 
+  it('names a gift card on the price and on the receipt (D141)', async () => {
+    const api = fakeApi(users.customer);
+    const done = { status: 'completed' as const, canCancel: false, promoCode: 'GIFT-ABCD-EFGH', promoKind: 'gift_card' as const, promoDiscountCents: 2500, totalCents: 2340 };
+    api.on('GET /bookings/b1', { body: { booking: booking(done) } });
+    api.on('GET /bookings/b1/receipt', {
+      body: {
+        receipt: {
+          number: 'R-1001',
+          bookingNumber: 'B-1001',
+          date: '2026-11-06T10:00:00.000Z',
+          serviceName: 'Lawn mowing',
+          proName: 'Daniel',
+          address: '12 Linden Street, 10115',
+          lines: [
+            { label: 'Lawn mowing, medium job', cents: 4550, kind: 'job' },
+            { label: 'Gift card GIFT-ABCD-EFGH', cents: -2500, kind: 'promo' },
+            { label: 'Service fee', cents: 290, kind: 'fee' },
+          ],
+          promoCode: 'GIFT-ABCD-EFGH',
+          promoKind: 'gift_card',
+          totalCents: 2340,
+          state: 'paid',
+          chargeAt: null,
+          paymentMethod: null,
+        },
+      },
+    });
+    renderAt('/bookings/b1');
+    const price = await screen.findByRole('region', { name: 'Price' });
+    expect(within(price).getByText('Gift card GIFT-ABCD-EFGH').nextSibling).toHaveTextContent('−€25');
+    expect(within(price).queryByText(/Promo code/)).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Receipt' }));
+    const receipt = await screen.findByRole('dialog', { name: 'Receipt' });
+    expect((await within(receipt).findByText('Gift card GIFT-ABCD-EFGH')).nextSibling).toHaveTextContent('-€25');
+    expect(within(receipt).getByText('Total').nextSibling).toHaveTextContent('€23.40');
+  });
+
   it('shows referral credit on the price and on the receipt (D140)', async () => {
     const api = fakeApi(users.customer);
     const done = { status: 'completed' as const, canCancel: false, creditCents: 1000, totalCents: 3840 };
@@ -2268,6 +2305,8 @@ describe('Choose time (D70)', () => {
     await user().click(await screen.findByRole('button', { name: /Book & pay/ }));
     // The review step already shows "your pro picks the time by", so wait for the booking request itself.
     await waitFor(() => expect(api.bodies['POST /bookings']).toBeDefined());
+    // Review & pay shows the same words until the booking page replaces it, so wait for that page first.
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Review & pay' })).not.toBeInTheDocument());
     expect(await screen.findByText(/your pro picks the time by/)).toBeInTheDocument();
     const sent = api.bodies['POST /bookings'] as Record<string, unknown>;
     expect(sent).toMatchObject({ flexibleWindow: 'afternoon', day: berlinDay(day) });
@@ -2427,6 +2466,47 @@ describe('Review & pay (D73)', () => {
     await user().click(screen.getByRole('button', { name: 'Remove promo code FIVE-OFF' }));
     expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Promo code' })).toBeInTheDocument();
+  });
+
+  it('applies a gift card in the same field: its trade, the amount and the lower total (D141)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', {
+      body: { promo: { code: 'GIFT-ABCD-EFGH', type: 'gift_card', kind: 'amount', value: 2500, discountCents: 2500, categoryName: 'Gardening' } },
+    });
+    await toReview();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'gift-abcd-efgh{Enter}');
+    const applied = await screen.findByRole('region', { name: 'Promo code' });
+    expect(applied).toHaveTextContent('GIFT-ABCD-EFGH');
+    expect(applied).toHaveTextContent('Gift card');
+    expect(applied).toHaveTextContent('Gift card of €25 for Gardening: €25 off this booking.');
+    expect(applied).toHaveTextContent('Any part of the card this booking cannot take is not kept.');
+    const price = screen.getByRole('region', { name: 'Price' });
+    expect(within(price).getByText('Gift card GIFT-ABCD-EFGH').nextSibling).toHaveTextContent('−€25');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€23.40');
+    await user().click(screen.getByRole('button', { name: 'Book & pay €23.40' }));
+    await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ promoCode: 'GIFT-ABCD-EFGH' }));
+  });
+
+  it('says a gift card is for another service, on the check and when booking (D141)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', { status: 409, body: { error: 'promo_wrong_trade' } });
+    await toReview();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'GIFT-PIPE');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This gift card is for another service.');
+    expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
+
+    // The card was fine when checked but is refused once the booking is made: it is dropped and the reason shown.
+    api.on('POST /promo-codes/check', {
+      body: { promo: { code: 'GIFT-ABCD-EFGH', type: 'gift_card', kind: 'amount', value: 2500, discountCents: 2500, categoryName: 'Gardening' } },
+    });
+    api.on('POST /bookings', { status: 409, body: { error: 'promo_wrong_trade' } });
+    await user().clear(screen.getByRole('textbox', { name: 'Promo code' }));
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'GIFT-ABCD-EFGH');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    await user().click(await screen.findByRole('button', { name: 'Book & pay €23.40' }));
+    expect(await screen.findByText('This gift card is for another service.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
   });
 
   it('drops a code that ran out before booking, and says so; nothing is booked (D139)', async () => {

@@ -3,7 +3,7 @@ import { useCallback, useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
-import type { AdminPromoCode, PromoStatus } from '../../api/types';
+import type { AdminCategory, AdminPromoCode, PromoStatus } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
@@ -15,23 +15,48 @@ import { useAction } from '../../lib/useAction';
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{2,23}$/;
 const MAX_AMOUNT_CENTS = 100_000;
 const MAX_USAGE_LIMIT = 100_000;
+/** What a gift card may be worth, and how far ahead it may last (D141). */
+const MIN_GIFT_CENTS = 500;
+const MAX_GIFT_CENTS = 50_000;
+const MAX_GIFT_YEARS = 3;
 
 const STATUS_BADGE: Record<PromoStatus, string> = { active: 'g', off: 'grey', expired: 'grey', used_up: 'a' };
 
 type Kind = AdminPromoCode['kind'];
-type Field = 'code' | 'value' | 'expiresOn' | 'usageLimit';
+type Field = 'code' | 'value' | 'expiresOn' | 'usageLimit' | 'categoryId';
 
 interface Draft {
+  /** Promo code unless a gift card (D141) is chosen. */
+  type?: 'promo' | 'gift_card';
   code: string;
   kind: Kind;
   value: string;
   expiresOn: string;
   usageLimit: string;
+  /** The trade a gift card is for. */
+  categoryId?: string;
+}
+
+/** A day (YYYY-MM-DD) some whole years on, as the API counts them: 29 February becomes 28 February. */
+export function addYears(day: string, years: number): string {
+  const [year = '0', month = '01', date = '01'] = day.split('-');
+  const leapDay = month === '02' && date === '29';
+  return `${Number(year) + years}-${month}-${leapDay ? '28' : date}`;
 }
 
 /** What is wrong with each field, by its translation key; an empty object when the code can be made. */
 export function draftProblems(draft: Draft, today: string): Partial<Record<Field, string>> {
   const problems: Partial<Record<Field, string>> = {};
+  if (draft.type === 'gift_card') {
+    // A gift card is a fixed amount for one use in one trade; its code may be left empty for the server to make.
+    if (draft.code.trim() !== '' && !CODE_PATTERN.test(draft.code.trim().toUpperCase())) problems.code = 'admin.promo.problem.giftCode';
+    const cents = parseEuroToCents(draft.value);
+    if (cents === null || cents < MIN_GIFT_CENTS || cents > MAX_GIFT_CENTS) problems.value = 'admin.promo.problem.giftAmount';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.expiresOn) || draft.expiresOn < today || draft.expiresOn > addYears(today, MAX_GIFT_YEARS))
+      problems.expiresOn = 'admin.promo.problem.giftExpiresOn';
+    if (!draft.categoryId) problems.categoryId = 'admin.promo.problem.trade';
+    return problems;
+  }
   if (!CODE_PATTERN.test(draft.code.trim().toUpperCase())) problems.code = 'admin.promo.problem.code';
   if (draft.kind === 'percent') {
     const pct = Number(draft.value);
@@ -51,16 +76,58 @@ function discountText(code: Pick<AdminPromoCode, 'kind' | 'value'>, t: TFunction
   return code.kind === 'percent' ? t('admin.promo.percent', { pct: code.value }) : t('admin.promo.amount', { amount: euro(code.value) });
 }
 
+/** The active trades of the catalogue, for the trade a gift card is for (D141). */
+function TradeSelect({ id, value, error, onChange }: { id: string; value: string; error: string | null; onChange: (id: string) => void }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const load = useCallback(() => api.get<{ categories: AdminCategory[] }>('/admin/catalogue'), [api]);
+  const { state, reload } = useResource(load);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{t('admin.promo.trade')}</label>
+      <ResourceState state={state} reload={reload}>
+        {({ categories }) => {
+          const active = categories.filter((category) => category.active);
+          return active.length === 0 ? (
+            <p className="small muted">{t('admin.promo.tradesNone')}</p>
+          ) : (
+            <select
+              id={id}
+              value={value}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onChange={(event) => onChange(event.target.value)}
+            >
+              <option value="">{t('admin.promo.tradeChoose')}</option>
+              {active.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          );
+        }}
+      </ResourceState>
+      {error && (
+        <p id={`${id}-error`} className="error-text">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }) {
   const { t } = useTranslation();
   const api = useApi();
   const { timezone } = useMarket();
   const today = dayKey(new Date().toISOString(), timezone);
-  const empty: Draft = { code: '', kind: 'percent', value: '', expiresOn: '', usageLimit: '' };
+  const empty: Draft = { type: 'promo', code: '', kind: 'percent', value: '', expiresOn: '', usageLimit: '', categoryId: '' };
   const [draft, setDraft] = useState<Draft>(empty);
   const [shown, setShown] = useState(false);
   const create = useAction();
-  const ids = { code: useId(), value: useId(), expiresOn: useId(), usageLimit: useId() };
+  const ids = { code: useId(), value: useId(), expiresOn: useId(), usageLimit: useId(), categoryId: useId() };
+  const gift = draft.type === 'gift_card';
   const problems = shown ? draftProblems(draft, today) : {};
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
 
@@ -68,16 +135,13 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
     event.preventDefault();
     setShown(true);
     if (Object.keys(draftProblems(draft, today)).length > 0) return;
-    const value = draft.kind === 'percent' ? Number(draft.value) : (parseEuroToCents(draft.value) ?? 0);
-    const result = await create.run(() =>
-      api.post<{ promoCode: AdminPromoCode }>('/admin/settings/promo-codes', {
-        code: draft.code.trim().toUpperCase(),
-        kind: draft.kind,
-        value,
-        expiresOn: draft.expiresOn,
-        usageLimit: Number(draft.usageLimit),
-      }),
-    );
+    const value = !gift && draft.kind === 'percent' ? Number(draft.value) : (parseEuroToCents(draft.value) ?? 0);
+    const code = draft.code.trim().toUpperCase();
+    const body = gift
+      ? // The server makes the code when it is left empty.
+        { type: 'gift_card', ...(code ? { code } : {}), value, expiresOn: draft.expiresOn, categoryId: draft.categoryId }
+      : { code, kind: draft.kind, value, expiresOn: draft.expiresOn, usageLimit: Number(draft.usageLimit) };
+    const result = await create.run(() => api.post<{ promoCode: AdminPromoCode }>('/admin/settings/promo-codes', body));
     if (result) {
       onCreated(result.promoCode);
       setDraft(empty);
@@ -92,13 +156,33 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
       </p>
     ) : null;
   const describedBy = (field: Field) => (problems[field] ? `${ids[field]}-error` : undefined);
+  const chooseType = (type: 'promo' | 'gift_card') =>
+    // A gift card lasts a year unless the team picks another day.
+    set({ type, value: '', ...(type === 'gift_card' && !draft.expiresOn ? { expiresOn: addYears(today, 1) } : {}) });
 
   return (
     <form className="panel stack promo-form" onSubmit={(event) => void submit(event)} noValidate aria-labelledby="promo-new-heading">
-      <h2 id="promo-new-heading">{t('admin.promo.new')}</h2>
+      <h2 id="promo-new-heading">{t(gift ? 'admin.promo.newGift' : 'admin.promo.new')}</h2>
       <div className="promo-grid">
+        <fieldset className="field">
+          <legend className="small b">{t('admin.promo.type')}</legend>
+          <div className="seg">
+            {(['promo', 'gift_card'] as const).map((type) => (
+              <label key={type} className={draft.type === type ? 'on' : ''}>
+                <input
+                  type="radio"
+                  className="visually-hidden"
+                  name="promo-type"
+                  checked={draft.type === type}
+                  onChange={() => chooseType(type)}
+                />
+                {t(`admin.promo.types.${type}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="field">
-          <label htmlFor={ids.code}>{t('admin.promo.code')}</label>
+          <label htmlFor={ids.code}>{t(gift ? 'admin.promo.codeOptional' : 'admin.promo.code')}</label>
           <input
             id={ids.code}
             value={draft.code}
@@ -111,29 +195,42 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
             onChange={(event) => set({ code: event.target.value.toUpperCase() })}
           />
           {fieldError('code')}
+          {gift && <p className="tiny muted">{t('admin.promo.codeOptionalHint')}</p>}
         </div>
-        <fieldset className="field">
-          <legend className="small b">{t('admin.promo.kind')}</legend>
-          <div className="seg">
-            {(['percent', 'amount'] as const).map((kind) => (
-              <label key={kind} className={draft.kind === kind ? 'on' : ''}>
-                <input
-                  type="radio"
-                  className="visually-hidden"
-                  name="promo-kind"
-                  checked={draft.kind === kind}
-                  onChange={() => set({ kind, value: '' })}
-                />
-                {t(`admin.promo.kinds.${kind}`)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {gift && (
+          <TradeSelect
+            id={ids.categoryId}
+            value={draft.categoryId ?? ''}
+            error={problems.categoryId ? t(problems.categoryId as 'admin.promo.problem.trade') : null}
+            onChange={(categoryId) => set({ categoryId })}
+          />
+        )}
+        {!gift && (
+          <fieldset className="field">
+            <legend className="small b">{t('admin.promo.kind')}</legend>
+            <div className="seg">
+              {(['percent', 'amount'] as const).map((kind) => (
+                <label key={kind} className={draft.kind === kind ? 'on' : ''}>
+                  <input
+                    type="radio"
+                    className="visually-hidden"
+                    name="promo-kind"
+                    checked={draft.kind === kind}
+                    onChange={() => set({ kind, value: '' })}
+                  />
+                  {t(`admin.promo.kinds.${kind}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className="field">
-          <label htmlFor={ids.value}>{draft.kind === 'percent' ? t('admin.promo.valuePercent') : t('admin.promo.valueAmount')}</label>
+          <label htmlFor={ids.value}>
+            {gift ? t('admin.promo.valueGift') : draft.kind === 'percent' ? t('admin.promo.valuePercent') : t('admin.promo.valueAmount')}
+          </label>
           <input
             id={ids.value}
-            inputMode={draft.kind === 'percent' ? 'numeric' : 'decimal'}
+            inputMode={!gift && draft.kind === 'percent' ? 'numeric' : 'decimal'}
             value={draft.value}
             aria-invalid={problems.value ? true : undefined}
             aria-describedby={describedBy('value')}
@@ -147,6 +244,7 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
             id={ids.expiresOn}
             type="date"
             min={today}
+            max={gift ? addYears(today, MAX_GIFT_YEARS) : undefined}
             value={draft.expiresOn}
             aria-invalid={problems.expiresOn ? true : undefined}
             aria-describedby={describedBy('expiresOn')}
@@ -154,24 +252,26 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
           />
           {fieldError('expiresOn')}
         </div>
-        <div className="field">
-          <label htmlFor={ids.usageLimit}>{t('admin.promo.usageLimit')}</label>
-          <input
-            id={ids.usageLimit}
-            inputMode="numeric"
-            value={draft.usageLimit}
-            aria-invalid={problems.usageLimit ? true : undefined}
-            aria-describedby={describedBy('usageLimit')}
-            onChange={(event) => set({ usageLimit: event.target.value })}
-          />
-          {fieldError('usageLimit')}
-        </div>
+        {!gift && (
+          <div className="field">
+            <label htmlFor={ids.usageLimit}>{t('admin.promo.usageLimit')}</label>
+            <input
+              id={ids.usageLimit}
+              inputMode="numeric"
+              value={draft.usageLimit}
+              aria-invalid={problems.usageLimit ? true : undefined}
+              aria-describedby={describedBy('usageLimit')}
+              onChange={(event) => set({ usageLimit: event.target.value })}
+            />
+            {fieldError('usageLimit')}
+          </div>
+        )}
       </div>
-      <p className="tiny muted">{t('admin.promo.rules')}</p>
+      <p className="tiny muted">{t(gift ? 'admin.promo.giftRules' : 'admin.promo.rules')}</p>
       <ErrorText error={create.error} />
       <div>
         <button type="submit" className="abtn" disabled={create.busy}>
-          <Icon name="plus" /> {create.busy ? t('admin.promo.creating') : t('admin.promo.create')}
+          <Icon name="plus" /> {create.busy ? t('admin.promo.creating') : t(gift ? 'admin.promo.createGift' : 'admin.promo.create')}
         </button>
       </div>
     </form>
@@ -191,6 +291,13 @@ function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: (code: 
     <tr className={code.status === 'active' ? undefined : 'faded'}>
       <td>
         <span className="b">{code.code}</span>
+        {code.type === 'gift_card' && (
+          <>
+            {' '}
+            <span className="badge a">{t('admin.promo.types.gift_card')}</span>
+            {code.categoryName && <span className="tiny muted block">{code.categoryName}</span>}
+          </>
+        )}
       </td>
       <td>{discountText(code, t)}</td>
       <td>{longDate(code.expiresOn, timezone)}</td>

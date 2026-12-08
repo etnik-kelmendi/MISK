@@ -270,7 +270,11 @@
     "promo_percent_invalid": "Ein Prozentsatz liegt zwischen 1 und 100.",
     "promo_expiry_past": "Der letzte Tag kann nicht vor heute liegen.",
     "promo_code_taken": "Es gibt bereits einen Code mit diesem Namen.",
-    "customers_only": "Freunde einladen ist für Kundenkonten."
+    "customers_only": "Freunde einladen ist für Kundenkonten.",
+    "promo_wrong_trade": "Dieser Geschenkgutschein gilt für eine andere Leistung.",
+    "gift_card_amount_invalid": "Ein Geschenkgutschein ist 5 € bis 500 € wert.",
+    "gift_card_trade_required": "Wähle das Gewerk, für das der Geschenkgutschein gilt.",
+    "gift_card_expiry_far": "Der letzte Tag darf höchstens 3 Jahre nach heute liegen."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -2154,7 +2158,8 @@
           "promo_created": "Gutscheincode {{code}} erstellt",
           "promo_turned_off": "Gutscheincode {{code}} ausgeschaltet",
           "promo_turned_on": "Gutscheincode {{code}} eingeschaltet",
-          "referral_credit": "Guthaben für Freunde einladen von {{from}} auf {{to}} geändert"
+          "referral_credit": "Guthaben für Freunde einladen von {{from}} auf {{to}} geändert",
+          "gift_card_created": "Geschenkgutschein {{code}} über {{amount}} erstellt ({{trade}})"
         },
         "requests": "Kontoanfragen",
         "online": "Jetzt online",
@@ -2750,8 +2755,26 @@
         "percent": "Gib eine ganze Zahl von 1 bis 100 ein.",
         "amount": "Gib einen Betrag von 0,01 € bis 1.000 € ein.",
         "expiresOn": "Wähle heute oder einen späteren Tag.",
-        "usageLimit": "Gib eine ganze Zahl von 1 bis 100.000 ein."
-      }
+        "usageLimit": "Gib eine ganze Zahl von 1 bis 100.000 ein.",
+        "giftAmount": "Gib einen Betrag von 5 € bis 500 € ein.",
+        "trade": "Wähle das Gewerk.",
+        "giftExpiresOn": "Wähle einen Tag ab heute, höchstens 3 Jahre im Voraus.",
+        "giftCode": "Leer lassen oder 3 bis 24 Buchstaben, Ziffern oder Bindestriche verwenden."
+      },
+      "newGift": "Neuer Geschenkgutschein",
+      "type": "Art",
+      "types": {
+        "promo": "Gutscheincode",
+        "gift_card": "Geschenkgutschein"
+      },
+      "trade": "Gewerk",
+      "tradeChoose": "Gewerk wählen",
+      "tradesNone": "Im Katalog gibt es noch keine aktiven Gewerke.",
+      "valueGift": "Betrag in Euro",
+      "codeOptional": "Code (optional)",
+      "codeOptionalHint": "Leer lassen, um einen Code wie GIFT-ABCD-EFGH zu erhalten.",
+      "giftRules": "Ein Geschenkgutschein zieht seinen Betrag einmal von einer einzelnen Buchung in seinem Gewerk ab: Wer ihn als Erstes einlöst, verbraucht ihn. Was eine Buchung nicht aufnehmen kann, verfällt. MISK trägt den Betrag: Profis erhalten ihren Anteil am vollen Preis. Eine Buchung, die ohne Belastung storniert wird, gibt den Gutschein zurück.",
+      "createGift": "Geschenkgutschein erstellen"
     }
   },
   "signUp": {
@@ -3224,7 +3247,8 @@
     "removeLabel": "Gutscheincode {{code}} entfernen",
     "line": "Gutscheincode {{code}}",
     "percentOff": "{{pct}} % auf den Auftrag: −{{amount}}",
-    "amountOff": "{{amount}} Rabatt auf den Auftrag"
+    "amountOff": "{{amount}} Rabatt auf den Auftrag",
+    "hint": "Gutscheincodes und Geschenkgutscheine gibst du beide hier ein."
   },
   "referral": {
     "title": "Freunde einladen",
@@ -4413,5 +4437,11 @@
     "backToIssues": "Zurück zu den gemeldeten Problemen",
     "viewBooking": "Buchung ansehen",
     "resolvedNote": "Dieses Problem ist gelöst. Du kannst uns trotzdem schreiben, wenn etwas nicht stimmt."
+  },
+  "giftCard": {
+    "title": "Geschenkgutschein",
+    "line": "Geschenkgutschein {{code}}",
+    "removeLabel": "Geschenkgutschein {{code}} entfernen",
+    "applied": "Geschenkgutschein über {{amount}} für {{trade}}: {{used}} Abzug bei dieser Buchung. Was diese Buchung nicht aufnehmen kann, verfällt."
   }
 }

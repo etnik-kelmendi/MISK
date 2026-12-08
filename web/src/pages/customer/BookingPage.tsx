@@ -697,7 +697,7 @@ function BookingView({
               </p>
               {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
                 <p className="line promo-line">
-                  <span>{t('promo.line', { code: booking.promoCode })}</span>
+                  <span>{t(booking.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: booking.promoCode })}</span>
                   <span>−{euro(booking.promoDiscountCents ?? 0)}</span>
                 </p>
               )}

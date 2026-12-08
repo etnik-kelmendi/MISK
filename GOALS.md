@@ -101,6 +101,31 @@ sequenceDiagram
     S->>A: next booking uses the €10
 ```
 
+## Gift cards (D141)
+
+Goal: a gift card for a garden or cleaning service. The team issues it in Settings; whoever holds the code enters it on
+Review & pay like a promo code, and it pays a fixed amount of one booking in its trade.
+
+Success criteria: Admin and Finance (not Support) make a card with an amount of €5 to €500, a trade of the catalogue and
+a last day within 3 years, with a code made by the server (GIFT-XXXX-XXXX) when left empty; the check and the booking
+refuse a card for another trade (`promo_wrong_trade`) and book nothing; the first booking uses the card up for everyone,
+two bookings at once never both use it, and a booking cancelled with nothing charged gives it back; the amount comes off
+the job price only (at least €0.50 is still paid, what the booking cannot take is not kept), MISK pays it and the pro's
+share is unchanged; referral credit still comes off after it; the receipt, price and side panel read "Gift card CODE".
+
+```mermaid
+flowchart LR
+    F[Finance in Settings, Promo codes] -->|type Gift card, amount, trade, last day| A[API: POST /admin/settings/promo-codes]
+    A -->|code empty: GIFT-XXXX-XXXX, retry on collision| D[(promo_codes kind gift_card, usage_limit 1)]
+    C[Customer, Review and pay] -->|code| K[POST /promo-codes/check]
+    K -->|every service in the card's trade?| T{trade}
+    T -->|no| E[409 promo_wrong_trade]
+    T -->|yes| P[Gift card line, lower total]
+    P --> B[POST /bookings: card locked, checked again]
+    B -->|used up for everyone| D
+    B -->|cancelled with nothing charged| R[card given back]
+```
+
 ## Goals and dependencies
 
 ```mermaid
