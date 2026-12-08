@@ -15,6 +15,7 @@ import { FieldError } from '../../components/FieldError';
 import { useMarket } from '../../api/MarketContext';
 import { CategoryView } from '../customer/CategoryPage';
 import { TranslationEditor } from './ContentTranslations';
+import { ServiceRepeat } from './ServiceRepeat';
 
 const ICONS: IconName[] = ['leaf', 'hammer', 'drop', 'bolt', 'sparkle', 'brush', 'wrench', 'sun'];
 const SIZES = ['S', 'M', 'L'] as const;
@@ -242,6 +243,7 @@ function ServiceRow({
         {!service.active && <span className="badge grey">{t('admin.catalogue.hidden')}</span>}
         {service.description && <div className="small muted">{service.description}</div>}
         <ServiceTasks service={service} onChanged={onChanged} />
+        <ServiceRepeat service={service} onChanged={onChanged} />
         <TranslationEditor
           fields={{
             name: { english: service.name, maxLength: 80 },

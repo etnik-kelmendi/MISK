@@ -284,6 +284,46 @@ describe('catalogue page', () => {
     expect((api.bodies['POST /admin/services'] as { tasks: string[] }).tasks).toHaveLength(8);
   });
 
+  it('shows how often a service repeats and its season, and edits them in place (D143)', async () => {
+    const api = setUp(catalogue({ services: [service({ repeatDays: 14, seasonFrom: 3, seasonTo: 10 }), service({ id: 'svc-hedge', name: 'Hedge trimming' })] }));
+    api.on('PATCH /admin/services/svc-mow', { body: { service: service() } });
+    api.on('PATCH /admin/services/svc-hedge', { body: { service: service() } });
+    renderAt('/admin/catalogue');
+    await screen.findByRole('table');
+    const mowing = rowOf('Lawn mowing');
+    expect(mowing).toHaveTextContent('Suggested again every 2 weeks, March – October');
+    expect(rowOf('Hedge trimming')).toHaveTextContent('Not suggested again');
+
+    await user().click(within(mowing).getByRole('button', { name: 'Edit repeat of Lawn mowing' }));
+    const days = within(mowing).getByLabelText('Suggest again after (days, optional)');
+    expect(days).toHaveValue('14');
+    await user().clear(days);
+    await user().type(days, '5');
+    await user().click(within(mowing).getByRole('button', { name: 'Save' }));
+    expect(within(mowing).getByText('Enter a whole number of days from 7 to 365, or leave it empty.')).toBeInTheDocument();
+    expect(api.calls).not.toContain('PATCH /admin/services/svc-mow');
+
+    await user().clear(days);
+    await user().type(days, '21');
+    await user().selectOptions(within(mowing).getByLabelText('Season to'), 'All year');
+    await user().click(within(mowing).getByRole('button', { name: 'Save' }));
+    expect(within(mowing).getByText('Choose both months of the season, or All year for both.')).toBeInTheDocument();
+    expect(api.calls).not.toContain('PATCH /admin/services/svc-mow');
+    await user().selectOptions(within(mowing).getByLabelText('Season from'), 'All year');
+    await user().click(within(mowing).getByRole('button', { name: 'Save' }));
+    expect(api.bodies['PATCH /admin/services/svc-mow']).toEqual({ repeatDays: 21, seasonFrom: null, seasonTo: null });
+    expect(await within(rowOf('Lawn mowing')).findByText('Saved. Home suggests it from now on.')).toBeInTheDocument();
+
+    // Empty means never suggested; a season can be set with it.
+    const hedge = rowOf('Hedge trimming');
+    await user().click(within(hedge).getByRole('button', { name: 'Edit repeat of Hedge trimming' }));
+    await user().type(within(hedge).getByLabelText('Suggest again after (days, optional)'), '90');
+    await user().selectOptions(within(hedge).getByLabelText('Season from'), 'November');
+    await user().selectOptions(within(hedge).getByLabelText('Season to'), 'February');
+    await user().click(within(hedge).getByRole('button', { name: 'Save' }));
+    expect(api.bodies['PATCH /admin/services/svc-hedge']).toEqual({ repeatDays: 90, seasonFrom: 11, seasonTo: 2 });
+  });
+
   it('explains the sizes with their factors and an example price from the trade', async () => {
     setUp();
     renderAt('/admin/catalogue');

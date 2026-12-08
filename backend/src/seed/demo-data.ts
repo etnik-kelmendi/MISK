@@ -86,6 +86,17 @@ const CATALOGUE: [string, string, Icon, [string, number, number, string][]][] = 
   ]],
 ];
 
+/**
+ * How often a service usually repeats and the months it is suggested again in (D143): [days, first month, last month];
+ * the months are null for services needed all year. Services not listed are never suggested.
+ */
+const REPEAT: Record<string, [number, number | null, number | null]> = {
+  'Lawn mowing': [14, 3, 10],
+  'Hedge trimming': [90, 3, 10],
+  'Home cleaning': [14, null, null],
+  'Window cleaning': [60, null, null],
+};
+
 /** What the pro ticks off for each service on the job (D86); services not listed are one task, their name. */
 const SERVICE_TASKS: Record<string, string[]> = {
   'Lawn mowing': ['Mow the lawn', 'Edge the borders', 'Clear the clippings'],
@@ -307,6 +318,10 @@ async function fill(
           standardTranslations({ name: serviceName, description, tasks }),
         ],
       );
+      const repeat = REPEAT[serviceName];
+      if (repeat) {
+        await db.query('UPDATE services SET repeat_days = $2, season_from = $3, season_to = $4 WHERE id = $1', [row.rows[0]?.id, ...repeat]);
+      }
       services.push({
         id: row.rows[0]?.id ?? '',
         categoryId,

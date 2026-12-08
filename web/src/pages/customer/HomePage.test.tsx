@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Catalogue, HomePro, SavedAddress } from '../../api/types';
+import type { Catalogue, HomePro, PlanNudge, RepeatSuggestion, SavedAddress } from '../../api/types';
 import { catalogue, fakeApi, renderAt, users } from '../../test/harness';
 import { partOfDay } from './HomePage';
 import { searchCatalogue } from './HomeSearch';
@@ -59,11 +59,19 @@ function pro(overrides: Partial<HomePro> = {}): HomePro {
   };
 }
 
-function setUp(options: { addresses?: SavedAddress[]; pros?: HomePro[]; plan?: { id: string; name: string; categoryId: string; fromCents: number } | null } = {}) {
+function setUp(
+  options: {
+    addresses?: SavedAddress[];
+    pros?: HomePro[];
+    plan?: { id: string; name: string; categoryId: string; fromCents: number } | null;
+    repeat?: RepeatSuggestion[];
+    nudge?: PlanNudge | null;
+  } = {},
+) {
   const api = fakeApi(users.customer);
   api.on('GET /catalogue', { body: market });
   api.on('GET /addresses', { body: { addresses: options.addresses ?? [address(), address({ id: 'a-work', label: 'Work', address: '5 Unter den Linden', postcode: '10117', areaName: 'Mitte South', selected: false })], max: 10 } });
-  api.on('GET /home', { body: { plan: options.plan === undefined ? { id: 'p1', name: 'Lawn care', categoryId: 'cat-garden', fromCents: 4900 } : options.plan, pros: options.pros ?? [pro(), pro({ id: 'u-ben', firstName: 'Ben', isFavourite: true, ratingAverage: 4.7, ratingCount: 12, jobsDone: 1, trades: [{ id: 'cat-plumb', slug: 'plumbing', name: 'Plumbing', icon: 'drop' }] })] } });
+  api.on('GET /home', { body: { plan: options.plan === undefined ? { id: 'p1', name: 'Lawn care', categoryId: 'cat-garden', fromCents: 4900 } : options.plan, pros: options.pros ?? [pro(), pro({ id: 'u-ben', firstName: 'Ben', isFavourite: true, ratingAverage: 4.7, ratingCount: 12, jobsDone: 1, trades: [{ id: 'cat-plumb', slug: 'plumbing', name: 'Plumbing', icon: 'drop' }] })], repeatSuggestions: options.repeat ?? [], planNudge: options.nudge ?? null } });
   api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }, { code: '10117', name: 'Mitte South' }] } });
   return api;
 }
@@ -373,5 +381,101 @@ describe('Home (D89)', () => {
     const confirm = screen.getByRole('alertdialog', { name: 'Remove this address?' });
     await user().click(within(confirm).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(api.calls).toContain('DELETE /addresses/a-work'));
+  });
+});
+
+/** D143: "Book again?" cards and the monthly plan nudge. */
+describe('Home: smarter Book again (D143)', () => {
+  const suggestion = (overrides: Partial<RepeatSuggestion> = {}): RepeatSuggestion => ({
+    serviceId: 'svc-mow',
+    serviceName: 'Lawn mowing',
+    categorySlug: 'gardening',
+    daysAgo: 28,
+    repeatDays: 14,
+    size: 'L',
+    address: '5 Unter den Linden',
+    postcode: '10117',
+    ...overrides,
+  });
+  const nudge = (overrides: Partial<PlanNudge> = {}): PlanNudge => ({
+    categoryId: 'cat-garden',
+    categorySlug: 'gardening',
+    categoryName: 'Gardening',
+    bookings: 4,
+    plan: { id: 'p1', name: 'Lawn care', monthlyCents: 3000 },
+    averageMonthlyCents: 4200,
+    savingCents: 1200,
+    ...overrides,
+  });
+
+  it('shows a card per suggestion with how long ago it was done, and nothing without suggestions', async () => {
+    setUp({ repeat: [suggestion(), suggestion({ serviceId: 'svc-leak', serviceName: 'Leak repair', daysAgo: 9 })] });
+    const { unmount } = renderAt('/');
+    const cards = await screen.findByRole('list', { name: 'Suggestions for you' });
+    const [mowing, leak] = within(cards).getAllByRole('listitem');
+    expect(mowing).toHaveTextContent('Time for Lawn mowing again?');
+    expect(mowing).toHaveTextContent('Last done 4 weeks ago at 5 Unter den Linden.');
+    expect(leak).toHaveTextContent('Last done 9 days ago');
+    unmount();
+
+    setUp();
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Top rated near you' });
+    expect(screen.queryByRole('list', { name: 'Suggestions for you' })).not.toBeInTheDocument();
+  });
+
+  it('opens the booking flow with the same size and address when you tap Book again', async () => {
+    setUp({ repeat: [suggestion()] });
+    renderAt('/');
+    const link = await screen.findByRole('link', { name: /Book again/ });
+    expect(link).toHaveAttribute('href', '/book?services=svc-mow');
+    await user().click(link);
+    // The saved address on Home is another one: the booking flow starts from the earlier booking's.
+    expect(await screen.findByLabelText('Street and house number')).toHaveValue('5 Unter den Linden');
+    expect(screen.getByLabelText('Postcode')).toHaveValue('10117');
+    expect(screen.getByRole('radio', { name: /Large/ })).toBeChecked();
+  });
+
+  it('remembers "Not now" on the server and takes the card away', async () => {
+    const api = setUp({ repeat: [suggestion()] });
+    api.on('POST /home/repeat-suggestions/svc-mow/dismiss', () => {
+      api.on('GET /home', { body: { plan: null, pros: [], repeatSuggestions: [], planNudge: null } });
+      return { status: 204 };
+    });
+    renderAt('/');
+    await user().click(await screen.findByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByText('Time for Lawn mowing again?')).not.toBeInTheDocument());
+    expect(api.calls).toContain('POST /home/repeat-suggestions/svc-mow/dismiss');
+  });
+
+  it('shows an error and keeps the card when "Not now" fails', async () => {
+    const api = setUp({ repeat: [suggestion()] });
+    api.on('POST /home/repeat-suggestions/svc-mow/dismiss', { status: 500, body: { error: 'internal_error' } });
+    renderAt('/');
+    await user().click(await screen.findByRole('button', { name: 'Not now' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Time for Lawn mowing again?')).toBeInTheDocument();
+  });
+
+  it('nudges a monthly plan with the saving, and links to Plans', async () => {
+    setUp({ nudge: nudge() });
+    renderAt('/');
+    const cards = await screen.findByRole('list', { name: 'Suggestions for you' });
+    expect(cards).toHaveTextContent('You book Gardening often.');
+    expect(cards).toHaveTextContent('A monthly plan saves you about €12 a month: Lawn care is €30 a month.');
+    expect(within(cards).getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
+  });
+
+  it('claims no saving when the plan is not cheaper, and dismisses the nudge for the trade', async () => {
+    const api = setUp({ nudge: nudge({ savingCents: null }) });
+    api.on('POST /home/plan-nudge/cat-garden/dismiss', () => {
+      api.on('GET /home', { body: { plan: null, pros: [], repeatSuggestions: [], planNudge: null } });
+      return { status: 204 };
+    });
+    renderAt('/');
+    expect(await screen.findByText('A monthly plan could suit you: Lawn care is €30 a month.')).toBeInTheDocument();
+    expect(screen.queryByText(/saves you/)).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByText('You book Gardening often.')).not.toBeInTheDocument());
   });
 });

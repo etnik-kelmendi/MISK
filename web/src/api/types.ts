@@ -41,6 +41,10 @@ export interface Service {
   pricing: 'fixed' | 'hourly';
   /** Added in the last 14 days. */
   isNew: boolean;
+  /** How many days later customers usually need the service again, and the months it is suggested in (D143); null = not suggested / all year. */
+  repeatDays?: number | null;
+  seasonFrom?: number | null;
+  seasonTo?: number | null;
   /** What the pro ticks off on the job (D86); none means the service itself is the one task. */
   tasks?: string[];
   /** Only in the control panel: name, description and tasks in German and Albanian (D131). */
@@ -139,6 +143,32 @@ export interface HomePro {
 export interface HomeData {
   plan: { id: string; name: string; categoryId: string; fromCents: number } | null;
   pros: HomePro[];
+  /** "Your lawn was cut 4 weeks ago. Book again?" (D143): at most two, the most overdue first. */
+  repeatSuggestions?: RepeatSuggestion[];
+  planNudge?: PlanNudge | null;
+}
+
+/** A service the customer is due to book again (D143), with what the booking flow starts from. */
+export interface RepeatSuggestion {
+  serviceId: string;
+  serviceName: string;
+  categorySlug: string;
+  daysAgo: number;
+  repeatDays: number;
+  size: JobSize;
+  address: string;
+  postcode: string;
+}
+
+/** "You book gardening often. A monthly plan ..." (D143); the saving is only there when the plan really costs less. */
+export interface PlanNudge {
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  bookings: number;
+  plan: { id: string; name: string; monthlyCents: number };
+  averageMonthlyCents: number;
+  savingCents: number | null;
 }
 
 /** A favourite pro (D83), with the trades they can be booked in now (D89). */
@@ -733,6 +763,8 @@ export interface BookingListItem {
   categorySlug?: string;
   categoryIcon?: IconName;
   categoryActive?: boolean;
+  /** How often the service usually repeats, for "Usually every 2 weeks" beside Book again (D143). */
+  repeatDays?: number | null;
 }
 
 /** A coming visit of one of the customer's plans, on the Upcoming tab. */

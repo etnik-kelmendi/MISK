@@ -371,6 +371,25 @@
     "book": "Rezervo {{name}}",
     "yourPro": "profesionisti yt"
   },
+  "repeat": {
+    "title": "Sugjerime për ty",
+    "suggestTitle": "Është koha për {{service}} sërish?",
+    "suggestText": "Hera e fundit para {{ago}} në {{address}}.",
+    "notNow": "Jo tani",
+    "nudgeTitle": "Ti rezervon shpesh {{trade}}.",
+    "nudgeSaving": "Një plan mujor të kursen rreth {{saving}} në muaj: {{plan}} kushton {{price}} në muaj.",
+    "nudgeNeutral": "Një plan mujor mund të të përshtatet: {{plan}} kushton {{price}} në muaj.",
+    "seePlans": "Shiko planet",
+    "usually": "Zakonisht {{every}}",
+    "everyWeeks_one": "çdo javë",
+    "everyWeeks_other": "çdo {{count}} javë",
+    "everyDays_one": "çdo ditë",
+    "everyDays_other": "çdo {{count}} ditë",
+    "weeks_one": "{{count}} javë",
+    "weeks_other": "{{count}} javë",
+    "days_one": "{{count}} ditë",
+    "days_other": "{{count}} ditë"
+  },
   "category": {
     "pros_one": "{{count}} profesionist i verifikuar",
     "pros_other": "{{count}} profesionistë të verifikuar",
@@ -1832,7 +1851,22 @@
       "orderHint": "Klientët i shohin profesionet e publikuara në këtë rend. Përdor shigjetat për të lëvizur një profesion.",
       "moveUp": "Lëviz {{name}} lart",
       "moveDown": "Lëviz {{name}} poshtë",
-      "moved": "{{name}} u lëviz."
+      "moved": "{{name}} u lëviz.",
+      "repeat": {
+        "none": "Nuk sugjerohet sërish",
+        "every": "Sugjerohet sërish: {{every}}",
+        "season": "{{from}} – {{to}}",
+        "edit": "Ndrysho përsëritjen e {{name}}",
+        "saved": "U ruajt. Kreu e sugjeron nga tani.",
+        "days": "Sugjero sërish pas (ditësh, opsionale)",
+        "daysInvalid": "Shkruaj një numër të plotë ditësh nga {{min}} deri në {{max}}, ose lëre bosh.",
+        "hint": "Klientët shohin kartën \"Rezervo sërish?\" kur kanë kaluar kaq ditë nga rezervimi i fundit.",
+        "from": "Sezoni nga",
+        "to": "Sezoni deri",
+        "allYear": "Gjithë vitin",
+        "seasonInvalid": "Zgjidh të dy muajt e sezonit, ose Gjithë vitin për të dy.",
+        "save": "Ruaj"
+      }
     },
     "areas": {
       "title": "Zonat",

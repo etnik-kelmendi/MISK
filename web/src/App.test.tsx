@@ -601,6 +601,26 @@ describe('my bookings', () => {
     expect(screen.getByRole('button', { name: 'Upcoming' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('says how often a service usually repeats beside Book again, when the team set it (D143)', async () => {
+    const api = fakeApi(users.customer);
+    api.on('GET /bookings', {
+      body: {
+        bookings: [
+          { ...booking(0), categorySlug: 'garden', categoryActive: true, repeatDays: 14 },
+          { ...booking(1), serviceName: 'Hedge trimming', categorySlug: 'garden', categoryActive: true, repeatDays: 91 },
+          { ...booking(2), serviceName: 'Planting', categorySlug: 'garden', categoryActive: true, repeatDays: 10 },
+          { ...booking(3), serviceName: 'Leak repair', categorySlug: 'plumbing', categoryActive: true, repeatDays: null },
+        ],
+      },
+    });
+    renderAt('/bookings?tab=past');
+    expect(await screen.findByText('Usually every 2 weeks')).toBeInTheDocument();
+    expect(screen.getByText('Usually every 13 weeks')).toBeInTheDocument();
+    expect(screen.getByText('Usually every 10 days')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Usually every/)).toHaveLength(3);
+    expect(screen.getAllByRole('link', { name: 'Book again' })).toHaveLength(4);
+  });
+
   it('opens the receipt of a past booking and emails it', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings', { body: { bookings: [{ ...booking(0), hasReceipt: true, categorySlug: 'garden', categoryActive: true }] } });

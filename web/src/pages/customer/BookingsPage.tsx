@@ -10,6 +10,7 @@ import { ResourceState } from '../../components/ResourceState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { dateTime, dayName, dayParts, euro, time } from '../../lib/format';
 import { RECENT_BOOKINGS } from '../../lib/recent';
+import { everyText } from '../../lib/repeat';
 import { AppHeader } from '../../shells/Shells';
 import { ReceiptSheet, ReportSheet } from './BookingSheets';
 import { CATEGORY_COLORS } from './categoryColors';
@@ -101,6 +102,9 @@ function BookingRow({
               <Link to={`/category/${booking.categorySlug}`} className="mini-btn">
                 {t('bookings.bookAgain')}
               </Link>
+            )}
+            {booking.categorySlug && booking.categoryActive !== false && booking.repeatDays && (
+              <span className="tiny muted">{t('repeat.usually', { every: everyText(t, booking.repeatDays) })}</span>
             )}
             {booking.canReportProblem && (
               <button type="button" className="mini-btn danger push-right" onClick={onReport}>

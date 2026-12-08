@@ -371,6 +371,25 @@
     "book": "{{name}} buchen",
     "yourPro": "dein Pro"
   },
+  "repeat": {
+    "title": "Vorschläge für dich",
+    "suggestTitle": "Wieder Zeit für {{service}}?",
+    "suggestText": "Zuletzt vor {{ago}} bei {{address}}.",
+    "notNow": "Nicht jetzt",
+    "nudgeTitle": "Du buchst {{trade}} oft.",
+    "nudgeSaving": "Ein Monatsplan spart dir etwa {{saving}} im Monat: {{plan}} kostet {{price}} im Monat.",
+    "nudgeNeutral": "Ein Monatsplan könnte zu dir passen: {{plan}} kostet {{price}} im Monat.",
+    "seePlans": "Pläne ansehen",
+    "usually": "Meist {{every}}",
+    "everyWeeks_one": "jede Woche",
+    "everyWeeks_other": "alle {{count}} Wochen",
+    "everyDays_one": "jeden Tag",
+    "everyDays_other": "alle {{count}} Tage",
+    "weeks_one": "{{count}} Woche",
+    "weeks_other": "{{count}} Wochen",
+    "days_one": "{{count}} Tag",
+    "days_other": "{{count}} Tagen"
+  },
   "category": {
     "pros_one": "{{count}} geprüfter Pro",
     "pros_other": "{{count}} geprüfte Pros",
@@ -1832,7 +1851,22 @@
       "orderHint": "Kunden sehen veröffentlichte Gewerke in dieser Reihenfolge. Verschiebe ein Gewerk mit den Pfeilen.",
       "moveUp": "{{name}} nach oben",
       "moveDown": "{{name}} nach unten",
-      "moved": "{{name}} verschoben."
+      "moved": "{{name}} verschoben.",
+      "repeat": {
+        "none": "Wird nicht erneut vorgeschlagen",
+        "every": "Wird erneut vorgeschlagen: {{every}}",
+        "season": "{{from}} – {{to}}",
+        "edit": "Wiederholung von {{name}} bearbeiten",
+        "saved": "Gespeichert. Die Startseite schlägt es ab jetzt vor.",
+        "days": "Erneut vorschlagen nach (Tagen, optional)",
+        "daysInvalid": "Gib eine ganze Zahl von {{min}} bis {{max}} Tagen ein oder lass das Feld leer.",
+        "hint": "Kundinnen und Kunden sehen eine Karte „Erneut buchen?“, sobald so viele Tage seit der letzten Buchung vergangen sind.",
+        "from": "Saison von",
+        "to": "Saison bis",
+        "allYear": "Ganzjährig",
+        "seasonInvalid": "Wähle beide Monate der Saison oder bei beiden „Ganzjährig“.",
+        "save": "Speichern"
+      }
     },
     "areas": {
       "title": "Gebiete",

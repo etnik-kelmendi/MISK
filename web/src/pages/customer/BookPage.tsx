@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { useMarket } from '../../api/MarketContext';
 import type { Service } from '../../api/types';
 import { Icon } from '../../components/Icon';
@@ -9,6 +9,7 @@ import { EMPTY_DETAILS, JobDetailsStep, type Details } from './JobDetailsStep';
 import { ChooseTimeStep, type When } from './ChooseTimeStep';
 import { ReviewPayStep } from './ReviewPayStep';
 import { PickedProChip, PRO_PARAM, usePickedPro } from './PickedPro';
+import { readPrefill } from '../../lib/repeat';
 
 export function BookPage() {
   const { t } = useTranslation();
@@ -16,7 +17,9 @@ export function BookPage() {
   const [params, setParams] = useSearchParams();
   const market = useMarket();
   const [step, setStep] = useState<'details' | 'time' | 'review'>('details');
-  const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
+  // "Book again" on Home starts from the last booking's size and address (D143).
+  const location = useLocation();
+  const [details, setDetails] = useState<Details>(() => ({ ...EMPTY_DETAILS, ...readPrefill(location.state) }));
   const [when, setWhen] = useState<When | null>(null);
 
   // One or more services of one trade (D68): /book?services=a,b, or /book/a from older links.

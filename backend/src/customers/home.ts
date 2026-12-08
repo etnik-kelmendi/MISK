@@ -5,6 +5,7 @@ import type { Queryable } from '../db.js';
 import { notFound } from '../errors.js';
 import { uuidParams } from '../http.js';
 import { planSizePrice } from '../subscriptions/service.js';
+import { dismissPlanNudge, dismissSuggestion, planNudge, repeatSuggestions } from './repeat.js';
 
 /** "Top rated near you" lists at most this many pros (D89). */
 export const HOME_PROS_LIMIT = 6;
@@ -97,15 +98,39 @@ export async function cheapestPlan(db: Queryable): Promise<{ id: string; name: s
   return plan ? { id: plan.id, name: plan.name, categoryId: plan.categoryId, fromCents: planSizePrice(plan.priceCents, 'S') } : null;
 }
 
-/** The customer Home page (D89): the plans banner and "Top rated near you" for the selected address. */
+/** The customer Home page (D89): the plans banner and "Top rated near you" for the selected address, and the smarter "Book again" cards (D143). */
 export async function homeRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards } = ctx;
 
   app.get('/home', { preHandler: guards.customer }, async (request) => {
     const customerId = currentUser(request).id;
-    const [plan, pros] = await Promise.all([cheapestPlan(pool), topProsNear(pool, customerId)]);
-    return { plan, pros };
+    const [plan, pros, repeat, nudge] = await Promise.all([
+      cheapestPlan(pool),
+      topProsNear(pool, customerId),
+      repeatSuggestions(pool, customerId, ctx.config.timezone),
+      planNudge(pool, customerId),
+    ]);
+    return { plan, pros, repeatSuggestions: repeat, planNudge: nudge };
   });
+
+  // "Not now" on a repeat suggestion or the plan nudge (D143): remembered until the next completed booking.
+  app.post<{ Params: { id: string } }>(
+    '/home/repeat-suggestions/:id/dismiss',
+    { preHandler: guards.customer, schema: { params: uuidParams } },
+    async (request, reply) => {
+      if (!(await dismissSuggestion(pool, currentUser(request).id, request.params.id))) throw notFound('service_not_found');
+      return reply.code(204).send();
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/home/plan-nudge/:id/dismiss',
+    { preHandler: guards.customer, schema: { params: uuidParams } },
+    async (request, reply) => {
+      if (!(await dismissPlanNudge(pool, currentUser(request).id, request.params.id))) throw notFound('trade_not_found');
+      return reply.code(204).send();
+    },
+  );
 
   app.get<{ Params: { id: string } }>('/home/pros/:id', { preHandler: guards.customer, schema: { params: uuidParams } }, async (request) => {
     const pro = await proCard(pool, currentUser(request).id, request.params.id);

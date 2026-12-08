@@ -540,6 +540,8 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
                            AND x.funded_by = 'customer'), 0)::int
            END AS "totalCents",
            pu.first_name AS "proName", c.slug AS "categorySlug", c.icon AS "categoryIcon", c.active AS "categoryActive",
+           -- How often the service usually repeats, for "Usually every 2 weeks" beside Book again (D143).
+           (SELECT min(s.repeat_days) FROM booking_services bs JOIN services s ON s.id = bs.service_id WHERE bs.booking_id = b.id) AS "repeatDays",
            (b.status = 'completed' AND NOT EXISTS (SELECT 1 FROM ratings r WHERE r.booking_id = b.id)) AS "canRate",
            (b.status = 'completed' OR (b.status = 'cancelled' AND (b.late_cancel OR b.no_show_at IS NOT NULL))) AS "hasReceipt",
            (b.status = 'completed' AND b.payment_status = 'held' AND b.problem_reported_at IS NULL

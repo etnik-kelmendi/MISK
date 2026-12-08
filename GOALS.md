@@ -167,6 +167,35 @@ sequenceDiagram
     end
     Note over A: not paid in 30 minutes: expired, hold released, card never on
     C-->>C: copies or shares GIFT-XXXX-XXXX
+## Smarter Book again (D143)
+
+Goal: customers are reminded to book a service again when it is due, in the right season, and customers who book one
+trade a lot are told about a monthly plan for it, without nagging and without claiming savings that are not there.
+
+Success criteria: a service is suggested only when its repeat interval has passed (counted in market days), it is in
+season in the market time zone, the customer has no open booking of it and no running plan of its trade, and the
+service and trade are still on sale; at most two cards, most overdue first; Book again opens the booking flow with the
+size and address of the last booking; "Not now" is kept on the server until the next completed booking of that service
+or trade; the plan nudge needs three completed bookings of one trade in 90 days, no running plan of it and a published
+plan, and names a saving only when the plan costs less than the customer paid a month; the team sets the interval and
+season per service in the Catalogue with checks (7 to 365 days, both months or none); past bookings say "Usually every
+N weeks" when the service has an interval.
+
+```mermaid
+flowchart TD
+    Team["Control panel, Catalogue:<br/>repeat_days + season per service"] --> Svc[(services)]
+    Done["Completed bookings"] --> Calc
+    Svc --> Calc["GET /home: repeatSuggestions + planNudge"]
+    Calc --> Rules{"Due, in season, no open booking,<br/>no running plan, still on sale?"}
+    Rules -- yes --> Card["Home card: Time for Lawn mowing again?"]
+    Rules -- no --> None["No card"]
+    Done --> Often{"3+ bookings of one trade in 90 days,<br/>no running plan, published plan?"}
+    Often -- yes --> Nudge["Home card: monthly plan<br/>(saving only if truly cheaper)"]
+    Card -- Book again --> Flow["/book with size and address of the last booking"]
+    Nudge -- See plans --> Plans["/plans"]
+    Card -- Not now --> Dis[(repeat_dismissals)]
+    Nudge -- Not now --> Dis
+    Dis -. "hidden until the next completed booking" .-> Calc
 ```
 
 ## Goals and dependencies

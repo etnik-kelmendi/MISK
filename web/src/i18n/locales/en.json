@@ -371,6 +371,25 @@
     "book": "Book {{name}}",
     "yourPro": "your pro"
   },
+  "repeat": {
+    "title": "Suggestions for you",
+    "suggestTitle": "Time for {{service}} again?",
+    "suggestText": "Last done {{ago}} ago at {{address}}.",
+    "notNow": "Not now",
+    "nudgeTitle": "You book {{trade}} often.",
+    "nudgeSaving": "A monthly plan saves you about {{saving}} a month: {{plan}} is {{price}} a month.",
+    "nudgeNeutral": "A monthly plan could suit you: {{plan}} is {{price}} a month.",
+    "seePlans": "See plans",
+    "usually": "Usually {{every}}",
+    "everyWeeks_one": "every week",
+    "everyWeeks_other": "every {{count}} weeks",
+    "everyDays_one": "every day",
+    "everyDays_other": "every {{count}} days",
+    "weeks_one": "{{count}} week",
+    "weeks_other": "{{count}} weeks",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
+  },
   "category": {
     "pros_one": "{{count}} verified pro",
     "pros_other": "{{count}} verified pros",
@@ -1832,7 +1851,22 @@
       "orderHint": "Customers see published trades in this order. Use the arrows to move a trade.",
       "moveUp": "Move {{name}} up",
       "moveDown": "Move {{name}} down",
-      "moved": "Moved {{name}}."
+      "moved": "Moved {{name}}.",
+      "repeat": {
+        "none": "Not suggested again",
+        "every": "Suggested again {{every}}",
+        "season": "{{from}} – {{to}}",
+        "edit": "Edit repeat of {{name}}",
+        "saved": "Saved. Home suggests it from now on.",
+        "days": "Suggest again after (days, optional)",
+        "daysInvalid": "Enter a whole number of days from {{min}} to {{max}}, or leave it empty.",
+        "hint": "Customers see a \"Book again?\" card once this many days have passed since their last booking.",
+        "from": "Season from",
+        "to": "Season to",
+        "allYear": "All year",
+        "seasonInvalid": "Choose both months of the season, or All year for both.",
+        "save": "Save"
+      }
     },
     "areas": {
       "title": "Areas",

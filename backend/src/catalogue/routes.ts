@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { currentUser } from '../auth/guard.js';
 import type { AppContext } from '../context.js';
-import { conflict, notFound } from '../errors.js';
+import { badRequest, conflict, notFound } from '../errors.js';
 import { isForeignKeyViolation, isUniqueViolation, uuidParams } from '../http.js';
 import { onlyRow, withTransaction, type Queryable } from '../db.js';
 import { cleanTranslations, translationsSchema, type ContentTranslations } from '../i18n/content.js';
@@ -55,6 +55,7 @@ export const ICONS = ['leaf', 'hammer', 'drop', 'bolt', 'sparkle', 'brush', 'wre
 const SERVICE_COLUMNS = `s.id, s.category_id AS "categoryId", s.name, s.description, s.price_cents AS "priceCents",
   s.duration_minutes AS "durationMinutes", s.size_small_pct AS "sizeSmallPct", s.size_medium_pct AS "sizeMediumPct",
   s.size_large_pct AS "sizeLargePct", s.sort_order AS "sortOrder", s.active, s.pricing, s.tasks,
+  s.repeat_days AS "repeatDays", s.season_from AS "seasonFrom", s.season_to AS "seasonTo",
   s.created_at > now() - make_interval(days => ${NEW_SERVICE_DAYS}) AS "isNew"`;
 /** The control panel also edits each service's German and Albanian (D131). */
 const ADMIN_SERVICE_COLUMNS = `${SERVICE_COLUMNS}, s.translations`;
@@ -95,6 +96,10 @@ const serviceProperties = {
     maxItems: MAX_SERVICE_TASKS,
     items: { type: 'string', minLength: 1, maxLength: MAX_TASK_LENGTH, pattern: '\\S' },
   },
+  // How often the service usually repeats, and the months it is suggested again in (D143); null clears them.
+  repeatDays: { anyOf: [{ type: 'integer', minimum: 7, maximum: 365 }, { type: 'null' }] },
+  seasonFrom: { anyOf: [{ type: 'integer', minimum: 1, maximum: 12 }, { type: 'null' }] },
+  seasonTo: { anyOf: [{ type: 'integer', minimum: 1, maximum: 12 }, { type: 'null' }] },
   // Name, description and tasks in German and Albanian (D131); tasks keyed by their English text.
   translations: translationsSchema({ name: 80, description: 300, tasks: { max: MAX_SERVICE_TASKS, length: MAX_TASK_LENGTH } }),
 } as const;
@@ -121,8 +126,18 @@ type ServiceBody = {
   active?: boolean;
   pricing?: 'fixed' | 'hourly';
   tasks?: string[];
+  repeatDays?: number | null;
+  seasonFrom?: number | null;
+  seasonTo?: number | null;
   translations?: ContentTranslations;
 };
+
+/** A season needs both its first and its last month, or neither for all year (D143). */
+export function checkSeason(from: number | null, to: number | null): void {
+  if ((from === null) !== (to === null)) {
+    throw badRequest('season_incomplete');
+  }
+}
 
 /** Trims each task and drops repeats, keeping the order the team gave. */
 export function normalizeTasks(tasks: string[]): string[] {
@@ -151,6 +166,9 @@ const SERVICE_FIELDS: Record<string, string> = {
   active: 'active',
   pricing: 'pricing',
   tasks: 'tasks',
+  repeatDays: 'repeat_days',
+  seasonFrom: 'season_from',
+  seasonTo: 'season_to',
   translations: 'translations',
 };
 
@@ -434,12 +452,14 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
     async (request, reply) => {
       const b = request.body;
       const tasks = normalizeTasks(b.tasks ?? []);
+      checkSeason(b.seasonFrom ?? null, b.seasonTo ?? null);
       try {
         const service = await withTransaction(pool, async (client) => {
           const result = await client.query<{ id: string }>(
           `INSERT INTO services AS s (category_id, name, description, price_cents, duration_minutes,
-             size_small_pct, size_medium_pct, size_large_pct, sort_order, active, pricing, tasks, translations)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${ADMIN_SERVICE_COLUMNS}`,
+             size_small_pct, size_medium_pct, size_large_pct, sort_order, active, pricing, tasks, translations,
+             repeat_days, season_from, season_to)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING ${ADMIN_SERVICE_COLUMNS}`,
           [
             b.categoryId,
             b.name.trim(),
@@ -454,6 +474,9 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
             b.pricing ?? 'fixed',
             tasks,
             cleanTranslations(b.translations, tasks),
+            b.repeatDays ?? null,
+            b.seasonFrom ?? null,
+            b.seasonTo ?? null,
           ],
           );
           const row = onlyRow(result);
@@ -544,13 +567,20 @@ export async function catalogueRoutes(app: FastifyInstance, ctx: AppContext) {
             active: boolean;
             tasks: string[];
             translations: ContentTranslations;
-          }>('SELECT category_id, price_cents, active, tasks, translations FROM services WHERE id = $1 AND removed_at IS NULL FOR UPDATE', [
+            season_from: number | null;
+            season_to: number | null;
+          }>('SELECT category_id, price_cents, active, tasks, translations, season_from, season_to FROM services WHERE id = $1 AND removed_at IS NULL FOR UPDATE', [
             request.params.id,
           ]);
           const old = before.rows[0];
           if (!old) {
             throw notFound();
           }
+          // The season is both months or none, counting the one this change leaves as it was (D143).
+          checkSeason(
+            request.body.seasonFrom === undefined ? old.season_from : request.body.seasonFrom,
+            request.body.seasonTo === undefined ? old.season_to : request.body.seasonTo,
+          );
           // Task translations follow the English tasks (D131): new translations are kept for the tasks the service has,
           // and changed tasks drop the translations of the tasks they no longer list.
           const translations =

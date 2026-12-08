@@ -15,6 +15,7 @@ import { euro } from '../../lib/format';
 import { AddressSheet, useAddresses } from './Addresses';
 import { CATEGORY_COLORS } from './categoryColors';
 import { HomeSearch } from './HomeSearch';
+import { RepeatCards } from './RepeatCards';
 
 /** "morning", "afternoon" or "evening" at this moment in the market's time zone. */
 export function partOfDay(timeZone: string, now = new Date()): 'morning' | 'afternoon' | 'evening' {
@@ -99,8 +100,8 @@ function MessagesButton() {
 }
 
 /**
- * Home (D89), as in the design from top to bottom: greeting, the selected address, search, the plans banner,
- * the trades and the top-rated pros near the selected address. The menu is the shell's.
+ * Home (D89), as in the design from top to bottom: greeting, the selected address, search, "Book again?" cards (D143),
+ * the plans banner, the trades and the top-rated pros near the selected address. The menu is the shell's.
  */
 export function HomePage() {
   const { t } = useTranslation();
@@ -114,6 +115,8 @@ export function HomePage() {
   const list = addresses.state.status === 'ready' ? addresses.state.data : null;
   const selected = list?.addresses.find((address) => address.selected) ?? null;
   const plan = home.state.status === 'ready' ? home.state.data.plan : null;
+  const repeat = home.state.status === 'ready' ? home.state.data.repeatSuggestions ?? [] : [];
+  const nudge = home.state.status === 'ready' ? home.state.data.planNudge ?? null : null;
 
   function addressChanged() {
     addresses.reload();
@@ -143,6 +146,8 @@ export function HomePage() {
       {sheetOpen && list && <AddressSheet list={list} onChanged={addressChanged} onClose={() => setSheetOpen(false)} />}
 
       <HomeSearch categories={market.categories} />
+
+      <RepeatCards suggestions={repeat} nudge={nudge} onChanged={home.reload} />
 
       {plan && (
         <Link to="/plans" className="promo">
