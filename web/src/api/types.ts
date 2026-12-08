@@ -315,7 +315,8 @@ export interface PromoCheck {
   categoryName?: string | null;
 }
 
-export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up';
+/** 'refunded': a gift card a customer bought whose money the team gave back (D142). */
+export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up' | 'refunded';
 
 /** A promo code in Settings (D139). */
 export interface AdminPromoCode {
@@ -338,6 +339,47 @@ export interface AdminPromoCode {
   status: PromoStatus;
   createdAt: string;
   createdBy: string | null;
+  /** A gift card a customer bought in the app (D142): the buyer's first name, when it was paid, and whether it can be refunded (unused). */
+  bought?: boolean;
+  boughtBy?: string | null;
+  paidAt?: string | null;
+  refundable?: boolean;
+}
+
+/**
+ * A gift card the customer bought (D142): 'pending' while the payment is under way, 'unpaid' when it never was, then
+ * 'unused', 'used', 'expired' (its last day passed), 'off' (MISK turned it off) or 'refunded'.
+ */
+export type GiftCardStatus = 'pending' | 'unpaid' | 'unused' | 'used' | 'expired' | 'off' | 'refunded';
+
+export interface GiftCard {
+  id: string;
+  /** Only once it is paid. */
+  code: string | null;
+  categoryId: string;
+  categoryName: string;
+  amountCents: number;
+  recipientName: string | null;
+  message: string | null;
+  status: GiftCardStatus;
+  /** The last try to pay was refused; it can still be finished within 30 minutes. */
+  paymentFailed: boolean;
+  /** The last day it can be used, YYYY-MM-DD in the market's time zone; only once it is paid. */
+  expiresOn: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+/** What `GET /gift-cards/:id/receipt` answers. */
+export interface GiftCardReceipt {
+  id: string;
+  code: string;
+  categoryName: string;
+  amountCents: number;
+  recipientName: string | null;
+  paidAt: string;
+  refundedAt: string | null;
+  paymentMethod: { brand: string; last4: string | null; wallet: string | null } | null;
 }
 
 export interface CustomerBooking extends BookingBase, Money {

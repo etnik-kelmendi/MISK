@@ -274,7 +274,16 @@
     "promo_wrong_trade": "Kjo kartë dhuratë është për një shërbim tjetër.",
     "gift_card_amount_invalid": "Një kartë dhuratë vlen nga 5 € deri në 500 €.",
     "gift_card_trade_required": "Zgjidh shërbimin për të cilin vlen karta dhuratë.",
-    "gift_card_expiry_far": "Dita e fundit mund të jetë më së shumti 3 vjet nga sot."
+    "gift_card_expiry_far": "Dita e fundit mund të jetë më së shumti 3 vjet nga sot.",
+    "gift_card_text_invalid": "Emri duhet të ketë deri në 40 shkronja në një rresht dhe mesazhi deri në 200, si tekst i thjeshtë.",
+    "gift_cards_customers_only": "Kartat dhuratë janë për llogaritë e klientëve.",
+    "gift_card_not_found": "Kjo kartë dhuratë nuk u gjet.",
+    "gift_card_not_paid": "Kjo kartë dhuratë nuk është paguar.",
+    "gift_card_pending_limit": "Ke 5 karta dhuratë që presin pagesën. Përfundo njërën, ose prit 30 minuta, para se të blesh një tjetër.",
+    "gift_card_daily_limit": "Ke blerë sa më shumë karta dhuratë që lejohen për një ditë. Provo përsëri nesër.",
+    "gift_card_payment_failed": "Pagesa nuk u krye. Nuk u tarifua asgjë. Provo përsëri.",
+    "gift_card_not_refundable": "Mund të rimbursohet vetëm një kartë dhuratë e paguar që nuk është rimbursuar ende.",
+    "gift_card_used": "Kjo kartë dhuratë u përdor për një rezervim, prandaj nuk mund të rimbursohet."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -2159,7 +2168,8 @@
           "promo_turned_off": "Çaktivizoi kodin promocional {{code}}",
           "promo_turned_on": "Aktivizoi kodin promocional {{code}}",
           "referral_credit": "Ndryshoi kredinë për ftesën e miqve nga {{from}} në {{to}}",
-          "gift_card_created": "Krijoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})"
+          "gift_card_created": "Krijoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})",
+          "gift_card_refunded": "Rimbursoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})"
         },
         "requests": "Kërkesat për llogari",
         "online": "Online tani",
@@ -2737,7 +2747,8 @@
         "active": "Aktiv",
         "off": "Joaktiv",
         "expired": "Skaduar",
-        "used_up": "Përdorur plotësisht"
+        "used_up": "Përdorur plotësisht",
+        "refunded": "E rimbursuar"
       },
       "turnOff": "Çaktivizo",
       "turnOn": "Aktivizo",
@@ -2774,7 +2785,15 @@
       "codeOptional": "Kodi (opsional)",
       "codeOptionalHint": "Lëre bosh për të marrë një kod si GIFT-ABCD-EFGH.",
       "giftRules": "Një kartë dhuratë e heq shumën e saj një herë nga një rezervim i vetëm në shërbimin e saj: klienti i parë që e përdor e shter. Pjesa që një rezervim nuk mund ta marrë nuk ruhet. E paguan MISK: profesionistët marrin pjesën e tyre nga çmimi i plotë. Një rezervim i anuluar pa pagesë e kthen kartën.",
-      "createGift": "Krijo kartën dhuratë"
+      "createGift": "Krijo kartën dhuratë",
+      "bought": "Blerë nga {{name}}, paguar më {{date}}",
+      "refund": "Rimburso",
+      "refundLabel": "Rimburso {{code}}",
+      "refundTitle": "Të rimbursohet karta dhuratë {{code}}?",
+      "refundText": "{{amount}} kthehen në kartën me të cilën pagoi {{name}}, dhe kodi nuk vlen më. Kjo nuk mund të zhbëhet.",
+      "refundConfirm": "Rimburso {{amount}}",
+      "refunding": "Duke rimbursuar…",
+      "refunded": "Karta dhuratë {{code}} u rimbursua."
     }
   },
   "signUp": {
@@ -3866,6 +3885,7 @@
     "favourites": "Profesionistët e preferuar",
     "becomePro": "Bëhu profesionist",
     "invite": "Fto miqtë",
+    "giftCards": "Kartat dhuratë",
     "sameAccount": "E njëjta llogari",
     "help": "Ndihmë dhe mbështetje",
     "legal": "Kushtet dhe privatësia",
@@ -4443,5 +4463,74 @@
     "line": "Karta dhuratë {{code}}",
     "removeLabel": "Hiq kartën dhuratë {{code}}",
     "applied": "Kartë dhuratë prej {{amount}} për {{trade}}: {{used}} zbritje për këtë rezervim. Pjesa që ky rezervim nuk mund ta marrë nuk ruhet."
+  },
+  "giftCards": {
+    "title": "Kartat dhuratë",
+    "intro": "Dhuro ndihmë në shtëpi. Kodi e zbret shumën e tij nga një rezervim në shërbimin që zgjedh.",
+    "buyTitle": "Bli një kartë dhuratë",
+    "trade": "Shërbimi",
+    "amount": "Shuma",
+    "otherAmount": "Shumë tjetër (5 € deri në 500 €)",
+    "otherPick": "Tjetër",
+    "recipient": "Për kë është? (opsionale)",
+    "recipientHint": "Emri i tyre, i ruajtur me kartën.",
+    "message": "Një mesazh i shkurtër (opsionale)",
+    "messageCount": "{{count}} nga 200",
+    "summary": "Kartë dhuratë për {{trade}}",
+    "noFee": "Pa tarifë shërbimi",
+    "total": "Totali",
+    "pay": "Paguaj {{amount}}",
+    "paying": "Duke paguar…",
+    "payTitle": "Paguaj kartën dhuratë",
+    "problem": {
+      "trade": "Zgjidh shërbimin.",
+      "amount": "Shkruaj një shumë nga 5 € deri në 500 €, në euro të plota ose me cent.",
+      "recipient": "Emri duhet të ketë deri në 40 shkronja, në një rresht.",
+      "message": "Mesazhi duhet të ketë deri në 200 shkronja.",
+      "form": "Kontrollo fillimisht të dhënat më sipër."
+    },
+    "waiting": "Duke përfunduar pagesën…",
+    "waitingText": "Kjo zgjat pak sekonda. Mund ta lësh këtë faqe: karta jote shfaqet te Kartat e tua dhuratë sapo të paguhet.",
+    "failed": "Pagesa nuk u përfundua. Nuk u tarifua asgjë.",
+    "tryAgain": "Provo përsëri",
+    "ready": "Karta jote dhuratë është gati",
+    "readyText": "{{amount}} për {{trade}}",
+    "codeLabel": "Kodi i kartës dhuratë",
+    "copy": "Kopjo kodin",
+    "share": "Ndaj",
+    "copied": "Kodi u kopjua.",
+    "copyByHand": "Kopjimi nuk u lejua këtu. Kodi është i përzgjedhur: kopjoje me dorë.",
+    "shareTitle": "Një kartë dhuratë MISK",
+    "shareText": "Një kartë dhuratë MISK për {{trade}}, me vlerë {{amount}}. Shkruaj kodin {{code}} te Kodi promocional në „Rishiko dhe paguaj“. Dita e fundit: {{date}}.",
+    "lastDay": "Dita e fundit: {{date}}",
+    "howTo": "Si përdoret: rezervo {{trade}} në aplikacionin MISK dhe shkruaj kodin te Kodi promocional në „Rishiko dhe paguaj“. Vlen një herë.",
+    "buyAnother": "Bli një tjetër",
+    "yours": "Kartat e tua dhuratë",
+    "none": "Ende nuk ke blerë asnjë kartë dhuratë.",
+    "forName": "Për {{name}}",
+    "waitingCode": "Kodi pas pagesës",
+    "status": {
+      "pending": "Pret pagesën",
+      "unpaid": "E papaguar",
+      "unused": "E papërdorur",
+      "used": "E përdorur",
+      "expired": "E skaduar",
+      "off": "E çaktivizuar",
+      "refunded": "E rimbursuar"
+    },
+    "receipt": {
+      "open": "Fatura",
+      "openLabel": "Fatura për kartën dhuratë {{code}}",
+      "title": "Fatura e kartës dhuratë",
+      "line": "Kartë dhuratë {{code}}",
+      "trade": "Shërbimi",
+      "for": "Për",
+      "paidOn": "Paguar më",
+      "paidWith": "Paguar me",
+      "cardEnding": "{{brand}} që mbaron me {{last4}}",
+      "refundedOn": "Rimbursuar më {{date}}",
+      "total": "Totali i paguar",
+      "noFee": "Pa tarifë shërbimi."
+    }
   }
 }

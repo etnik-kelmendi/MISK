@@ -950,6 +950,22 @@ async function fill(
     [finance, at(5), 'fees', 'gift_card_created', { code: 'GIFT-GRDN-2026', amount: 2500, trade: 'Gardening' }],
     [finance, at(5), 'fees', 'gift_card_created', { code: 'GIFT-CLEAN-2026', amount: 4000, trade: 'Cleaning' }],
   );
+  // A gift card bought in the app (D142): Sara paid €50 for a Cleaning card for her mum ten days ago; it is not used yet.
+  await db.query(
+    `WITH card AS (
+       INSERT INTO promo_codes (code, kind, discount_kind, discount_value, expires_on, usage_limit, category_id, active, created_at)
+       SELECT 'GIFT-MUMS-K7QP', 'gift_card', 'amount', 5000, ((now() AT TIME ZONE $2)::date - 10 + interval '3 years')::date, 1, c.id,
+         true, now() - interval '10 days'
+       FROM categories c WHERE c.slug = 'cleaning'
+       RETURNING id, category_id)
+     INSERT INTO gift_card_purchases (buyer_id, promo_code_id, category_id, amount_cents, recipient_name, message, status,
+       payment_choice, payment_intent_id, charge_id, payment_method_brand, payment_method_last4, created_at, paid_at)
+     SELECT $1, card.id, card.category_id, 5000, 'Mum', 'Happy birthday! A spotless flat on me.', 'paid',
+       'card', 'pi_seed_giftcard', 'ch_seed_giftcard', 'visa', '4242', now() - interval '10 days', now() - interval '10 days'
+     FROM card`,
+    [customerIds.get('sara'), tz],
+  );
+  intents.push({ id: 'pi_seed_giftcard', amountCents: 5000, status: 'captured' });
   // Referrals (D140): Sara invited Tom, whose first job was charged (so Sara has €10 credit for her next booking),
   // and Lea, who has not booked yet. Each friend got their own €10 on signing up.
   const referral = async (friend: string, daysAgo: number, rewardedDaysAgo: number | null) => {

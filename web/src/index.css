@@ -1373,6 +1373,9 @@ ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .blocker-line { align-items: flex-start; }
 /* Pro Week, Availability and Earnings (D99) */
 .stack-tight { display: grid; gap: 6px; }
+/* Profile, Gift cards (D142): a bought card with its status and receipt link on the right. */
+.gift-card-row { align-items: flex-start; gap: 12px; }
+.gift-card-side { display: grid; gap: 4px; justify-items: end; }
 .flex-none { flex: none; }
 .row.top { align-items: flex-start; }
 .job.one { box-shadow: inset 3px 0 0 var(--brand), 0 1px 3px rgba(15, 26, 21, 0.06); }

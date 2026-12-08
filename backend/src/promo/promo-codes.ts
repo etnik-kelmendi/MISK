@@ -27,7 +27,7 @@ export const MAX_GIFT_CENTS = 50_000;
 export const MAX_GIFT_YEARS = 3;
 /** Letters and digits without the ones people mix up (0/O, 1/I/L), for the codes the server makes. */
 const GIFT_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const GIFT_CODE_TRIES = 10;
+export const GIFT_CODE_TRIES = 10;
 
 export const DISCOUNT_KINDS = ['percent', 'amount'] as const;
 export type DiscountKind = (typeof DISCOUNT_KINDS)[number];
@@ -141,7 +141,8 @@ async function countCheck(db: Queryable, customerId: string): Promise<void> {
   if (attempt.overLimit) throw new ApiError(429, 'too_many_attempts');
 }
 
-export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up';
+/** 'refunded': a gift card a customer bought whose money the team gave back (D142). */
+export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up' | 'refunded';
 
 interface AdminPromoRow extends PromoCode {
   used: number;
@@ -151,16 +152,25 @@ interface AdminPromoRow extends PromoCode {
   createdBy: string | null;
   /** The trade of a gift card (D141). */
   categoryName: string | null;
+  /** A gift card a customer bought in the app (D142): its purchase's state, the buyer's first name and when it was paid. */
+  purchaseStatus: 'paid' | 'refunded' | null;
+  boughtBy: string | null;
+  paidAt: string | null;
 }
 
-function statusOf(row: Pick<AdminPromoRow, 'active' | 'expired' | 'used' | 'usageLimit'>): PromoStatus {
+function statusOf(row: Pick<AdminPromoRow, 'active' | 'expired' | 'used' | 'usageLimit' | 'purchaseStatus'>): PromoStatus {
+  if (row.purchaseStatus === 'refunded') return 'refunded';
   if (!row.active) return 'off';
   if (row.expired) return 'expired';
   if (row.used >= row.usageLimit) return 'used_up';
   return 'active';
 }
 
-async function adminPromos(db: Queryable, timezone: string, id?: string) {
+/**
+ * The codes as Settings lists them. A bought gift card (D142) is listed once it is paid, with who bought it; one still
+ * waiting for its payment, or never paid, is not a card yet.
+ */
+export async function adminPromos(db: Queryable, timezone: string, id?: string) {
   const rows = await db.query<AdminPromoRow>(
     `SELECT ${PROMO_COLUMNS}, p.created_at AS "createdAt",
        p.expires_on < (now() AT TIME ZONE $1)::date AS expired,
@@ -168,13 +178,21 @@ async function adminPromos(db: Queryable, timezone: string, id?: string) {
        (SELECT COALESCE(sum(b.promo_discount_cents), 0)::int FROM bookings b
          WHERE b.promo_code_id = p.id AND b.payment_status = 'captured') AS "discountGivenCents",
        COALESCE(NULLIF(concat_ws(' ', u.first_name, u.last_name), ''), u.email, u.username) AS "createdBy",
-       cat.name AS "categoryName"
+       cat.name AS "categoryName",
+       gp.status AS "purchaseStatus", bu.first_name AS "boughtBy", gp.paid_at AS "paidAt"
      FROM promo_codes p LEFT JOIN users u ON u.id = p.created_by LEFT JOIN categories cat ON cat.id = p.category_id
-     ${id ? 'WHERE p.id = $2' : ''}
+       LEFT JOIN gift_card_purchases gp ON gp.promo_code_id = p.id LEFT JOIN users bu ON bu.id = gp.buyer_id
+     WHERE (gp.id IS NULL OR gp.status IN ('paid', 'refunded')) ${id ? 'AND p.id = $2' : ''}
      ORDER BY p.created_at DESC, p.code`,
     id ? [timezone, id] : [timezone],
   );
-  return rows.rows.map(({ expired, ...row }) => ({ ...row, status: statusOf({ ...row, expired }) }));
+  return rows.rows.map(({ expired, ...row }) => ({
+    ...row,
+    status: statusOf({ ...row, expired }),
+    bought: row.purchaseStatus !== null,
+    // Only a bought card nobody has used can be refunded (D142).
+    refundable: row.purchaseStatus === 'paid' && row.used === 0,
+  }));
 }
 
 interface CheckBody {
@@ -372,6 +390,13 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
       const adminId = currentUser(request).id;
       const { active } = request.body;
       await withTransaction(pool, async (client) => {
+        // A bought gift card works only while its payment stands (D142): never turned on before it is paid or after a refund.
+        const purchase = await client.query<{ status: string }>(
+          'SELECT status FROM gift_card_purchases WHERE promo_code_id = $1 FOR UPDATE',
+          [request.params.id],
+        );
+        const bought = purchase.rows[0];
+        if (active && bought && bought.status !== 'paid') throw conflict('gift_card_not_paid');
         const changed = await client.query<{ code: string; was: boolean }>(
           `UPDATE promo_codes p SET active = $2, updated_at = now()
            FROM (SELECT id, active AS was FROM promo_codes WHERE id = $1 FOR UPDATE) old

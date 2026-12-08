@@ -274,7 +274,16 @@
     "promo_wrong_trade": "This gift card is for another service.",
     "gift_card_amount_invalid": "A gift card is worth €5 to €500.",
     "gift_card_trade_required": "Choose the trade the gift card is for.",
-    "gift_card_expiry_far": "The last day can be at most 3 years from today."
+    "gift_card_expiry_far": "The last day can be at most 3 years from today.",
+    "gift_card_text_invalid": "Keep the name to 40 characters on one line and the message to 200, as plain text.",
+    "gift_cards_customers_only": "Gift cards are for customer accounts.",
+    "gift_card_not_found": "This gift card could not be found.",
+    "gift_card_not_paid": "This gift card is not paid.",
+    "gift_card_pending_limit": "You have 5 gift cards waiting for payment. Finish one, or wait 30 minutes, before buying another.",
+    "gift_card_daily_limit": "You have bought as many gift cards as you can in one day. Please try again tomorrow.",
+    "gift_card_payment_failed": "The payment did not go through. Nothing was charged. Please try again.",
+    "gift_card_not_refundable": "Only a paid gift card that was not refunded yet can be refunded.",
+    "gift_card_used": "This gift card was used on a booking, so it cannot be refunded."
   },
   "nav": {
     "customer": "Main menu",
@@ -2159,7 +2168,8 @@
           "promo_turned_off": "Turned off promo code {{code}}",
           "promo_turned_on": "Turned on promo code {{code}}",
           "referral_credit": "Changed the invite-a-friend credit from {{from}} to {{to}}",
-          "gift_card_created": "Created gift card {{code}} for {{amount}} ({{trade}})"
+          "gift_card_created": "Created gift card {{code}} for {{amount}} ({{trade}})",
+          "gift_card_refunded": "Refunded gift card {{code}} for {{amount}} ({{trade}})"
         },
         "requests": "Account requests",
         "online": "Online now",
@@ -2737,7 +2747,8 @@
         "active": "Active",
         "off": "Off",
         "expired": "Expired",
-        "used_up": "Used up"
+        "used_up": "Used up",
+        "refunded": "Refunded"
       },
       "turnOff": "Turn off",
       "turnOn": "Turn on",
@@ -2774,7 +2785,15 @@
       "codeOptional": "Code (optional)",
       "codeOptionalHint": "Leave empty to get a code like GIFT-ABCD-EFGH.",
       "giftRules": "A gift card takes its amount off one one-off booking in its trade, once: the first customer to use it uses it up. Any part of the amount a booking cannot take is not kept. MISK pays it: pros earn their share of the full price. A booking cancelled with nothing charged gives the card back.",
-      "createGift": "Create gift card"
+      "createGift": "Create gift card",
+      "bought": "Bought by {{name}}, paid {{date}}",
+      "refund": "Refund",
+      "refundLabel": "Refund {{code}}",
+      "refundTitle": "Refund gift card {{code}}?",
+      "refundText": "{{amount}} goes back to the card {{name}} paid with, and the code stops working. This cannot be undone.",
+      "refundConfirm": "Refund {{amount}}",
+      "refunding": "Refunding…",
+      "refunded": "Gift card {{code}} refunded."
     }
   },
   "signUp": {
@@ -3866,6 +3885,7 @@
     "favourites": "Favourite pros",
     "becomePro": "Become a pro",
     "invite": "Invite friends",
+    "giftCards": "Gift cards",
     "sameAccount": "Same account",
     "help": "Help & support",
     "legal": "Terms & privacy",
@@ -4443,5 +4463,74 @@
     "line": "Gift card {{code}}",
     "removeLabel": "Remove gift card {{code}}",
     "applied": "Gift card of {{amount}} for {{trade}}: {{used}} off this booking. Any part of the card this booking cannot take is not kept."
+  },
+  "giftCards": {
+    "title": "Gift cards",
+    "intro": "Give help at home. The code takes its amount off one booking in the service you choose.",
+    "buyTitle": "Buy a gift card",
+    "trade": "Service",
+    "amount": "Amount",
+    "otherAmount": "Other amount (€5 to €500)",
+    "otherPick": "Other",
+    "recipient": "Who is it for? (optional)",
+    "recipientHint": "Their first name, kept with the card.",
+    "message": "A short message (optional)",
+    "messageCount": "{{count}} of 200",
+    "summary": "Gift card for {{trade}}",
+    "noFee": "No service fee",
+    "total": "Total",
+    "pay": "Pay {{amount}}",
+    "paying": "Paying…",
+    "payTitle": "Pay for your gift card",
+    "problem": {
+      "trade": "Choose the service.",
+      "amount": "Enter an amount from €5 to €500, in whole euros or with cents.",
+      "recipient": "Keep the name to 40 characters, on one line.",
+      "message": "Keep the message to 200 characters.",
+      "form": "Check the details above first."
+    },
+    "waiting": "Finishing your payment…",
+    "waitingText": "This takes a few seconds. You can leave this page: your card appears in Your gift cards once it is paid.",
+    "failed": "The payment was not finished. Nothing was charged.",
+    "tryAgain": "Try again",
+    "ready": "Your gift card is ready",
+    "readyText": "{{amount}} for {{trade}}",
+    "codeLabel": "Gift card code",
+    "copy": "Copy code",
+    "share": "Share",
+    "copied": "Code copied.",
+    "copyByHand": "Copying was not allowed here. The code is selected: copy it by hand.",
+    "shareTitle": "A MISK gift card",
+    "shareText": "A MISK gift card for {{trade}}, worth {{amount}}. Enter the code {{code}} under Promo code on Review & pay. Last day: {{date}}.",
+    "lastDay": "Last day: {{date}}",
+    "howTo": "How to use it: book {{trade}} in the MISK app and enter the code under Promo code on Review & pay. It works once.",
+    "buyAnother": "Buy another",
+    "yours": "Your gift cards",
+    "none": "You have not bought a gift card yet.",
+    "forName": "For {{name}}",
+    "waitingCode": "Code once paid",
+    "status": {
+      "pending": "Waiting for payment",
+      "unpaid": "Not paid",
+      "unused": "Not used",
+      "used": "Used",
+      "expired": "Expired",
+      "off": "Turned off",
+      "refunded": "Refunded"
+    },
+    "receipt": {
+      "open": "Receipt",
+      "openLabel": "Receipt for gift card {{code}}",
+      "title": "Gift card receipt",
+      "line": "Gift card {{code}}",
+      "trade": "Service",
+      "for": "For",
+      "paidOn": "Paid on",
+      "paidWith": "Paid with",
+      "cardEnding": "{{brand}} ending {{last4}}",
+      "refundedOn": "Refunded on {{date}}",
+      "total": "Total paid",
+      "noFee": "No service fee."
+    }
   }
 }

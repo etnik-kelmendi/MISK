@@ -402,6 +402,7 @@ const KNOWN_ACTIONS = [
   'promo_turned_off',
   'promo_turned_on',
   'gift_card_created',
+  'gift_card_refunded',
   'zone_added',
   'zone_edited',
   'zone_live',

@@ -16,6 +16,7 @@ import { payoutScheduleTick } from './payments/payouts.js';
 import { bankPayoutTick } from './pros/earnings.js';
 import { timeWaitlistTick } from './bookings/time-waitlist.js';
 import { lateWarningTick } from './bookings/on-site.js';
+import { expireUnpaidGiftCards } from './promo/gift-card-purchases.js';
 import type { Senders } from './notifications/outbox.js';
 
 interface Job {
@@ -33,6 +34,7 @@ export function startWorkers(deps: BookingDeps, senders: Senders, log: FastifyBa
     { name: 'Sending messages (push, SMS, email)', everyMs: 3_000, run: () => dispatchOnce(deps.pool, senders, log) },
     { name: 'Offering jobs to pros', everyMs: 10_000, run: () => dispatchTick(deps) },
     { name: 'Dropping unpaid bookings', everyMs: 60_000, run: () => expireUnpaid(deps) },
+    { name: 'Closing gift card purchases not paid within 30 minutes', everyMs: 60_000, run: () => expireUnpaidGiftCards(deps) },
     { name: 'Warning customers when their pro runs more than 10 minutes late', everyMs: 60_000, run: () => lateWarningTick(deps) },
     { name: 'Settling completed jobs', everyMs: 60_000, run: () => settleTick(deps) },
     { name: 'Renewing card reservations before they run out', everyMs: 60 * 60_000, run: () => renewHoldsTick(deps) },
@@ -51,7 +53,7 @@ export function startWorkers(deps: BookingDeps, senders: Senders, log: FastifyBa
       run: async () => (await queueStandInPayouts(deps)) + (await paySubscriptionPayouts(deps)),
     },
     { name: 'Recording what each pro is paid on payout days', everyMs: 10 * 60_000, run: () => bankPayoutTick(deps) },
-    { name: 'Emailing people the copy of their data they asked for', everyMs: 60_000, run: () => dataExportTick(deps.pool, senders.email, log) },
+    { name: 'Emailing people the copy of their data they asked for', everyMs: 60_000, run: () => dataExportTick(deps.pool, senders.email, log, deps.config.timezone) },
     { name: 'Removing expired sign-in data', everyMs: 15 * 60_000, run: () => deleteExpiredRows(deps.pool) },
   ];
   const timers = jobs.map((job) => {

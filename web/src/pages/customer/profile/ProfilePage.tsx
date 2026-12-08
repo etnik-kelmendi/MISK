@@ -24,6 +24,7 @@ export const PROFILE_PATHS = {
   language: '/profile/language',
   becomePro: '/profile/become-a-pro',
   invite: '/profile/invite',
+  giftCards: '/profile/gift-cards',
   help: '/profile/help',
   legal: '/profile/terms',
 } as const;
@@ -113,6 +114,8 @@ export function ProfilePage() {
         <ul className="lgroup plist" aria-label={t('profile.misk')}>
           {/* Give €10, get €10 (D140): customers invite friends; a pro's code would give a friend nothing. */}
           {!isPro && <ProfileRow to={PROFILE_PATHS.invite} icon="gift" label={t('profile.invite')} />}
+          {/* Customers buy gift cards for a service (D142). */}
+          {!isPro && <ProfileRow to={PROFILE_PATHS.giftCards} icon="tag" label={t('profile.giftCards')} />}
           {!isPro && (
             <ProfileRow
               to={PROFILE_PATHS.becomePro}

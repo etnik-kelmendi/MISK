@@ -5,6 +5,7 @@ import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { AdminCategory, AdminPromoCode, PromoStatus } from '../../api/types';
 import { useResource } from '../../api/useResource';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorText } from '../../components/ErrorText';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
@@ -20,7 +21,7 @@ const MIN_GIFT_CENTS = 500;
 const MAX_GIFT_CENTS = 50_000;
 const MAX_GIFT_YEARS = 3;
 
-const STATUS_BADGE: Record<PromoStatus, string> = { active: 'g', off: 'grey', expired: 'grey', used_up: 'a' };
+const STATUS_BADGE: Record<PromoStatus, string> = { active: 'g', off: 'grey', expired: 'grey', used_up: 'a', refunded: 'grey' };
 
 type Kind = AdminPromoCode['kind'];
 type Field = 'code' | 'value' | 'expiresOn' | 'usageLimit' | 'categoryId';
@@ -278,6 +279,54 @@ function CreateForm({ onCreated }: { onCreated: (code: AdminPromoCode) => void }
   );
 }
 
+/**
+ * Refunding a gift card a customer bought (D142): asked first, as the money goes back and the code stops working for
+ * good. Only offered while nobody has used the card.
+ */
+function RefundButton({ code, onRefunded }: { code: AdminPromoCode; onRefunded: (code: AdminPromoCode) => void }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const refund = useAction();
+  const [asking, setAsking] = useState<HTMLElement | null>(null);
+  const amount = euro(code.value);
+
+  async function confirm() {
+    const result = await refund.run(() =>
+      api.post<{ promoCode: AdminPromoCode }>(`/admin/settings/promo-codes/${encodeURIComponent(code.id)}/refund`),
+    );
+    setAsking(null);
+    if (result) onRefunded(result.promoCode);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="abtn ghost"
+        disabled={refund.busy}
+        aria-label={t('admin.promo.refundLabel', { code: code.code })}
+        onClick={(event) => setAsking(event.currentTarget)}
+      >
+        {t('admin.promo.refund')}
+      </button>
+      <ErrorText error={refund.error} />
+      {asking && (
+        <ConfirmDialog
+          title={t('admin.promo.refundTitle', { code: code.code })}
+          cancelLabel={t('common.cancel')}
+          confirmLabel={refund.busy ? t('admin.promo.refunding') : t('admin.promo.refundConfirm', { amount })}
+          busy={refund.busy}
+          returnFocusTo={asking}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => void confirm()}
+        >
+          <p>{t('admin.promo.refundText', { amount, name: code.boughtBy ?? '' })}</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: (code: AdminPromoCode) => void }) {
   const { t } = useTranslation();
   const api = useApi();
@@ -296,6 +345,10 @@ function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: (code: 
             {' '}
             <span className="badge a">{t('admin.promo.types.gift_card')}</span>
             {code.categoryName && <span className="tiny muted block">{code.categoryName}</span>}
+            {/* Bought in the app by a customer (D142). */}
+            {code.bought && code.boughtBy && code.paidAt && (
+              <span className="tiny muted block">{t('admin.promo.bought', { name: code.boughtBy, date: longDate(code.paidAt, timezone) })}</span>
+            )}
           </>
         )}
       </td>
@@ -311,15 +364,21 @@ function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: (code: 
         <span className={`badge ${STATUS_BADGE[code.status]}`}>{t(`admin.promo.status.${code.status}`)}</span>
       </td>
       <td>
-        <button
-          type="button"
-          className="abtn ghost"
-          disabled={toggle.busy}
-          aria-label={t(code.active ? 'admin.promo.turnOffLabel' : 'admin.promo.turnOnLabel', { code: code.code })}
-          onClick={() => void setActive(!code.active)}
-        >
-          {code.active ? t('admin.promo.turnOff') : t('admin.promo.turnOn')}
-        </button>
+        <div className="row gap8">
+          {/* A refunded card stays off: its money is back with the buyer. */}
+          {code.status !== 'refunded' && (
+            <button
+              type="button"
+              className="abtn ghost"
+              disabled={toggle.busy}
+              aria-label={t(code.active ? 'admin.promo.turnOffLabel' : 'admin.promo.turnOnLabel', { code: code.code })}
+              onClick={() => void setActive(!code.active)}
+            >
+              {code.active ? t('admin.promo.turnOff') : t('admin.promo.turnOn')}
+            </button>
+          )}
+          {code.refundable && <RefundButton code={code} onRefunded={onChanged} />}
+        </div>
         <ErrorText error={toggle.error} />
       </td>
     </tr>

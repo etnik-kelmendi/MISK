@@ -47,6 +47,7 @@ import { PlanSchedule } from './pages/customer/PlanSchedule';
 import { FavouritesPage } from './pages/customer/FavouritesPage';
 import { BecomeProPage } from './pages/customer/profile/BecomeProPage';
 import { HelpPage } from './pages/customer/profile/HelpPage';
+import { GiftCardsPage } from './pages/customer/profile/GiftCardsPage';
 import { InviteFriendsPage } from './pages/customer/profile/InviteFriendsPage';
 import { NotificationSettingsPage } from './pages/customer/profile/NotificationSettingsPage';
 import { PaymentMethodsPage } from './pages/customer/profile/PaymentMethodsPage';
@@ -146,6 +147,7 @@ function CustomerAndProRoutes() {
         <Route path="profile/notifications" element={<NotificationSettingsPage />} />
         <Route path="profile/become-a-pro" element={<BecomeProPage />} />
         <Route path="profile/invite" element={<InviteFriendsPage />} />
+        <Route path="profile/gift-cards" element={<GiftCardsPage />} />
         <Route path="profile/language" element={<LanguagePage back="/profile" />} />
         <Route path="profile/help" element={<HelpPage />} />
         <Route path="profile/help/chat" element={<SupportChatPage />} />

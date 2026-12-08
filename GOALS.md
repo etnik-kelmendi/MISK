@@ -126,6 +126,49 @@ flowchart LR
     B -->|cancelled with nothing charged| R[card given back]
 ```
 
+## Buying gift cards (D142)
+
+Goal: customers buy a gift card for a service in the app and give the code to someone; the money is taken at once, and
+the card works only once it is paid.
+
+Success criteria: Profile, Gift cards offers the active trades, €25, €50 and €100 or another amount of €5 to €500, an
+optional name and a short message, and the same ways to pay as a booking (saved card, new card, wallet), with no service
+fee; the server keeps the amount and texts within bounds; the card is turned off until the payment is confirmed (at once,
+or by the webhook) and is turned on exactly once, also for a repeated webhook; a refused payment never turns it on, and a
+purchase not paid within 30 minutes expires with its hold released; at most 5 purchases wait for payment per customer;
+the page shows the code with Copy and Share, its trade, amount and last day (3 years), and lists the buyer's cards (only
+theirs) with status and receipt; the buyer gets an inbox and push message; Settings lists bought cards with the buyer,
+and Admin and Finance (not Support) refund an unused one through the gateway (code off, activity log), never a used one;
+redeeming works as D141 with the pro's full share; the sale is not job revenue; the copy of your data lists the cards.
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant W as Web app
+    participant A as API
+    participant S as Stripe
+    C->>W: Profile, Gift cards: trade, amount, name, message, way to pay
+    W->>A: POST /gift-cards
+    A->>A: one transaction: buyer locked, limits, card made turned off, purchase pending
+    A->>S: hold (idempotency key gift-card-ID)
+    alt saved card, no bank step
+        S-->>A: held
+        A->>S: capture (purchase locked)
+        A->>A: purchase paid, card on for 3 years, inbox + push
+        A-->>W: card with its code
+    else new card, wallet or 3-D Secure
+        A-->>W: purchase pending, client secret
+        W->>S: confirm in the browser
+        S->>A: webhook hold_confirmed (signed, event kept once)
+        A->>S: capture (purchase locked; a repeat finds it paid)
+        A->>A: purchase paid, card on for 3 years, inbox + push
+        W->>A: GET /gift-cards/ID until paid
+        A-->>W: card with its code
+    end
+    Note over A: not paid in 30 minutes: expired, hold released, card never on
+    C-->>C: copies or shares GIFT-XXXX-XXXX
+```
+
 ## Goals and dependencies
 
 ```mermaid

@@ -274,7 +274,16 @@
     "promo_wrong_trade": "Dieser Geschenkgutschein gilt für eine andere Leistung.",
     "gift_card_amount_invalid": "Ein Geschenkgutschein ist 5 € bis 500 € wert.",
     "gift_card_trade_required": "Wähle das Gewerk, für das der Geschenkgutschein gilt.",
-    "gift_card_expiry_far": "Der letzte Tag darf höchstens 3 Jahre nach heute liegen."
+    "gift_card_expiry_far": "Der letzte Tag darf höchstens 3 Jahre nach heute liegen.",
+    "gift_card_text_invalid": "Der Name darf höchstens 40 Zeichen in einer Zeile haben und die Nachricht höchstens 200, als reiner Text.",
+    "gift_cards_customers_only": "Geschenkgutscheine gibt es für Kundenkonten.",
+    "gift_card_not_found": "Dieser Geschenkgutschein wurde nicht gefunden.",
+    "gift_card_not_paid": "Dieser Geschenkgutschein ist nicht bezahlt.",
+    "gift_card_pending_limit": "Du hast 5 Geschenkgutscheine, die auf die Zahlung warten. Schließe einen ab oder warte 30 Minuten, bevor du einen weiteren kaufst.",
+    "gift_card_daily_limit": "Du hast heute so viele Geschenkgutscheine gekauft wie möglich. Bitte versuche es morgen wieder.",
+    "gift_card_payment_failed": "Die Zahlung hat nicht geklappt. Es wurde nichts berechnet. Bitte versuche es noch einmal.",
+    "gift_card_not_refundable": "Nur ein bezahlter Geschenkgutschein, der noch nicht erstattet wurde, kann erstattet werden.",
+    "gift_card_used": "Dieser Geschenkgutschein wurde für eine Buchung verwendet und kann daher nicht erstattet werden."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -2159,7 +2168,8 @@
           "promo_turned_off": "Gutscheincode {{code}} ausgeschaltet",
           "promo_turned_on": "Gutscheincode {{code}} eingeschaltet",
           "referral_credit": "Guthaben für Freunde einladen von {{from}} auf {{to}} geändert",
-          "gift_card_created": "Geschenkgutschein {{code}} über {{amount}} erstellt ({{trade}})"
+          "gift_card_created": "Geschenkgutschein {{code}} über {{amount}} erstellt ({{trade}})",
+          "gift_card_refunded": "Geschenkgutschein {{code}} über {{amount}} erstattet ({{trade}})"
         },
         "requests": "Kontoanfragen",
         "online": "Jetzt online",
@@ -2737,7 +2747,8 @@
         "active": "Aktiv",
         "off": "Aus",
         "expired": "Abgelaufen",
-        "used_up": "Aufgebraucht"
+        "used_up": "Aufgebraucht",
+        "refunded": "Erstattet"
       },
       "turnOff": "Ausschalten",
       "turnOn": "Einschalten",
@@ -2774,7 +2785,15 @@
       "codeOptional": "Code (optional)",
       "codeOptionalHint": "Leer lassen, um einen Code wie GIFT-ABCD-EFGH zu erhalten.",
       "giftRules": "Ein Geschenkgutschein zieht seinen Betrag einmal von einer einzelnen Buchung in seinem Gewerk ab: Wer ihn als Erstes einlöst, verbraucht ihn. Was eine Buchung nicht aufnehmen kann, verfällt. MISK trägt den Betrag: Profis erhalten ihren Anteil am vollen Preis. Eine Buchung, die ohne Belastung storniert wird, gibt den Gutschein zurück.",
-      "createGift": "Geschenkgutschein erstellen"
+      "createGift": "Geschenkgutschein erstellen",
+      "bought": "Gekauft von {{name}}, bezahlt am {{date}}",
+      "refund": "Erstatten",
+      "refundLabel": "{{code}} erstatten",
+      "refundTitle": "Geschenkgutschein {{code}} erstatten?",
+      "refundText": "{{amount}} gehen zurück auf die Karte, mit der {{name}} bezahlt hat, und der Code gilt nicht mehr. Das kann nicht rückgängig gemacht werden.",
+      "refundConfirm": "{{amount}} erstatten",
+      "refunding": "Wird erstattet…",
+      "refunded": "Geschenkgutschein {{code}} erstattet."
     }
   },
   "signUp": {
@@ -3866,6 +3885,7 @@
     "favourites": "Lieblingsprofis",
     "becomePro": "Profi werden",
     "invite": "Freunde einladen",
+    "giftCards": "Geschenkgutscheine",
     "sameAccount": "Dasselbe Konto",
     "help": "Hilfe & Support",
     "legal": "AGB & Datenschutz",
@@ -4443,5 +4463,74 @@
     "line": "Geschenkgutschein {{code}}",
     "removeLabel": "Geschenkgutschein {{code}} entfernen",
     "applied": "Geschenkgutschein über {{amount}} für {{trade}}: {{used}} Abzug bei dieser Buchung. Was diese Buchung nicht aufnehmen kann, verfällt."
+  },
+  "giftCards": {
+    "title": "Geschenkgutscheine",
+    "intro": "Verschenke Hilfe zu Hause. Der Code zieht seinen Betrag von einer Buchung in dem Service ab, den du wählst.",
+    "buyTitle": "Geschenkgutschein kaufen",
+    "trade": "Service",
+    "amount": "Betrag",
+    "otherAmount": "Anderer Betrag (5 € bis 500 €)",
+    "otherPick": "Anderer",
+    "recipient": "Für wen ist er? (optional)",
+    "recipientHint": "Der Vorname, der beim Gutschein steht.",
+    "message": "Eine kurze Nachricht (optional)",
+    "messageCount": "{{count}} von 200",
+    "summary": "Geschenkgutschein für {{trade}}",
+    "noFee": "Keine Servicegebühr",
+    "total": "Gesamt",
+    "pay": "{{amount}} bezahlen",
+    "paying": "Wird bezahlt…",
+    "payTitle": "Geschenkgutschein bezahlen",
+    "problem": {
+      "trade": "Wähle den Service.",
+      "amount": "Gib einen Betrag von 5 € bis 500 € ein, in ganzen Euro oder mit Cent.",
+      "recipient": "Der Name darf höchstens 40 Zeichen in einer Zeile haben.",
+      "message": "Die Nachricht darf höchstens 200 Zeichen haben.",
+      "form": "Prüfe zuerst die Angaben oben."
+    },
+    "waiting": "Deine Zahlung wird abgeschlossen…",
+    "waitingText": "Das dauert ein paar Sekunden. Du kannst die Seite verlassen: Dein Gutschein erscheint unter Deine Geschenkgutscheine, sobald er bezahlt ist.",
+    "failed": "Die Zahlung wurde nicht abgeschlossen. Es wurde nichts berechnet.",
+    "tryAgain": "Noch einmal versuchen",
+    "ready": "Dein Geschenkgutschein ist bereit",
+    "readyText": "{{amount}} für {{trade}}",
+    "codeLabel": "Gutscheincode",
+    "copy": "Code kopieren",
+    "share": "Teilen",
+    "copied": "Code kopiert.",
+    "copyByHand": "Kopieren war hier nicht erlaubt. Der Code ist markiert: kopiere ihn von Hand.",
+    "shareTitle": "Ein MISK-Geschenkgutschein",
+    "shareText": "Ein MISK-Geschenkgutschein für {{trade}} über {{amount}}. Gib den Code {{code}} bei „Prüfen & bezahlen“ unter Gutscheincode ein. Letzter Tag: {{date}}.",
+    "lastDay": "Letzter Tag: {{date}}",
+    "howTo": "So wird er eingelöst: {{trade}} in der MISK-App buchen und den Code bei „Prüfen & bezahlen“ unter Gutscheincode eingeben. Er gilt einmal.",
+    "buyAnother": "Noch einen kaufen",
+    "yours": "Deine Geschenkgutscheine",
+    "none": "Du hast noch keinen Geschenkgutschein gekauft.",
+    "forName": "Für {{name}}",
+    "waitingCode": "Code nach der Zahlung",
+    "status": {
+      "pending": "Wartet auf Zahlung",
+      "unpaid": "Nicht bezahlt",
+      "unused": "Nicht genutzt",
+      "used": "Genutzt",
+      "expired": "Abgelaufen",
+      "off": "Ausgeschaltet",
+      "refunded": "Erstattet"
+    },
+    "receipt": {
+      "open": "Beleg",
+      "openLabel": "Beleg für Geschenkgutschein {{code}}",
+      "title": "Beleg Geschenkgutschein",
+      "line": "Geschenkgutschein {{code}}",
+      "trade": "Service",
+      "for": "Für",
+      "paidOn": "Bezahlt am",
+      "paidWith": "Bezahlt mit",
+      "cardEnding": "{{brand}} mit Endung {{last4}}",
+      "refundedOn": "Erstattet am {{date}}",
+      "total": "Bezahlt",
+      "noFee": "Keine Servicegebühr."
+    }
   }
 }

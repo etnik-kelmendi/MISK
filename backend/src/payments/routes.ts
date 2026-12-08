@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
 import { confirmHold, markPaymentFailed } from '../bookings/lifecycle.js';
+import { confirmGiftCardPayment, markGiftCardPaymentFailed } from '../promo/gift-card-purchases.js';
 import { activateSubscription, markPastDue, recordPaidMonth } from '../subscriptions/service.js';
 
 export const WEBHOOK_PATH = '/payments/webhook';
@@ -31,10 +32,11 @@ export async function paymentRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const deps = { pool: ctx.pool, gateway: ctx.gateway, config: ctx.config, log: request.log };
     try {
+      // A payment is a gift card's (D142) or a booking's; one MISK does not know changes nothing.
       if (parsed.event.kind === 'hold_confirmed') {
-        await confirmHold(deps, parsed.event.intentId);
+        if (!(await confirmGiftCardPayment(deps, parsed.event.intentId))) await confirmHold(deps, parsed.event.intentId);
       } else if (parsed.event.kind === 'payment_failed') {
-        await markPaymentFailed(deps, parsed.event.intentId);
+        if (!(await markGiftCardPaymentFailed(deps, parsed.event.intentId))) await markPaymentFailed(deps, parsed.event.intentId);
       } else if (parsed.event.kind === 'invoice_paid') {
         const { subscriptionId, invoiceId, amountCents, periodEnd } = parsed.event;
         await recordPaidMonth(deps, { subscriptionId, invoiceId, amountCents, periodEnd });

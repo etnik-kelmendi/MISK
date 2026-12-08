@@ -567,6 +567,30 @@ describe('settings: team and access', () => {
     window.localStorage.removeItem('misk.admin.team.activityOpen');
   });
 
+  it('names a refunded gift card with its amount and trade (D142)', async () => {
+    const api = teamApi();
+    api.on('GET /admin/activity', {
+      body: {
+        activity: [
+          {
+            id: 'settings-9',
+            area: 'fees',
+            action: 'gift_card_refunded',
+            details: { code: 'GIFT-MUMS-K7QP', amount: 5000, trade: 'Cleaning' },
+            createdAt: '2026-12-08T10:00:00.000Z',
+            subject: null,
+            adminName: 'fiona@misk.app',
+            adminFullName: 'Fiona Weiss',
+          },
+        ],
+      },
+    });
+    renderAt('/admin/settings/team');
+    const log = await openLog();
+    const [item] = await within(log).findAllByRole('listitem');
+    expect(item).toHaveTextContent('Fiona Weiss: Refunded gift card GIFT-MUMS-K7QP for €50 (Cleaning)');
+  });
+
   it('shows who did what and when, newest first', async () => {
     teamApi();
     renderAt('/admin/settings/team');

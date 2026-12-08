@@ -173,6 +173,23 @@ describe('demo data', () => {
     expect(all.counts.all).toBe(all.counts.needs_action + all.counts.live + all.counts.upcoming + all.counts.done);
   });
 
+  it('has the gift card Sara bought for her mum, paid and not used yet (D142)', async () => {
+    const sara = await phoneCookie('+4915100000001');
+    const cards = (await call(t, 'GET', '/gift-cards', { cookie: sara })).json().giftCards;
+    expect(cards).toEqual([
+      expect.objectContaining({ code: 'GIFT-MUMS-K7QP', categoryName: 'Cleaning', amountCents: 5000, recipientName: 'Mum', status: 'unused' }),
+    ]);
+    const receipt = (await call(t, 'GET', `/gift-cards/${cards[0].id}/receipt`, { cookie: sara })).json().receipt;
+    expect(receipt).toMatchObject({ amountCents: 5000, paymentMethod: { brand: 'visa', last4: '4242' } });
+    const codes = (await call(t, 'GET', '/admin/settings/promo-codes', { cookie: await adminCookie() })).json().promoCodes;
+    expect(codes.find((code: { code: string }) => code.code === 'GIFT-MUMS-K7QP')).toMatchObject({
+      type: 'gift_card',
+      boughtBy: 'Sara',
+      status: 'active',
+      refundable: true,
+    });
+  });
+
   it('serves the seeded documents and photos', async () => {
     const admin = await adminCookie();
     const doc = await t.pool.query<{ upload_id: string }>('SELECT upload_id FROM pro_documents LIMIT 1');

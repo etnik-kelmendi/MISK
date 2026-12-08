@@ -273,6 +273,11 @@ const en = {
   // D140: the friend a customer invited had their first booking charged.
   referralRewarded: (friend: string, creditCents: number) =>
     `MISK: ${friend || 'Your friend'} had their first job done. ${euro(creditCents)} credit is now yours and comes off your next booking.`,
+  // D142: a gift card the customer bought is paid and works; or the team refunded it.
+  giftCardReady: (code: string, trade: string, amountCents: number) =>
+    `MISK: your gift card ${code} for ${trade} (${euro(amountCents)}) is ready. Find it in Profile, Gift cards.`,
+  giftCardRefunded: (code: string, amountCents: number) =>
+    `MISK: your gift card ${code} was cancelled and ${euro(amountCents)} refunded to your card.`,
   jobCompleted: (service: string) =>
     `MISK: your ${service} is done. We charge your card in 24 hours. Something wrong? Report it in the app before then.`,
   extraRequested: (description: string, priceCents: number) =>
@@ -473,6 +478,10 @@ const de: Templates = {
     `MISK: der Kunde hat den Auftrag ${service} kurzfristig storniert. Du verdienst trotzdem ${deEuro(earnCents)}.`,
   referralRewarded: (friend, creditCents) =>
     `MISK: ${friend ? `Der erste Auftrag von ${friend}` : 'Der erste Auftrag deines Freundes'} ist erledigt. ${deEuro(creditCents)} Guthaben gehören jetzt dir und werden von deiner nächsten Buchung abgezogen.`,
+  giftCardReady: (code, trade, amountCents) =>
+    `MISK: dein Geschenkgutschein ${code} für ${trade} (${deEuro(amountCents)}) ist bereit. Du findest ihn unter Profil, Geschenkgutscheine.`,
+  giftCardRefunded: (code, amountCents) =>
+    `MISK: dein Geschenkgutschein ${code} wurde storniert und ${deEuro(amountCents)} wurden auf deine Karte erstattet.`,
   jobCompleted: (service) =>
     `MISK: ${service} ist erledigt. Wir belasten deine Karte in 24 Stunden. Stimmt etwas nicht? Melde es vorher in der App.`,
   extraRequested: (description, priceCents) =>
@@ -656,6 +665,10 @@ const sq: Templates = {
   lateCancelForPro: (service, earnCents) => `MISK: klienti e anuloi vonë punën ${service}. Përsëri fiton ${sqEuro(earnCents)}.`,
   referralRewarded: (friend, creditCents) =>
     `MISK: ${friend || 'Shoku yt'} e kreu punën e parë. ${sqEuro(creditCents)} kredit janë tani të tuat dhe zbriten nga rezervimi yt i ardhshëm.`,
+  giftCardReady: (code, trade, amountCents) =>
+    `MISK: karta jote dhuratë ${code} për ${trade} (${sqEuro(amountCents)}) është gati. E gjen te Profili, Kartat dhuratë.`,
+  giftCardRefunded: (code, amountCents) =>
+    `MISK: karta jote dhuratë ${code} u anulua dhe ${sqEuro(amountCents)} u kthyen në kartën tënde.`,
   jobCompleted: (service) =>
     `MISK: ${service} përfundoi. Do ta tarifojmë kartën tënde pas 24 orësh. Diçka nuk shkon? Raportoje në aplikacion para kësaj.`,
   extraRequested: (description, priceCents) =>
@@ -834,6 +847,9 @@ const FREE_TEXT: Partial<Record<MessageKey, readonly number[]>> = {
   accountNoticePhone: [0, 1, 2, 3],
   accountNoticeEmailStarted: [1, 2, 3],
   accountNoticeEmailChanged: [1, 2, 3],
+  // A gift card's code (D142) is never a catalogue name.
+  giftCardReady: [0],
+  giftCardRefunded: [0],
 };
 
 /** A value in a message: plain text and numbers, moments and terms written in the reader's language, or a list. */

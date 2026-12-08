@@ -42,6 +42,7 @@ import type { SmsSender } from './notifications/sms.js';
 import type { PaymentGateway } from './payments/gateway.js';
 import { paymentRoutes, WEBHOOK_PATH } from './payments/routes.js';
 import { planRoutes } from './plans/routes.js';
+import { giftCardRoutes } from './promo/gift-card-purchases.js';
 import { promoCodeRoutes } from './promo/promo-codes.js';
 import { referralRoutes } from './referrals/referrals.js';
 import { proRoutes } from './pros/routes.js';
@@ -242,6 +243,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     uploadRoutes,
     paymentRoutes,
     promoCodeRoutes,
+    giftCardRoutes,
     referralRoutes,
   ]) {
     await app.register(routes, ctx);

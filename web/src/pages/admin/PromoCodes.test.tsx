@@ -232,3 +232,67 @@ describe('Settings, Promo codes (D139)', () => {
     expect(screen.getByText('Off')).toHaveClass('badge', 'grey');
   });
 });
+
+describe('gift cards customers bought (D142)', () => {
+  const bought = (overrides: Partial<AdminPromoCode> = {}) =>
+    code({
+      id: 'b1',
+      code: 'GIFT-MUMS-K7QP',
+      type: 'gift_card',
+      kind: 'amount',
+      value: 5000,
+      usageLimit: 1,
+      used: 0,
+      discountGivenCents: 0,
+      categoryId: 'cat-c',
+      categoryName: 'Cleaning',
+      createdBy: null,
+      bought: true,
+      boughtBy: 'Sara',
+      paidAt: '2026-11-28T09:00:00.000Z',
+      refundable: true,
+      ...overrides,
+    });
+
+  it('names the buyer and the day it was paid, and offers a refund only while unused', async () => {
+    setUp([bought(), bought({ id: 'b2', code: 'GIFT-USED-CARD', used: 1, status: 'used_up', refundable: false }), code()]);
+    renderAt('/admin/settings/promo-codes');
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('Bought by Sara, paid 28 Nov 2026');
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Refund GIFT-MUMS-K7QP' })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).queryByRole('button', { name: /Refund/ })).not.toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).queryByText(/Bought by/)).not.toBeInTheDocument();
+  });
+
+  it('asks first, then refunds and shows the card as refunded', async () => {
+    const api = setUp([bought()]);
+    api.on('POST /admin/settings/promo-codes/b1/refund', {
+      body: { promoCode: bought({ active: false, status: 'refunded', refundable: false }) },
+    });
+    renderAt('/admin/settings/promo-codes');
+    await user().click(await screen.findByRole('button', { name: 'Refund GIFT-MUMS-K7QP' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Refund gift card GIFT-MUMS-K7QP?' });
+    expect(dialog).toHaveTextContent('€50 goes back to the card Sara paid with, and the code stops working.');
+    // Cancel sends nothing.
+    await user().click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.calls).not.toContain('POST /admin/settings/promo-codes/b1/refund');
+
+    await user().click(screen.getByRole('button', { name: 'Refund GIFT-MUMS-K7QP' }));
+    await user().click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Refund €50' }));
+    await waitFor(() => expect(api.calls).toContain('POST /admin/settings/promo-codes/b1/refund'));
+    expect(await screen.findByText('Refunded')).toHaveClass('badge', 'grey');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Refund GIFT/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Turn on GIFT/ })).not.toBeInTheDocument();
+  });
+
+  it('says why a refund was refused', async () => {
+    const api = setUp([bought()]);
+    api.on('POST /admin/settings/promo-codes/b1/refund', { status: 409, body: { error: 'gift_card_used' } });
+    renderAt('/admin/settings/promo-codes');
+    await user().click(await screen.findByRole('button', { name: 'Refund GIFT-MUMS-K7QP' }));
+    await user().click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Refund €50' }));
+    expect(await screen.findByText('This gift card was used on a booking, so it cannot be refunded.')).toBeInTheDocument();
+  });
+});

@@ -5,6 +5,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
 import type { EmailSender } from '../notifications/email.js';
+import { BOOKING_USES } from '../promo/promo-codes.js';
 
 /**
  * "Download my data" (D100): a signed-in customer or pro asks for a copy of their own data, which is emailed to their
@@ -60,8 +61,11 @@ async function loadStatus(db: Queryable, userId: string): Promise<ExportStatus> 
   };
 }
 
-/** Everything the copy holds, built from the person's own rows. */
-export async function buildUserData(db: Queryable, userId: string): Promise<Record<string, unknown>> {
+/**
+ * Everything the copy holds, built from the person's own rows. `timezone` is the market's, for whether a gift card's
+ * last day has passed; the worker passes it.
+ */
+export async function buildUserData(db: Queryable, userId: string, timezone = 'UTC'): Promise<Record<string, unknown>> {
   const one = async (sql: string) => (await db.query(sql, [userId])).rows[0] ?? null;
   const many = async (sql: string) => (await db.query(`${sql} LIMIT ${SECTION_LIMIT}`, [userId])).rows;
   const [account, notificationSwitches, addresses, pro, trades, documents, holidays, daysOff] = await Promise.all([
@@ -125,6 +129,20 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
           FROM referrals r JOIN users f ON f.id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at`),
   ]);
   const referrals = { code: referralCode[0]?.code ?? null, credits, invited };
+  // Gift cards the customer bought (D142); purchases never paid made no card and are left out.
+  const giftCardsBought = (
+    await db.query(
+      `SELECT p.code, c.name AS trade, g.amount_cents AS "amountCents",
+      CASE WHEN g.status = 'refunded' THEN 'refunded'
+        WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) THEN 'used'
+        WHEN p.expires_on < (now() AT TIME ZONE $2)::date THEN 'expired'
+        WHEN g.status IN ('pending', 'failed') THEN 'waiting_for_payment' ELSE 'not_used' END AS status,
+      g.recipient_name AS "recipientName", g.paid_at AS "paidAt", to_char(p.expires_on, 'YYYY-MM-DD') AS "lastDay"
+    FROM gift_card_purchases g JOIN promo_codes p ON p.id = g.promo_code_id JOIN categories c ON c.id = g.category_id
+    WHERE g.buyer_id = $1 AND g.status <> 'expired' ORDER BY g.created_at DESC LIMIT ${SECTION_LIMIT}`,
+      [userId, timezone],
+    )
+  ).rows;
   return {
     about: 'Your data at MISK. Other people are named by first name only; uploaded files are listed, not attached.',
     createdAt: new Date().toISOString(),
@@ -132,7 +150,7 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
     notificationSwitches,
     // The newest messages when there are more than fit, in the order they were written.
     supportMessages: supportMessages.reverse(),
-    asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips, referrals },
+    asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips, referrals, giftCardsBought },
     asPro: pro ? { profile: pro, trades, documents, holidays, daysOff, jobs: jobsAsPro, plans: plansAsPro, ratingsReceived, payouts } : null,
   };
 }
@@ -142,7 +160,12 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
  * one. A copy whose sending keeps failing is marked failed after MAX_ATTEMPTS tries; the person may then ask again.
  * Without a mail server nothing is sent and the requests wait. Returns how many were sent.
  */
-export async function dataExportTick(pool: Pool, email: EmailSender | null, log: FastifyBaseLogger): Promise<number> {
+export async function dataExportTick(
+  pool: Pool,
+  email: EmailSender | null,
+  log: FastifyBaseLogger,
+  timezone = 'UTC',
+): Promise<number> {
   if (!email) {
     return 0;
   }
@@ -157,7 +180,7 @@ export async function dataExportTick(pool: Pool, email: EmailSender | null, log:
       if (!job) return null;
       try {
         // Read with the pool: the queries run side by side, and none of them changes anything.
-        const data = await buildUserData(pool, job.userId);
+        const data = await buildUserData(pool, job.userId, timezone);
         await email({
           to: job.email,
           subject: 'Your data at MISK',
