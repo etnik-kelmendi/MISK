@@ -14,6 +14,7 @@ import { currentUser, sessionCookieFor, siteOf, sitesAreSeparate, type Site } fr
 import { startPhoneChange, startPhoneSignIn, verifyPhoneChange, verifyPhoneSignIn } from './phone-sign-in.js';
 import { deleteSession, findUser, SESSION_MAX_AGE_SECONDS, type User } from './sessions.js';
 import { suspendedAnswer } from './suspension.js';
+import { claimReferral } from '../referrals/referrals.js';
 import { ACCESS } from './access.js';
 
 const phoneProperty = { type: 'string', minLength: 6, maxLength: 32 } as const;
@@ -176,7 +177,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   // First sign-in: the person says whether they need help or offer it. The choice is final (QUESTIONS Q10).
   // A name already on the account (given at email sign-up) is kept as it is; only an account without one (phone
   // sign-up) takes the name sent here (D117).
-  app.post<{ Body: { role: 'customer' | 'pro'; firstName?: string } }>(
+  app.post<{ Body: { role: 'customer' | 'pro'; firstName?: string; referralCode?: string } }>(
     '/account/role',
     {
       preHandler: guards.signedIn,
@@ -185,13 +186,19 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
           type: 'object',
           required: ['role'],
           additionalProperties: false,
-          properties: { role: { type: 'string', enum: ['customer', 'pro'] }, firstName: firstNameProperty },
+          properties: {
+            role: { type: 'string', enum: ['customer', 'pro'] },
+            firstName: firstNameProperty,
+            // A friend's referral link this person came through (D140); only a new customer can use one.
+            referralCode: { type: 'string', minLength: 1, maxLength: 40 },
+          },
         },
       },
     },
     async (request) => {
       const user = currentUser(request);
       const { role } = request.body;
+      let referred = false;
       const sentName = request.body.firstName?.trim() || null;
       await withTransaction(pool, async (client) => {
         // The stored name is checked inside the statement itself, so a name saved a moment ago is never overwritten.
@@ -209,10 +216,13 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         if (role === 'pro') {
           await client.query('INSERT INTO pro_profiles (user_id) VALUES ($1)', [user.id]);
+        } else if (request.body.referralCode) {
+          // In the same transaction as becoming a customer, which happens once: only new customers are referred.
+          referred = await claimReferral(client, { userId: user.id, code: request.body.referralCode }, request.log);
         }
       });
       request.log.info({ event: 'role_chosen', userId: user.id, role });
-      return { user: publicUser(await requireUser(user.id)) };
+      return { user: publicUser(await requireUser(user.id)), referred };
     },
   );
 

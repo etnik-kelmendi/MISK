@@ -19,8 +19,13 @@ const SLIDER_SAVE_DELAY_MS = 500;
 const INTERVALS: PayoutInterval[] = ['weekly', 'biweekly', 'monthly'];
 
 type Patch = Partial<
-  Pick<PlatformSettings, 'serviceFeeCents' | 'commissionPct' | 'payoutInterval' | 'noShowFeeCents' | 'waitingCapMinutes' | 'bookingHorizonDays'>
+  Pick<
+    PlatformSettings,
+    'serviceFeeCents' | 'commissionPct' | 'payoutInterval' | 'noShowFeeCents' | 'waitingCapMinutes' | 'bookingHorizonDays' | 'referralCreditCents'
+  >
 >;
+/** The most the "Give X, get X" credit can be, as the API allows it (D140). */
+const MAX_REFERRAL_CENTS = 5_000;
 /** The most waiting at a locked door the team can choose to pay (D94). */
 const MAX_WAITING_MINUTES = 120;
 /** How far ahead customers may book, in days, as the API allows it (D101). */
@@ -62,12 +67,17 @@ function FeeInput({
   id = 'service-fee',
   label,
   hint,
+  maxCents = MAX_FEE_CENTS,
+  invalidText,
 }: {
   cents: number;
   onSave: (cents: number) => void;
   id?: string;
   label?: string;
   hint?: string;
+  maxCents?: number;
+  /** Says which amounts are allowed, under the field. */
+  invalidText?: string;
 }) {
   const { t } = useTranslation();
   const errorId = useId();
@@ -76,7 +86,7 @@ function FeeInput({
 
   function commit() {
     const value = parseEuroToCents(text);
-    if (value === null || value > MAX_FEE_CENTS) {
+    if (value === null || value > maxCents) {
       setInvalid(true);
       return;
     }
@@ -108,7 +118,7 @@ function FeeInput({
           </span>
           {invalid && (
             <span id={errorId} className="error-text small" role="alert">
-              {t('admin.settings.fees.feeInvalid')}
+              {invalidText ?? t('admin.settings.fees.feeInvalid')}
             </span>
           )}
         </>
@@ -349,6 +359,16 @@ function FeesForm({ settings, onSaved }: { settings: PlatformSettings; onSaved: 
         max={MAX_HORIZON_DAYS}
         value={settings.bookingHorizonDays}
         onSave={(bookingHorizonDays) => void save({ bookingHorizonDays })}
+      />
+      <FeeInput
+        key={`referral-${settings.referralCreditCents}`}
+        id="referral-credit"
+        cents={settings.referralCreditCents}
+        label={t('admin.settings.fees.referralCredit')}
+        hint={t('admin.settings.fees.referralCreditHint')}
+        maxCents={MAX_REFERRAL_CENTS}
+        invalidText={t('admin.settings.fees.referralCreditInvalid')}
+        onSave={(referralCreditCents) => void save({ referralCreditCents })}
       />
 
       <SettingRow

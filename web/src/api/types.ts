@@ -270,9 +270,34 @@ export interface Money {
   /** A promo code (D139): what it took off the job price, which MISK pays. 0 without a code. */
   promoCode?: string | null;
   promoDiscountCents?: number;
+  /** Referral credit (D140) used on this booking, off the job price after a promo code; MISK pays it. */
+  creditCents?: number;
   extrasCents: number;
   totalCents: number;
   paymentStatus: PaymentStatus;
+}
+
+/** Profile, Invite friends (D140): the customer's own link and what their invitations brought. */
+export interface ReferralSummary {
+  code: string;
+  link: string;
+  /** False when the team turned referrals off; credit already given can still be used. */
+  enabled: boolean;
+  /** What a friend gets on signing up, and the customer once that friend's first booking is charged. */
+  creditCents: number;
+  /** Credit left for the customer's next bookings. */
+  balanceCents: number;
+  /** Friends who signed up through the link, and how many of them have had their first booking charged. */
+  joined: number;
+  rewarded: number;
+  earnedCents: number;
+}
+
+/** A referral link opened before signing in (D140). */
+export interface ReferralLink {
+  code: string | null;
+  valid: boolean;
+  creditCents: number;
 }
 
 /** What a promo code takes off a job on Review & pay (D139). */
@@ -849,7 +874,7 @@ export interface Receipt {
   serviceName: string;
   proName: string | null;
   address: string;
-  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'extra' | 'fee' | 'tip' }[];
+  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'extra' | 'fee' | 'tip' }[];
   /** The promo code of the "promo" line (D139). */
   promoCode?: string | null;
   totalCents: number;
@@ -1568,6 +1593,8 @@ export interface PlatformSettings {
   waitingCapMinutes: number;
   /** How many days ahead customers can book, today included (D101). */
   bookingHorizonDays: number;
+  /** "Give €10, get €10" (D140): what a referred friend and the customer who invited them each get; 0 is off. */
+  referralCreditCents: number;
 }
 
 export interface Zone {

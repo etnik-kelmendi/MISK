@@ -619,6 +619,8 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
             <MoneyRow label={t('promo.line', { code: booking.promoCode })} value={`−${euro(booking.promoDiscountCents ?? 0)}`} />
           )}
+          {/* Referral credit (D140), paid by MISK the same way. */}
+          {(booking.creditCents ?? 0) > 0 && <MoneyRow label={t('referral.creditLine')} value={`−${euro(booking.creditCents ?? 0)}`} />}
           <MoneyRow label={t('admin.booking.fee')} value={euro(booking.feeCents)} />
           {booking.extrasCents > 0 && <MoneyRow label={t('admin.booking.extras')} value={euro(booking.extrasCents)} />}
           <MoneyRow label={t('admin.booking.total')} value={euro(booking.totalCents)} strong />

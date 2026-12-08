@@ -91,7 +91,7 @@ export const ITEMS = `
     SELECT 'booking' AS kind, b.id, 'B-' || b.number AS number, b.starts_at, b.ends_at, b.service_name AS service,
       b.category_id, cat.name AS trade, cu.first_name AS customer, b.address, b.postcode, pu.first_name AS pro,
       b.status::text AS status,
-      b.price_cents + b.fee_cents - b.promo_discount_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
+      b.price_cents + b.fee_cents - b.discount_cents + COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
         WHERE e.booking_id = b.id AND e.status = 'approved' AND e.funded_by = 'customer'), 0)::int AS value_cents,
       b.payment_status::text AS payment_status,
       (b.problem_reported_at IS NOT NULL AND b.problem_resolved_at IS NULL) AS problem,

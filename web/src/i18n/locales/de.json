@@ -269,7 +269,8 @@
     "promo_code_invalid": "Ein Code hat 3 bis 24 Buchstaben, Ziffern oder Bindestriche.",
     "promo_percent_invalid": "Ein Prozentsatz liegt zwischen 1 und 100.",
     "promo_expiry_past": "Der letzte Tag kann nicht vor heute liegen.",
-    "promo_code_taken": "Es gibt bereits einen Code mit diesem Namen."
+    "promo_code_taken": "Es gibt bereits einen Code mit diesem Namen.",
+    "customers_only": "Freunde einladen ist für Kundenkonten."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -1905,6 +1906,9 @@
         "horizon": "Wie weit im Voraus Kunden buchen können",
         "horizonHint": "Kunden können von heute bis zu dieser Anzahl Tage im Voraus buchen und sich für volle Zeiten auf Wartelisten setzen lassen. Kartenzahlungen werden bei weiter entfernten Aufträgen alle paar Tage neu reserviert.",
         "horizonInvalid": "Gib ganze Tage von {{min}} bis {{max}} ein.",
+        "referralCredit": "Freunde einladen: Guthaben für jede Seite",
+        "referralCreditHint": "Wer sich über den Link eines Kunden anmeldet, bekommt diesen Betrag für seine Buchungen, und der Kunde denselben, sobald der erste Auftrag des Freundes berechnet ist. MISK zahlt es; Profis verdienen ihren vollen Anteil. €0 schaltet Einladungen aus; bereits vergebenes Guthaben bleibt.",
+        "referralCreditInvalid": "Gib einen Betrag von €0 bis €50 ein, z. B. 10,00.",
         "daysShort": "Tage"
       },
       "area": {
@@ -2149,7 +2153,8 @@
           "trades_reordered": "Reihenfolge der Gewerke in der App geändert",
           "promo_created": "Gutscheincode {{code}} erstellt",
           "promo_turned_off": "Gutscheincode {{code}} ausgeschaltet",
-          "promo_turned_on": "Gutscheincode {{code}} eingeschaltet"
+          "promo_turned_on": "Gutscheincode {{code}} eingeschaltet",
+          "referral_credit": "Guthaben für Freunde einladen von {{from}} auf {{to}} geändert"
         },
         "requests": "Kontoanfragen",
         "online": "Jetzt online",
@@ -3221,6 +3226,57 @@
     "percentOff": "{{pct}} % auf den Auftrag: −{{amount}}",
     "amountOff": "{{amount}} Rabatt auf den Auftrag"
   },
+  "referral": {
+    "title": "Freunde einladen",
+    "headline": "{{amount}} schenken, {{amount}} bekommen",
+    "text": "Teile deinen Link. Freunde, die sich damit anmelden, bekommen {{amount}} auf ihre Buchungen, und du bekommst {{amount}}, sobald ihr erster Auftrag erledigt ist.",
+    "linkLabel": "Dein Einladungslink",
+    "copy": "Link kopieren",
+    "share": "Teilen",
+    "copied": "Link kopiert. Füge ihn in eine Nachricht an einen Freund ein.",
+    "copyByHand": "Kopieren war hier nicht erlaubt. Der Link ist markiert: kopiere ihn von Hand.",
+    "code": "Dein Code: {{code}}",
+    "shareTitle": "MISK",
+    "shareText": "Ich nutze MISK für Hilfe zu Hause. Melde dich mit meinem Link an und bekomme {{amount}} auf deine Buchungen:",
+    "how": "So funktioniert’s",
+    "steps": {
+      "share": {
+        "title": "Teile deinen Link",
+        "text": "Schick ihn an Freunde, die MISK noch nicht nutzen."
+      },
+      "join": {
+        "title": "Dein Freund meldet sich an",
+        "text": "Er bekommt sofort {{amount}} Guthaben für seine Buchungen."
+      },
+      "book": {
+        "title": "Du bekommst auch {{amount}}",
+        "text": "Sobald sein erster Auftrag erledigt und berechnet ist. Es wird automatisch von deiner nächsten Buchung abgezogen."
+      }
+    },
+    "paused": "Freunde einladen ist gerade pausiert. Guthaben, das du schon hast, wird weiterhin von deinen nächsten Buchungen abgezogen.",
+    "yours": "Deine Einladungen",
+    "joined": "Angemeldete Freunde",
+    "rewarded": "Freunde mit erstem Auftrag",
+    "earned": "Verdientes Guthaben",
+    "waiting_one": "{{count}} Freund hatte noch keinen ersten Auftrag. Dein Guthaben kommt danach.",
+    "waiting_other": "{{count}} Freunde hatten noch keinen ersten Auftrag. Dein Guthaben kommt jeweils danach.",
+    "balance": "Du hast {{amount}} Guthaben. Es wird automatisch von deiner nächsten Buchung abgezogen.",
+    "terms": "Guthaben wird vom Auftragspreis einmaliger Buchungen abgezogen, nie von der Servicegebühr, und mindestens €0,50 werden immer bezahlt. Guthaben einer Buchung, die ohne Belastung storniert wurde, kommt zurück. Es wird nicht ausgezahlt.",
+    "creditLine": "MISK-Guthaben",
+    "roleNote": "Du kommst über die Einladung eines Freundes: Als Kunde bekommst du Guthaben auf deine erste Buchung.",
+    "landing": {
+      "title": "Dein Freund schenkt dir {{amount}}",
+      "text": "Melde dich bei MISK an, und {{amount}} werden von deiner ersten Buchung bei einem geprüften Profi aus deiner Nähe abgezogen.",
+      "signUp": "Registrieren",
+      "phone": "Oder mit deiner Telefonnummer anmelden",
+      "note": "Wähle nach der Anmeldung „Ich brauche Hilfe zu Hause“, um das Guthaben zu bekommen.",
+      "memberTitle": "Diese Einladung ist für neue Kunden",
+      "memberText": "Du nutzt MISK schon, daher gilt das Guthaben nicht für dieses Konto. Lade eigene Freunde über Profil, Freunde einladen ein.",
+      "invalidTitle": "Dieser Einladungslink funktioniert nicht",
+      "invalidText": "Vielleicht ist er falsch abgetippt, oder Freunde einladen ist gerade pausiert. Du kannst dich trotzdem bei MISK anmelden.",
+      "open": "Zu MISK"
+    }
+  },
   "verifyEmail": {
     "title": "E-Mail bestätigen",
     "checking": "Deine E-Mail wird bestätigt…",
@@ -3414,7 +3470,8 @@
     "kind": {
       "fee": "Servicegebühr",
       "tip": "Trinkgeld",
-      "discount": "Paketrabatt (10 %)"
+      "discount": "Paketrabatt (10 %)",
+      "credit": "MISK-Guthaben"
     },
     "vat": "Preise inkl. MwSt.",
     "state": {
@@ -3784,6 +3841,7 @@
     "notifications": "Benachrichtigungen",
     "favourites": "Lieblingsprofis",
     "becomePro": "Profi werden",
+    "invite": "Freunde einladen",
     "sameAccount": "Dasselbe Konto",
     "help": "Hilfe & Support",
     "legal": "AGB & Datenschutz",

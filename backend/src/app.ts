@@ -43,6 +43,7 @@ import type { PaymentGateway } from './payments/gateway.js';
 import { paymentRoutes, WEBHOOK_PATH } from './payments/routes.js';
 import { planRoutes } from './plans/routes.js';
 import { promoCodeRoutes } from './promo/promo-codes.js';
+import { referralRoutes } from './referrals/referrals.js';
 import { proRoutes } from './pros/routes.js';
 import { dayOffVisitRoutes } from './pros/day-off-visits.js';
 import { earningsRoutes } from './pros/earnings.js';
@@ -241,6 +242,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     uploadRoutes,
     paymentRoutes,
     promoCodeRoutes,
+    referralRoutes,
   ]) {
     await app.register(routes, ctx);
   }

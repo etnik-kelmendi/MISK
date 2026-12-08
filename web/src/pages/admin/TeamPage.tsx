@@ -397,6 +397,7 @@ const KNOWN_ACTIONS = [
   'commission',
   'payout_interval',
   'booking_horizon',
+  'referral_credit',
   'promo_created',
   'promo_turned_off',
   'promo_turned_on',
@@ -442,10 +443,11 @@ function ActivityLine({ entry, now }: { entry: ActivityEntry; now: number }) {
   const d = entry.details as Record<string, string | number | undefined>;
   const known = KNOWN_ACTIONS.find((a) => a === entry.action) as KnownAction | undefined;
   const asMoney = (value: unknown) => (typeof value === 'number' ? euro(value) : '');
+  const money = known === 'service_fee' || known === 'referral_credit';
   const text = known
     ? t(`admin.settings.team.action.${known}`, {
-        from: known === 'service_fee' ? asMoney(d.from) : String(d.from ?? ''),
-        to: known === 'service_fee' ? asMoney(d.to) : String(d.to ?? ''),
+        from: money ? asMoney(d.from) : String(d.from ?? ''),
+        to: money ? asMoney(d.to) : String(d.to ?? ''),
         code: String(d.code ?? ''),
         channel: d.channel ? t(`admin.settings.notifications.${d.channel as Channel}`) : '',
         message: d.message ? t(`admin.settings.notifications.kind.${d.message as MessageKind}`) : '',

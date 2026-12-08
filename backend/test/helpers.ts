@@ -90,7 +90,7 @@ export async function resetDatabase(pool: pg.Pool) {
   );
   await pool.query(
     `UPDATE settings SET service_fee_cents = 290, pro_share_pct = 82, payout_interval = 'weekly', no_show_fee_cents = 1500,
-       waiting_cap_minutes = 30, booking_horizon_days = 60`,
+       waiting_cap_minutes = 30, booking_horizon_days = 60, referral_credit_cents = 1000`,
   );
   // The channel defaults from migration 0014.
   await pool.query(

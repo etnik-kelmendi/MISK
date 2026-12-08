@@ -60,6 +60,10 @@ interface BookingRow {
   paymentOnHold: boolean;
   promoCode: string | null;
   promoDiscountCents: number;
+  /** Referral credit used on this booking (D140). */
+  creditCents: number;
+  /** Promo code and credit together: what comes off the customer's total. */
+  discountCents: number;
 }
 
 export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "categoryName",
@@ -75,7 +79,8 @@ export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "c
   b.preferred_pro_id AS "preferredProId", ppu.first_name AS "preferredProName",
   b.no_show_at AS "noShowAt", b.no_show_fee_cents AS "noShowFeeCents", b.no_show_waiting_cents AS "noShowWaitingCents",
   b.refunded_cents AS "refundedCents", b.payment_hold_at IS NOT NULL AS "paymentOnHold",
-  b.promo_code AS "promoCode", b.promo_discount_cents AS "promoDiscountCents"`;
+  b.promo_code AS "promoCode", b.promo_discount_cents AS "promoDiscountCents", b.credit_cents AS "creditCents",
+  b.discount_cents AS "discountCents"`;
 
 export const BOOKING_FROM = `bookings b JOIN users cu ON cu.id = b.customer_id LEFT JOIN users pu ON pu.id = b.pro_id
   LEFT JOIN users ppu ON ppu.id = b.preferred_pro_id
@@ -195,7 +200,7 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
           ...noShowAmounts({
             feeCents: b.noShowFeeCents,
             waitingCents: b.noShowWaitingCents ?? 0,
-            heldCents: b.priceCents + b.feeCents - b.promoDiscountCents,
+            heldCents: b.priceCents + b.feeCents - b.discountCents,
             proSharePct: b.proSharePct,
           }),
         }
@@ -328,8 +333,9 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     // A promo code (D139): its discount comes off the job price; the pro never sees it (their view has no money).
     promoCode: b.promoCode,
     promoDiscountCents: b.promoDiscountCents,
+    creditCents: b.creditCents,
     extrasCents: approvedExtras,
-    totalCents: noShow ? noShow.chargeCents : b.priceCents + b.feeCents - b.promoDiscountCents + approvedExtras,
+    totalCents: noShow ? noShow.chargeCents : b.priceCents + b.feeCents - b.discountCents + approvedExtras,
     paymentStatus: b.paymentStatus,
   };
 
@@ -351,7 +357,7 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
         b.hoursLeft < FREE_CANCEL_HOURS &&
         b.paymentStatus === 'held' &&
         !proVeryLate
-          ? b.priceCents + b.feeCents - b.promoDiscountCents
+          ? b.priceCents + b.feeCents - b.discountCents
           : null,
       freeCancelProLate: proVeryLate,
       lateCancel: b.lateCancel,

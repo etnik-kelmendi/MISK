@@ -85,7 +85,7 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
   const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips, supportMessages] = await Promise.all([
     many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.address, b.postcode,
             b.price_cents AS "priceCents", b.fee_cents AS "feeCents", b.promo_code AS "promoCode",
-            b.promo_discount_cents AS "promoDiscountCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
+            b.promo_discount_cents AS "promoDiscountCents", b.credit_cents AS "creditCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
           FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id WHERE b.customer_id = $1 ORDER BY b.starts_at DESC`),
     many(`SELECT s.plan_name AS plan, s.status, s.frequency, s.address, s.price_cents AS "priceCents", s.started_at AS "startedAt",
             pu.first_name AS "proFirstName"
@@ -117,6 +117,14 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
           FROM support_messages m JOIN support_conversations c ON c.id = m.conversation_id
           WHERE c.user_id = $1 AND NOT m.team_only ORDER BY m.id DESC`),
   ]);
+  // Referrals (D140): the customer's own code, the credit they were given, and who joined through them by first name.
+  const [referralCode, credits, invited] = await Promise.all([
+    many(`SELECT code, created_at AS "createdAt" FROM referral_codes WHERE user_id = $1`),
+    many(`SELECT reason, amount_cents AS "amountCents", created_at AS "createdAt" FROM customer_credits WHERE user_id = $1 ORDER BY created_at`),
+    many(`SELECT f.first_name AS "friendFirstName", r.created_at AS "joinedAt", r.rewarded_at AS "rewardedAt"
+          FROM referrals r JOIN users f ON f.id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at`),
+  ]);
+  const referrals = { code: referralCode[0]?.code ?? null, credits, invited };
   return {
     about: 'Your data at MISK. Other people are named by first name only; uploaded files are listed, not attached.',
     createdAt: new Date().toISOString(),
@@ -124,7 +132,7 @@ export async function buildUserData(db: Queryable, userId: string): Promise<Reco
     notificationSwitches,
     // The newest messages when there are more than fit, in the order they were written.
     supportMessages: supportMessages.reverse(),
-    asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips },
+    asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips, referrals },
     asPro: pro ? { profile: pro, trades, documents, holidays, daysOff, jobs: jobsAsPro, plans: plansAsPro, ratingsReceived, payouts } : null,
   };
 }

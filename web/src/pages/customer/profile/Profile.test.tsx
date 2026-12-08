@@ -70,6 +70,7 @@ describe('Profile', () => {
     ]);
     const misk = screen.getByRole('list', { name: 'MISK' });
     expect(within(misk).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/profile/invite',
       '/profile/become-a-pro',
       '/profile/language',
       '/profile/help',

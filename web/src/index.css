@@ -1538,3 +1538,10 @@ button.visit-row { cursor: pointer; }
 .translation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .translation-form { margin-top: 8px; }
 @media (max-width: 640px) { .translation-grid { grid-template-columns: 1fr; } }
+
+/* Referrals (D140): Invite friends in Profile, the page a referral link opens, and the credit line. */
+.referral-hero { padding: 20px 16px; }
+.referral-icon { width: 58px; height: 58px; border-radius: 16px; background: var(--brand-soft); color: var(--brand-text); display: grid; place-items: center; margin: 0 auto 10px; }
+.referral-title { font-size: 19px; margin: 0 0 4px; }
+.referral-link { width: 100%; box-sizing: border-box; min-height: 44px; }
+.line.credit-line span { color: var(--brand-text); font-weight: 600; }

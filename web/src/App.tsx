@@ -47,6 +47,7 @@ import { PlanSchedule } from './pages/customer/PlanSchedule';
 import { FavouritesPage } from './pages/customer/FavouritesPage';
 import { BecomeProPage } from './pages/customer/profile/BecomeProPage';
 import { HelpPage } from './pages/customer/profile/HelpPage';
+import { InviteFriendsPage } from './pages/customer/profile/InviteFriendsPage';
 import { NotificationSettingsPage } from './pages/customer/profile/NotificationSettingsPage';
 import { PaymentMethodsPage } from './pages/customer/profile/PaymentMethodsPage';
 import { PersonalPage } from './pages/customer/profile/PersonalPage';
@@ -77,6 +78,7 @@ import { EarningsPage } from './pages/pro/EarningsPage';
 import { ProWeekPage } from './pages/pro/ProWeekPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage as AppResetPasswordPage } from './pages/ResetPasswordPage';
+import { ReferralLandingPage } from './pages/ReferralLandingPage';
 import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { CustomerMessagesPage, MessagesPage } from './pages/MessagesPage';
@@ -107,6 +109,8 @@ function CustomerAndProRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<AppResetPasswordPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      {/* A friend's referral link (D140), open before signing in. */}
+      <Route path="/r/:code" element={<ReferralLandingPage />} />
       <Route
         element={
           <RequireRole allow={['customer', 'pro']}>
@@ -141,6 +145,7 @@ function CustomerAndProRoutes() {
         <Route path="profile/payments" element={<PaymentMethodsPage />} />
         <Route path="profile/notifications" element={<NotificationSettingsPage />} />
         <Route path="profile/become-a-pro" element={<BecomeProPage />} />
+        <Route path="profile/invite" element={<InviteFriendsPage />} />
         <Route path="profile/language" element={<LanguagePage back="/profile" />} />
         <Route path="profile/help" element={<HelpPage />} />
         <Route path="profile/help/chat" element={<SupportChatPage />} />

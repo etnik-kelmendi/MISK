@@ -270,6 +270,9 @@ const en = {
     `MISK: your ${service} was cancelled less than 24 hours before, so ${euro(priceCents)} was charged.`,
   lateCancelForPro: (service: string, earnCents: number) =>
     `MISK: the customer cancelled the ${service} job late. You still earn ${euro(earnCents)}.`,
+  // D140: the friend a customer invited had their first booking charged.
+  referralRewarded: (friend: string, creditCents: number) =>
+    `MISK: ${friend || 'Your friend'} had their first job done. ${euro(creditCents)} credit is now yours and comes off your next booking.`,
   jobCompleted: (service: string) =>
     `MISK: your ${service} is done. We charge your card in 24 hours. Something wrong? Report it in the app before then.`,
   extraRequested: (description: string, priceCents: number) =>
@@ -468,6 +471,8 @@ const de: Templates = {
     `MISK: deine Buchung ${service} wurde weniger als 24 Stunden vorher storniert, daher wurden ${deEuro(priceCents)} berechnet.`,
   lateCancelForPro: (service, earnCents) =>
     `MISK: der Kunde hat den Auftrag ${service} kurzfristig storniert. Du verdienst trotzdem ${deEuro(earnCents)}.`,
+  referralRewarded: (friend, creditCents) =>
+    `MISK: ${friend ? `Der erste Auftrag von ${friend}` : 'Der erste Auftrag deines Freundes'} ist erledigt. ${deEuro(creditCents)} Guthaben gehören jetzt dir und werden von deiner nächsten Buchung abgezogen.`,
   jobCompleted: (service) =>
     `MISK: ${service} ist erledigt. Wir belasten deine Karte in 24 Stunden. Stimmt etwas nicht? Melde es vorher in der App.`,
   extraRequested: (description, priceCents) =>
@@ -649,6 +654,8 @@ const sq: Templates = {
   lateCancelCharged: (service, priceCents) =>
     `MISK: ${service} u anulua më pak se 24 orë përpara, prandaj u tarifuan ${sqEuro(priceCents)}.`,
   lateCancelForPro: (service, earnCents) => `MISK: klienti e anuloi vonë punën ${service}. Përsëri fiton ${sqEuro(earnCents)}.`,
+  referralRewarded: (friend, creditCents) =>
+    `MISK: ${friend || 'Shoku yt'} e kreu punën e parë. ${sqEuro(creditCents)} kredit janë tani të tuat dhe zbriten nga rezervimi yt i ardhshëm.`,
   jobCompleted: (service) =>
     `MISK: ${service} përfundoi. Do ta tarifojmë kartën tënde pas 24 orësh. Diçka nuk shkon? Raportoje në aplikacion para kësaj.`,
   extraRequested: (description, priceCents) =>

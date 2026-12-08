@@ -10,6 +10,7 @@ import { formatSlot, messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { saveFirstAddress } from '../customers/addresses.js';
 import { discountFor, usablePromo } from '../promo/promo-codes.js';
+import { creditForBooking } from '../referrals/referrals.js';
 import { addReport, attachToReport } from '../support/issues.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
 import {
@@ -395,11 +396,13 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
           ? await usablePromo(client, { code: body.promoCode, customerId: customer.id, timezone: ctx.config.timezone, lock: true })
           : null;
         const promoCents = promo ? discountFor(promo, priceCents, fee) : 0;
+        // Referral credit (D140) comes off next, by itself; the customer is locked so it is never spent twice.
+        const creditCents = await creditForBooking(client, { customerId: customer.id, jobCents: priceCents, feeCents: fee, promoCents });
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO bookings (customer_id, service_id, category_id, service_name, size, address, postcode, notes,
              starts_at, ends_at, price_cents, fee_cents, pro_share_pct, package_discount_cents, flexible_window, confirm_by,
-             payment_choice, payment_card_id, preferred_pro_id, promo_code_id, promo_code, promo_discount_cents)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id`,
+             payment_choice, payment_card_id, preferred_pro_id, promo_code_id, promo_code, promo_discount_cents, credit_cents)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) RETURNING id`,
           [
             customer.id,
             service.id,
@@ -423,6 +426,7 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
             promo?.id ?? null,
             promo?.code ?? null,
             promoCents,
+            creditCents,
           ],
         );
         const id = onlyRow(inserted).id;
@@ -440,7 +444,7 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
           [id, services.map((s) => s.id), services.map((s) => s.name), price.lines, services.map((s) => s.durationMinutes)],
         );
         await client.query('INSERT INTO booking_events (booking_id, status) VALUES ($1, $2)', [id, 'awaiting_payment']);
-        return { id, totalCents: priceCents + fee - promoCents };
+        return { id, totalCents: priceCents + fee - promoCents - creditCents };
       });
 
       // The payment provider is called outside the transaction, so a slow provider never holds locks.
@@ -523,9 +527,9 @@ export async function customerBookingRoutes(app: FastifyInstance, ctx: AppContex
            CASE WHEN b.time_confirmed_at IS NULL THEN b.flexible_window END AS "flexibleWindow",
            CASE WHEN b.no_show_at IS NOT NULL
              -- A customer no-show (D94) pays the call-out fee and any waiting at the door, never more than was held.
-             THEN LEAST(b.no_show_fee_cents + COALESCE(b.no_show_waiting_cents, 0), b.price_cents + b.fee_cents - b.promo_discount_cents)
-             -- A promo code's discount (D139) comes off the job price.
-             ELSE b.price_cents - b.promo_discount_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END
+             THEN LEAST(b.no_show_fee_cents + COALESCE(b.no_show_waiting_cents, 0), b.price_cents + b.fee_cents - b.discount_cents)
+             -- A promo code (D139) and credit (D140) come off the job price.
+             ELSE b.price_cents - b.discount_cents + CASE WHEN b.late_cancel THEN 0 ELSE b.fee_cents END
                + COALESCE((SELECT sum(x.price_cents) FROM extra_requests x WHERE x.booking_id = b.id AND x.status = 'approved'
                            AND x.funded_by = 'customer'), 0)::int
            END AS "totalCents",

@@ -701,6 +701,12 @@ function BookingView({
                   <span>−{euro(booking.promoDiscountCents ?? 0)}</span>
                 </p>
               )}
+              {(booking.creditCents ?? 0) > 0 && (
+                <p className="line credit-line">
+                  <span>{t('referral.creditLine')}</span>
+                  <span>−{euro(booking.creditCents ?? 0)}</span>
+                </p>
+              )}
               <p className="line">
                 <span className="muted">{t('book.fee')}</span>
                 <span>{euro(booking.feeCents)}</span>

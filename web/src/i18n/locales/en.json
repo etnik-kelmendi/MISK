@@ -269,7 +269,8 @@
     "promo_code_invalid": "A code has 3 to 24 letters, digits or dashes.",
     "promo_percent_invalid": "A percentage is between 1 and 100.",
     "promo_expiry_past": "The last day cannot be before today.",
-    "promo_code_taken": "There is already a code with this name."
+    "promo_code_taken": "There is already a code with this name.",
+    "customers_only": "Inviting friends is for customer accounts."
   },
   "nav": {
     "customer": "Main menu",
@@ -1905,6 +1906,9 @@
         "horizon": "How far ahead customers can book",
         "horizonHint": "Customers can book, and join waiting lists for full times, from today up to this many days ahead. Card payments are reserved again every few days for jobs further ahead.",
         "horizonInvalid": "Enter whole days from {{min}} to {{max}}.",
+        "referralCredit": "Invite friends: credit for each side",
+        "referralCreditHint": "A friend who signs up through a customer’s link gets this off their bookings, and the customer gets the same once the friend’s first job is charged. MISK pays it; pros earn their full share. €0 turns invitations off; credit already given stays.",
+        "referralCreditInvalid": "Enter an amount from €0 to €50, e.g. 10.00.",
         "daysShort": "days"
       },
       "area": {
@@ -2149,7 +2153,8 @@
           "trades_reordered": "Changed the order of the trades in the app",
           "promo_created": "Created promo code {{code}}",
           "promo_turned_off": "Turned off promo code {{code}}",
-          "promo_turned_on": "Turned on promo code {{code}}"
+          "promo_turned_on": "Turned on promo code {{code}}",
+          "referral_credit": "Changed the invite-a-friend credit from {{from}} to {{to}}"
         },
         "requests": "Account requests",
         "online": "Online now",
@@ -3221,6 +3226,57 @@
     "percentOff": "{{pct}}% off the job: −{{amount}}",
     "amountOff": "{{amount}} off the job"
   },
+  "referral": {
+    "title": "Invite friends",
+    "headline": "Give {{amount}}, get {{amount}}",
+    "text": "Share your link. Friends who sign up with it get {{amount}} off their bookings, and you get {{amount}} once their first job is done.",
+    "linkLabel": "Your invitation link",
+    "copy": "Copy link",
+    "share": "Share",
+    "copied": "Link copied. Paste it into a message to a friend.",
+    "copyByHand": "Copying was not allowed here. The link is selected: copy it by hand.",
+    "code": "Your code: {{code}}",
+    "shareTitle": "MISK",
+    "shareText": "I use MISK for help at home. Sign up with my link and get {{amount}} off your bookings:",
+    "how": "How it works",
+    "steps": {
+      "share": {
+        "title": "Share your link",
+        "text": "Send it to friends who are new to MISK."
+      },
+      "join": {
+        "title": "Your friend signs up",
+        "text": "They get {{amount}} credit at once, for their bookings."
+      },
+      "book": {
+        "title": "You get {{amount}} too",
+        "text": "As soon as their first job is done and charged. It comes off your next booking by itself."
+      }
+    },
+    "paused": "Inviting friends is paused right now. Credit you already have still comes off your next bookings.",
+    "yours": "Your invitations",
+    "joined": "Friends who signed up",
+    "rewarded": "Friends who had their first job",
+    "earned": "Credit earned",
+    "waiting_one": "{{count}} friend has not had a first job yet. Your credit comes after it.",
+    "waiting_other": "{{count}} friends have not had a first job yet. Your credit comes after each one.",
+    "balance": "You have {{amount}} credit. It comes off your next booking by itself.",
+    "terms": "Credit comes off the job price of one-off bookings, never the service fee, and at least €0.50 is always paid. Credit from a booking cancelled with nothing charged comes back. It cannot be paid out.",
+    "creditLine": "MISK credit",
+    "roleNote": "You came through a friend’s invitation: as a customer you get credit off your first booking.",
+    "landing": {
+      "title": "Your friend gives you {{amount}}",
+      "text": "Sign up for MISK and {{amount}} comes off your first booking with a trusted local pro.",
+      "signUp": "Sign up",
+      "phone": "Or sign in with your phone number",
+      "note": "Choose “I need help at home” after signing up to get the credit.",
+      "memberTitle": "This invitation is for new customers",
+      "memberText": "You already use MISK, so the credit is not for this account. Invite your own friends from Profile, Invite friends.",
+      "invalidTitle": "This invitation link does not work",
+      "invalidText": "It may be mistyped, or inviting friends is paused right now. You can still sign up for MISK.",
+      "open": "Go to MISK"
+    }
+  },
   "verifyEmail": {
     "title": "Confirm your email",
     "checking": "Confirming your email…",
@@ -3414,7 +3470,8 @@
     "kind": {
       "fee": "Service fee",
       "tip": "Tip",
-      "discount": "Package discount (10%)"
+      "discount": "Package discount (10%)",
+      "credit": "MISK credit"
     },
     "vat": "Prices include VAT.",
     "state": {
@@ -3784,6 +3841,7 @@
     "notifications": "Notifications",
     "favourites": "Favourite pros",
     "becomePro": "Become a pro",
+    "invite": "Invite friends",
     "sameAccount": "Same account",
     "help": "Help & support",
     "legal": "Terms & privacy",

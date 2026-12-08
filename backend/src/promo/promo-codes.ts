@@ -61,7 +61,7 @@ export function discountFor(promo: Pick<PromoCode, 'kind' | 'value'>, jobCents: 
  * A booking that uses up a code: anything except a booking cancelled with nothing charged (payment never finished,
  * a free cancellation, or MISK cancelling it), which gives the use back.
  */
-const USES = `NOT (b.status = 'cancelled' AND b.payment_status <> 'captured')`;
+export const BOOKING_USES = `NOT (b.status = 'cancelled' AND b.payment_status <> 'captured')`;
 
 const PROMO_COLUMNS = `p.id, p.code, p.discount_kind AS kind, p.discount_value AS value, to_char(p.expires_on, 'YYYY-MM-DD') AS "expiresOn",
   p.usage_limit AS "usageLimit", p.active`;
@@ -87,7 +87,7 @@ export async function usablePromo(
   if (promo.expired) throw conflict('promo_expired');
   const uses = await db.query<{ total: number; mine: number }>(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE b.customer_id = $2)::int AS mine
-     FROM bookings b WHERE b.promo_code_id = $1 AND ${USES}`,
+     FROM bookings b WHERE b.promo_code_id = $1 AND ${BOOKING_USES}`,
     [promo.id, input.customerId],
   );
   const { total, mine } = onlyRow(uses);
@@ -131,7 +131,7 @@ async function adminPromos(db: Queryable, timezone: string, id?: string) {
   const rows = await db.query<AdminPromoRow>(
     `SELECT ${PROMO_COLUMNS}, p.created_at AS "createdAt",
        p.expires_on < (now() AT TIME ZONE $1)::date AS expired,
-       (SELECT count(*)::int FROM bookings b WHERE b.promo_code_id = p.id AND ${USES}) AS used,
+       (SELECT count(*)::int FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) AS used,
        (SELECT COALESCE(sum(b.promo_discount_cents), 0)::int FROM bookings b
          WHERE b.promo_code_id = p.id AND b.payment_status = 'captured') AS "discountGivenCents",
        COALESCE(NULLIF(concat_ws(' ', u.first_name, u.last_name), ''), u.email, u.username) AS "createdBy"

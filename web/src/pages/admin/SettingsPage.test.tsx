@@ -16,6 +16,7 @@ const settings: PlatformSettings = {
   noShowFeeCents: 1500,
   waitingCapMinutes: 30,
   bookingHorizonDays: 60,
+  referralCreditCents: 1000,
 };
 
 function adminApi() {
@@ -46,6 +47,24 @@ describe('settings: fees and payments', () => {
     await user().type(cap, '20');
     fireEvent.blur(cap);
     await waitFor(() => expect(api.bodies['PATCH /admin/settings']).toEqual({ waitingCapMinutes: 20 }));
+  });
+
+  it('saves the invite-a-friend credit, from €0 (off) to €50 (D140)', async () => {
+    const api = adminApi();
+    api.on('PATCH /admin/settings', ({ body }) => ({ body: { settings: { ...settings, ...(body as object) } } }));
+    renderAt('/admin/settings');
+    const credit = await screen.findByLabelText('Invite friends: credit for each side');
+    expect(credit).toHaveValue('10.00');
+    expect(credit).toHaveAccessibleDescription(/€0 turns invitations off/);
+    await user().clear(credit);
+    await user().type(credit, '50.01');
+    fireEvent.blur(credit);
+    expect(await screen.findByText('Enter an amount from €0 to €50, e.g. 10.00.')).toBeInTheDocument();
+    expect(api.calls).not.toContain('PATCH /admin/settings');
+    await user().clear(credit);
+    await user().type(credit, '15{Enter}');
+    await waitFor(() => expect(api.bodies['PATCH /admin/settings']).toEqual({ referralCreditCents: 1500 }));
+    await waitFor(() => expect(screen.getByLabelText('Invite friends: credit for each side')).toHaveValue('15.00'));
   });
 
   it('saves how far ahead customers can book, from 7 to 180 days (D101)', async () => {

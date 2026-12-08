@@ -34,8 +34,8 @@ export async function refundBooking(
 ): Promise<RefundResult> {
   const { pool, gateway } = deps;
   const found = await pool.query<RefundRow>(
-    // What the customer paid for the job: a promo code's discount (D139) was never taken, so it is never given back.
-    `SELECT b.status, b.payment_intent_id, b.payment_status, (b.price_cents + b.fee_cents - b.promo_discount_cents)::int AS job_cents, b.refunded_cents,
+    // What the customer paid for the job: a promo code (D139) and credit (D140) were never taken, so never given back.
+    `SELECT b.status, b.payment_intent_id, b.payment_status, (b.price_cents + b.fee_cents - b.discount_cents)::int AS job_cents, b.refunded_cents,
        COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
          WHERE e.booking_id = b.id AND e.payment_status IN ('held', 'captured')), 0)::int AS extras_cents
      FROM bookings b WHERE b.id = $1`,
@@ -108,7 +108,7 @@ async function refundInFull(
     if (paymentStatus === 'held') {
       // Claim the hold first so the 24-hour charge cannot take it at the same time.
       const claimed = await pool.query(
-        `UPDATE bookings SET payment_status = 'released', refunded_cents = price_cents + fee_cents - promo_discount_cents, updated_at = now()
+        `UPDATE bookings SET payment_status = 'released', refunded_cents = price_cents + fee_cents - discount_cents, updated_at = now()
          WHERE id = $1 AND payment_status = 'held'`,
         [bookingId],
       );
@@ -135,7 +135,7 @@ async function refundInFull(
       );
       await gateway.refund(intentId);
       await pool.query(
-        "UPDATE bookings SET payment_status = 'refunded', refunded_cents = price_cents + fee_cents - promo_discount_cents, updated_at = now() WHERE id = $1",
+        "UPDATE bookings SET payment_status = 'refunded', refunded_cents = price_cents + fee_cents - discount_cents, updated_at = now() WHERE id = $1",
         [bookingId],
       );
     }

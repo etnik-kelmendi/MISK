@@ -112,6 +112,8 @@ export function fakeApi(user: User | null): FakeApi {
   routes.set('GET /support/messages', { body: { messages: [], hasMore: false, readUpTo: '0' } });
   // No "You cancelled this job" notices on the Jobs page unless a test says so (D94).
   routes.set('GET /pro/cancellations', { body: { cancellations: [] } });
+  // No referral credit (D140) on Review & pay unless a test says so.
+  routes.set('GET /credit', { body: { balanceCents: 0 } });
   routes.set('GET /auth/me', user ? { body: { user } } : { status: 401, body: { error: 'unauthenticated' } });
 
   vi.stubGlobal(

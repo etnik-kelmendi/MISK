@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -26,6 +26,38 @@ import { CATEGORY_COLORS } from './categoryColors';
 import { sizeGroup } from '../../lib/sizes';
 import type { Details } from './JobDetailsStep';
 import { isPromoError, PromoCodeField } from './PromoCodeField';
+
+/** The least a card payment can be (Stripe's minimum); credit never takes a booking below it, as on the server. */
+const MIN_CHARGE_CENTS = 50;
+
+/**
+ * The referral credit (D140) a booking will use, worked out as the server does: as much as the customer has, never
+ * more than the job price after a promo code, and never so much that less than €0.50 is left to pay.
+ */
+export function creditToUse(input: { balanceCents: number; jobCents: number; feeCents: number; promoCents: number }): number {
+  const most = Math.min(input.jobCents - input.promoCents, input.jobCents + input.feeCents - input.promoCents - MIN_CHARGE_CENTS);
+  return Math.max(0, Math.min(input.balanceCents, most));
+}
+
+/**
+ * The customer's referral credit (D140). Not knowing it never stops a booking: the page then shows the full price and
+ * the booking, which the server prices, says what was taken off.
+ */
+function useCreditBalance(): number {
+  const api = useApi();
+  const [balance, setBalance] = useState(0);
+  useEffect(() => {
+    let current = true;
+    api.get<{ balanceCents: number }>('/credit').then(
+      (result) => current && setBalance(result.balanceCents),
+      (caught: unknown) => console.warn('Credit balance could not be loaded', caught),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+  return balance;
+}
 
 /** "about 2 h 30 min" for a visit length. */
 function lengthText(minutes: number, t: TFunction): string {
@@ -67,7 +99,10 @@ function PayForm({
   const [promo, setPromo] = useState<PromoCheck | null>(null);
   const price = packagePrice(services, details.size);
   const discountCents = promo?.discountCents ?? 0;
-  const total = price.jobCents + feeCents - discountCents;
+  // Referral credit comes off by itself after a promo code (D140).
+  const balanceCents = useCreditBalance();
+  const creditCents = creditToUse({ balanceCents, jobCents: price.jobCents, feeCents, promoCents: discountCents });
+  const total = price.jobCents + feeCents - discountCents - creditCents;
   const key = methods.publishableKey;
   const wallet: Wallet | null = walletOf(option);
   const open = (id: string) => navigate(`/bookings/${id}`, { replace: true });
@@ -184,6 +219,12 @@ function PayForm({
             <p className="line promo-line">
               <span>{t('promo.line', { code: promo.code })}</span>
               <span>−{euro(discountCents)}</span>
+            </p>
+          )}
+          {creditCents > 0 && (
+            <p className="line credit-line">
+              <span>{t('referral.creditLine')}</span>
+              <span>−{euro(creditCents)}</span>
             </p>
           )}
           <p className="line">

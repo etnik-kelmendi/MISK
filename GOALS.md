@@ -65,6 +65,42 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
+## Referrals (D140)
+
+Goal: "Give €10, get €10". Each customer has a personal link; a friend who signs up through it gets credit at once, and
+the customer gets the same once that friend's first booking is charged. Credit comes off the next booking by itself.
+
+Success criteria: the link opens a page that works before signing in and never says whose it is; signing up by email or
+by phone both use the code; a code that does not work never stops a sign-up; the inviter is credited once per friend and
+only after a charge; credit is never spent twice (two bookings at once), never takes the total below €0.50 or touches the
+service fee, comes back when a booking is cancelled with nothing charged, and MISK pays it (the pro's share is
+unchanged); the team sets the amount (€0 to €50, €0 off) with an activity log entry.
+
+```mermaid
+sequenceDiagram
+    actor S as Sara (customer)
+    actor F as Friend
+    participant W as Web app
+    participant A as API
+    S->>W: Profile, Invite friends
+    W->>A: GET /referrals
+    A-->>W: link /r/CODE, credit, invitations
+    S-->>F: shares the link
+    F->>W: opens /r/CODE (code kept on the device)
+    W->>A: GET /referral-links/CODE
+    A-->>W: works, €10
+    F->>W: signs up, chooses "I need help at home"
+    W->>A: POST /account/role {referralCode}
+    A->>A: referral + €10 welcome credit (same transaction)
+    F->>W: books; Review & pay shows "MISK credit −€10"
+    W->>A: POST /bookings
+    A->>A: customer locked, credit worked out again
+    Note over A: job done, charged 24 h later
+    A->>A: €10 reward credit for Sara (with the charge)
+    A-->>S: push + inbox: "Your friend had their first job done"
+    S->>A: next booking uses the €10
+```
+
 ## Goals and dependencies
 
 ```mermaid

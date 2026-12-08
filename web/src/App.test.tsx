@@ -1182,6 +1182,41 @@ describe('a booking', () => {
     expect(within(receipt).getByText('Total').nextSibling).toHaveTextContent('€43.85');
   });
 
+  it('shows referral credit on the price and on the receipt (D140)', async () => {
+    const api = fakeApi(users.customer);
+    const done = { status: 'completed' as const, canCancel: false, creditCents: 1000, totalCents: 3840 };
+    api.on('GET /bookings/b1', { body: { booking: booking(done) } });
+    api.on('GET /bookings/b1/receipt', {
+      body: {
+        receipt: {
+          number: 'R-1001',
+          bookingNumber: 'B-1001',
+          date: '2026-11-06T10:00:00.000Z',
+          serviceName: 'Lawn mowing',
+          proName: 'Daniel',
+          address: '12 Linden Street, 10115',
+          lines: [
+            { label: 'Lawn mowing, medium job', cents: 4550, kind: 'job' },
+            { label: 'MISK credit', cents: -1000, kind: 'credit' },
+            { label: 'Service fee', cents: 290, kind: 'fee' },
+          ],
+          promoCode: null,
+          totalCents: 3840,
+          state: 'paid',
+          chargeAt: null,
+          paymentMethod: null,
+        },
+      },
+    });
+    renderAt('/bookings/b1');
+    const price = await screen.findByRole('region', { name: 'Price' });
+    expect(within(price).getByText('MISK credit').nextSibling).toHaveTextContent('−€10');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€38.40');
+    await user().click(screen.getByRole('button', { name: 'Receipt' }));
+    const receipt = await screen.findByRole('dialog', { name: 'Receipt' });
+    expect((await within(receipt).findByText('MISK credit')).nextSibling).toHaveTextContent('-€10');
+  });
+
   it('links to the rating once the job is done, and opens the receipt', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', { body: { booking: booking({ status: 'completed', canCancel: false, canRate: true }) } });
@@ -2342,6 +2377,35 @@ describe('Review & pay (D73)', () => {
     expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€43.85');
     await user().click(screen.getByRole('button', { name: 'Book & pay €43.85' }));
     await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ promoCode: 'SUMMER-10' }));
+  });
+
+  it('takes referral credit off by itself after a promo code, keeping at least €0.50 to pay (D140)', async () => {
+    const api = setUp({});
+    api.on('GET /credit', { body: { balanceCents: 1000 } });
+    await toReview();
+    const price = screen.getByRole('region', { name: 'Price' });
+    expect(await within(price).findByText('MISK credit')).toBeInTheDocument();
+    expect(within(price).getByText('MISK credit').nextSibling).toHaveTextContent('−€10');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€38.40');
+    // A promo code comes first, then the credit: €45.50 − €4.55 − €10.00 + €2.90.
+    api.on('POST /promo-codes/check', { body: { promo: { code: 'SUMMER-10', kind: 'percent', value: 10, discountCents: 455 } } });
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'SUMMER-10{Enter}');
+    expect(await screen.findByRole('button', { name: 'Book & pay €33.85' })).toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Book & pay €33.85' }));
+    // The server works the credit out again; the page sends nothing for it.
+    await waitFor(() => expect(api.calls).toContain('POST /bookings'));
+    expect(api.bodies['POST /bookings']).not.toHaveProperty('creditCents');
+  });
+
+  it('shows the full price when the credit cannot be loaded (D140)', async () => {
+    const api = setUp({});
+    api.on('GET /credit', { status: 500, body: { error: 'internal' } });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await toReview();
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('Credit balance could not be loaded', expect.anything()));
+    expect(screen.queryByText('MISK credit')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book & pay €48.40' })).toBeInTheDocument();
+    warn.mockRestore();
   });
 
   it('says why a code cannot be used, and removing a code brings the full price back (D139)', async () => {

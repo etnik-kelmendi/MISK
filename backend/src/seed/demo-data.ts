@@ -938,6 +938,31 @@ async function fill(
     [finance, tz],
   );
   activity.push([finance, at(9), 'fees', 'promo_created', { code: 'WELCOME-10', kind: 'percent', value: 10, usageLimit: 200 }]);
+  // Referrals (D140): Sara invited Tom, whose first job was charged (so Sara has €10 credit for her next booking),
+  // and Lea, who has not booked yet. Each friend got their own €10 on signing up.
+  const referral = async (friend: string, daysAgo: number, rewardedDaysAgo: number | null) => {
+    const made = await db.query<{ id: string }>(
+      `INSERT INTO referrals (referrer_id, referred_id, credit_cents, created_at, rewarded_at)
+       VALUES ($1, $2, 1000, now() - make_interval(days => $3), now() - make_interval(days => $4)) RETURNING id`,
+      [customerIds.get('sara'), customerIds.get(friend), daysAgo, rewardedDaysAgo],
+    );
+    const id = made.rows[0]?.id;
+    await db.query(
+      `INSERT INTO customer_credits (user_id, amount_cents, reason, referral_id, created_at)
+       VALUES ($1, 1000, 'referral_welcome', $2, now() - make_interval(days => $3))`,
+      [customerIds.get(friend), id, daysAgo],
+    );
+    if (rewardedDaysAgo !== null) {
+      await db.query(
+        `INSERT INTO customer_credits (user_id, amount_cents, reason, referral_id, created_at)
+         VALUES ($1, 1000, 'referral_reward', $2, now() - make_interval(days => $3))`,
+        [customerIds.get('sara'), id, rewardedDaysAgo],
+      );
+    }
+  };
+  await db.query("INSERT INTO referral_codes (user_id, code) VALUES ($1, 'SARA2MSK')", [customerIds.get('sara')]);
+  await referral('tom', 40, 30);
+  await referral('lea', 3, null);
   for (const [who, when, area, action, details] of activity) {
     await db.query(`INSERT INTO admin_activity (admin_id, area, action, details, created_at) VALUES ($1, $2, $3, $4, ${when})`, [
       who,

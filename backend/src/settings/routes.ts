@@ -71,10 +71,11 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       noShowFeeCents: number;
       waitingCapMinutes: number;
       bookingHorizonDays: number;
+      referralCreditCents: number;
     }>(
       `SELECT service_fee_cents AS "serviceFeeCents", pro_share_pct AS "proSharePct", payout_interval AS "payoutInterval",
          no_show_fee_cents AS "noShowFeeCents", waiting_cap_minutes AS "waitingCapMinutes",
-         booking_horizon_days AS "bookingHorizonDays"
+         booking_horizon_days AS "bookingHorizonDays", referral_credit_cents AS "referralCreditCents"
        FROM settings`,
     );
     const s = onlyRow(found);
@@ -97,6 +98,7 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       noShowFeeCents?: number;
       waitingCapMinutes?: number;
       bookingHorizonDays?: number;
+      referralCreditCents?: number;
     };
   }>(
     '/admin/settings',
@@ -116,19 +118,31 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
             waitingCapMinutes: { type: 'integer', minimum: 0, maximum: 120 },
             // How many days ahead customers can book and join waiting lists, today included (D101).
             bookingHorizonDays: { type: 'integer', minimum: MIN_BOOKING_HORIZON_DAYS, maximum: MAX_BOOKING_HORIZON_DAYS },
+            // Give X, get X (D140): what a referred friend and the customer who invited them each get; 0 turns it off.
+            referralCreditCents: { type: 'integer', minimum: 0, maximum: 5_000 },
           },
         },
       },
     },
     // Fee and commission are copied onto each booking when it is made, so changes only affect new bookings.
     async (request) => {
-      const { serviceFeeCents, commissionPct, payoutInterval, noShowFeeCents, waitingCapMinutes, bookingHorizonDays } = request.body;
+      const { serviceFeeCents, commissionPct, payoutInterval, noShowFeeCents, waitingCapMinutes, bookingHorizonDays, referralCreditCents } =
+        request.body;
       const adminId = currentUser(request).id;
       await withTransaction(pool, async (client) => {
         const before = onlyRow(
-          await client.query<{ fee: number; share: number; interval: PayoutInterval; noShowFee: number; waitingCap: number; horizon: number }>(
+          await client.query<{
+            fee: number;
+            share: number;
+            interval: PayoutInterval;
+            noShowFee: number;
+            waitingCap: number;
+            horizon: number;
+            referral: number;
+          }>(
             `SELECT service_fee_cents AS fee, pro_share_pct AS share, payout_interval AS interval,
-               no_show_fee_cents AS "noShowFee", waiting_cap_minutes AS "waitingCap", booking_horizon_days AS horizon
+               no_show_fee_cents AS "noShowFee", waiting_cap_minutes AS "waitingCap", booking_horizon_days AS horizon,
+               referral_credit_cents AS referral
              FROM settings FOR UPDATE`,
           ),
         );
@@ -136,7 +150,8 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
           `UPDATE settings SET service_fee_cents = COALESCE($1, service_fee_cents),
              pro_share_pct = COALESCE($2, pro_share_pct), payout_interval = COALESCE($3, payout_interval),
              no_show_fee_cents = COALESCE($4, no_show_fee_cents), waiting_cap_minutes = COALESCE($5, waiting_cap_minutes),
-             booking_horizon_days = COALESCE($6, booking_horizon_days), updated_at = now()`,
+             booking_horizon_days = COALESCE($6, booking_horizon_days),
+             referral_credit_cents = COALESCE($7, referral_credit_cents), updated_at = now()`,
           [
             serviceFeeCents ?? null,
             commissionPct === undefined ? null : 100 - commissionPct,
@@ -144,8 +159,17 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
             noShowFeeCents ?? null,
             waitingCapMinutes ?? null,
             bookingHorizonDays ?? null,
+            referralCreditCents ?? null,
           ],
         );
+        if (referralCreditCents !== undefined && referralCreditCents !== before.referral) {
+          await logActivity(client, {
+            adminId,
+            area: 'fees',
+            action: 'referral_credit',
+            details: { from: before.referral, to: referralCreditCents },
+          });
+        }
         if (bookingHorizonDays !== undefined && bookingHorizonDays !== before.horizon) {
           await logActivity(client, {
             adminId,

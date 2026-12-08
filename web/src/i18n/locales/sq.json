@@ -269,7 +269,8 @@
     "promo_code_invalid": "Një kod ka 3 deri në 24 shkronja, shifra ose viza.",
     "promo_percent_invalid": "Përqindja është nga 1 deri në 100.",
     "promo_expiry_past": "Dita e fundit nuk mund të jetë para sotit.",
-    "promo_code_taken": "Ekziston tashmë një kod me këtë emër."
+    "promo_code_taken": "Ekziston tashmë një kod me këtë emër.",
+    "customers_only": "Ftesa e miqve është për llogaritë e klientëve."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -1905,6 +1906,9 @@
         "horizon": "Sa përpara mund të rezervojnë klientët",
         "horizonHint": "Klientët mund të rezervojnë, dhe të futen në listat e pritjes për orët e plota, nga sot deri në kaq ditë përpara. Pagesat me kartë rezervohen sërish çdo disa ditë për punët më larg.",
         "horizonInvalid": "Shkruaj ditë të plota nga {{min}} deri në {{max}}.",
+        "referralCredit": "Fto miqtë: kredi për secilën palë",
+        "referralCreditHint": "Një mik që regjistrohet me lidhjen e një klienti e merr këtë shumë për rezervimet e veta, dhe klienti merr të njëjtën sapo puna e parë e mikut të tarifohet. MISK e paguan; profesionistët fitojnë pjesën e tyre të plotë. €0 i çaktivizon ftesat; kredia e dhënë mbetet.",
+        "referralCreditInvalid": "Shkruaj një shumë nga €0 deri në €50, p.sh. 10.00.",
         "daysShort": "ditë"
       },
       "area": {
@@ -2149,7 +2153,8 @@
           "trades_reordered": "Ndryshoi rendin e profesioneve në aplikacion",
           "promo_created": "Krijoi kodin promocional {{code}}",
           "promo_turned_off": "Çaktivizoi kodin promocional {{code}}",
-          "promo_turned_on": "Aktivizoi kodin promocional {{code}}"
+          "promo_turned_on": "Aktivizoi kodin promocional {{code}}",
+          "referral_credit": "Ndryshoi kredinë për ftesën e miqve nga {{from}} në {{to}}"
         },
         "requests": "Kërkesat për llogari",
         "online": "Online tani",
@@ -3221,6 +3226,57 @@
     "percentOff": "{{pct}}% zbritje për punën: −{{amount}}",
     "amountOff": "{{amount}} zbritje për punën"
   },
+  "referral": {
+    "title": "Fto miqtë",
+    "headline": "Jep {{amount}}, merr {{amount}}",
+    "text": "Ndaje lidhjen tënde. Miqtë që regjistrohen me të marrin {{amount}} për rezervimet e tyre, dhe ti merr {{amount}} sapo të kryhet puna e tyre e parë.",
+    "linkLabel": "Lidhja jote e ftesës",
+    "copy": "Kopjo lidhjen",
+    "share": "Ndaj",
+    "copied": "Lidhja u kopjua. Ngjite në një mesazh për një mik.",
+    "copyByHand": "Kopjimi nuk u lejua këtu. Lidhja është e përzgjedhur: kopjoje me dorë.",
+    "code": "Kodi yt: {{code}}",
+    "shareTitle": "MISK",
+    "shareText": "Unë përdor MISK për ndihmë në shtëpi. Regjistrohu me lidhjen time dhe merr {{amount}} për rezervimet e tua:",
+    "how": "Si funksionon",
+    "steps": {
+      "share": {
+        "title": "Ndaje lidhjen tënde",
+        "text": "Dërgoja miqve që nuk e përdorin ende MISK."
+      },
+      "join": {
+        "title": "Miku yt regjistrohet",
+        "text": "Merr menjëherë {{amount}} kredi për rezervimet e veta."
+      },
+      "book": {
+        "title": "Edhe ti merr {{amount}}",
+        "text": "Sapo puna e tyre e parë të kryhet dhe të tarifohet. Zbritet vetë nga rezervimi yt i ardhshëm."
+      }
+    },
+    "paused": "Ftesa e miqve është pezulluar tani për tani. Kredia që ke tashmë zbritet ende nga rezervimet e tua të ardhshme.",
+    "yours": "Ftesat e tua",
+    "joined": "Miq që u regjistruan",
+    "rewarded": "Miq me punën e parë",
+    "earned": "Kredi e fituar",
+    "waiting_one": "{{count}} mik nuk ka pasur ende punën e parë. Kredia jote vjen pas saj.",
+    "waiting_other": "{{count}} miq nuk kanë pasur ende punën e parë. Kredia jote vjen pas secilës.",
+    "balance": "Ke {{amount}} kredi. Zbritet vetë nga rezervimi yt i ardhshëm.",
+    "terms": "Kredia zbritet nga çmimi i punës së rezervimeve të njëhershme, kurrë nga tarifa e shërbimit, dhe gjithmonë paguhen të paktën €0.50. Kredia e një rezervimi të anuluar pa tarifim kthehet. Nuk paguhet në para.",
+    "creditLine": "Kredi MISK",
+    "roleNote": "Erdhe me ftesën e një miku: si klient merr kredi për rezervimin tënd të parë.",
+    "landing": {
+      "title": "Miku yt të dhuron {{amount}}",
+      "text": "Regjistrohu në MISK dhe {{amount}} zbriten nga rezervimi yt i parë me një profesionist të besuar pranë teje.",
+      "signUp": "Regjistrohu",
+      "phone": "Ose hyr me numrin tënd të telefonit",
+      "note": "Pas regjistrimit zgjidh „Kam nevojë për ndihmë në shtëpi“ për të marrë kredinë.",
+      "memberTitle": "Kjo ftesë është për klientë të rinj",
+      "memberText": "Ti e përdor tashmë MISK, prandaj kredia nuk është për këtë llogari. Fto miqtë e tu nga Profili, Fto miqtë.",
+      "invalidTitle": "Kjo lidhje ftese nuk funksionon",
+      "invalidText": "Mund të jetë shkruar gabim, ose ftesa e miqve është pezulluar tani. Mund të regjistrohesh përsëri në MISK.",
+      "open": "Shko te MISK"
+    }
+  },
   "verifyEmail": {
     "title": "Konfirmo emailin tënd",
     "checking": "Po konfirmohet emaili yt…",
@@ -3414,7 +3470,8 @@
     "kind": {
       "fee": "Tarifa e shërbimit",
       "tip": "Bakshish",
-      "discount": "Zbritje pakete (10%)"
+      "discount": "Zbritje pakete (10%)",
+      "credit": "Kredi MISK"
     },
     "vat": "Çmimet përfshijnë TVSH-në.",
     "state": {
@@ -3784,6 +3841,7 @@
     "notifications": "Njoftimet",
     "favourites": "Profesionistët e preferuar",
     "becomePro": "Bëhu profesionist",
+    "invite": "Fto miqtë",
     "sameAccount": "E njëjta llogari",
     "help": "Ndihmë dhe mbështetje",
     "legal": "Kushtet dhe privatësia",

@@ -14,6 +14,7 @@ import { isValidEmail, isValidPhone } from '../lib/checks';
 import { useAction } from '../lib/useAction';
 import { useValidation } from '../lib/useValidation';
 import { invitedAsPro, rememberInvite } from '../lib/invite';
+import { forgetReferral, rememberedReferral } from '../lib/referral';
 
 export type Method = 'email' | 'phone';
 
@@ -286,6 +287,7 @@ function RoleStep() {
   // without one (phone sign-up) is asked, so this is decided once from the account, not from what is typed.
   const [knowsName] = useState(() => state.status === 'signedIn' && !!state.user.firstName?.trim());
   const [firstName, setFirstName] = useState('');
+  const [referralCode] = useState(() => rememberedReferral());
   const { run, busy, error } = useAction();
   const form = useValidation(
     { firstName: !knowsName && !firstName.trim() && t('validation.firstNameMissing') },
@@ -297,9 +299,16 @@ function RoleStep() {
     if (!form.check()) {
       return;
     }
-    const body = knowsName ? { role } : { role, firstName: firstName.trim() };
-    const result = await run(() => api.post<{ user: User }>('/account/role', body));
+    // A friend's referral link opened on this device (D140) goes with becoming a customer; the API ignores a code
+    // that does not work, so signing up never fails because of it.
+    const body = {
+      role,
+      ...(knowsName ? {} : { firstName: firstName.trim() }),
+      ...(role === 'customer' && referralCode ? { referralCode } : {}),
+    };
+    const result = await run(() => api.post<{ user: User; referred?: boolean }>('/account/role', body));
     if (result) {
+      if (role === 'customer') forgetReferral();
       setUser(result.user);
     }
   }
@@ -349,6 +358,12 @@ function RoleStep() {
           />
           <FieldError id="firstName" message={form.message('firstName')} />
         </div>
+      )}
+      {role === 'customer' && referralCode && (
+        <p className="info" role="status">
+          <Icon name="gift" />
+          <span>{t('referral.roleNote')}</span>
+        </p>
       )}
       <ErrorText error={error} />
       <button className={`cta ${role === 'pro' ? 'dark' : ''}`} type="submit" disabled={busy}>
