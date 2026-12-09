@@ -140,12 +140,11 @@ describe('providers page', () => {
     }
     const tabs = screen.getByRole('group', { name: 'Show providers' });
     await waitFor(() =>
-      expect(within(tabs).getAllByRole('button').map((b) => b.textContent)).toEqual([
-        'Applications (2)',
-        'Active (6)',
-        'Pending approval (1)',
-        'Suspended (1)',
-      ]),
+      expect(
+        within(tabs)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['Applications (2)', 'Active (6)', 'Pending approval (1)', 'Suspended (1)']),
     );
     const nav = screen.getByRole('navigation', { name: 'Control panel' });
     expect(await within(nav).findByText('2 applications waiting')).toBeInTheDocument();
@@ -167,7 +166,11 @@ describe('providers page', () => {
     setUp([listItem(), listItem({ id: 'p2', firstName: 'Luan', lastName: null, checksDone: 2, ready: false, status: 'info_requested' })]);
     renderAt('/admin/providers');
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Trade', 'Applied', 'Checks']);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Trade', 'Applied', 'Checks']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent('Erion Krasniqi');
     expect(rows[0]).toHaveTextContent('Ready');
@@ -193,15 +196,12 @@ describe('providers page', () => {
     ]);
     renderAt('/admin/providers?tab=active');
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Name',
-      'Trade',
-      'Jobs (30 days)',
-      'Acceptance',
-      'On time',
-      'Regular customers',
-      'Status',
-    ]);
+    // On Active the first column picks pros for bulk actions (D145).
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['', 'Name', 'Trade', 'Jobs (30 days)', 'Acceptance', 'On time', 'Regular customers', 'Status']);
     expect(within(table).getByText('70%')).toHaveClass('low');
     expect(within(table).getByText('95%')).not.toHaveClass('low');
     expect(within(table).getByRole('img', { name: 'Quality warning' })).toBeInTheDocument();
@@ -214,7 +214,11 @@ describe('providers page', () => {
     setUp([listItem({ status: 'suspended', suspendedAt: '2026-11-04T10:00:00.000Z', suspendedReason: 'Damage reports' })]);
     renderAt('/admin/providers?tab=suspended');
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Trade', 'Reason', 'Suspended on']);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Trade', 'Reason', 'Suspended on']);
     expect(within(table).getByText('Damage reports')).toBeInTheDocument();
     expect(within(table).getByText('4 Nov 2026')).toBeInTheDocument();
   });
@@ -248,7 +252,11 @@ describe('pro side panel', () => {
           allChecksOk: false,
           checks: [
             check('id'),
-            check('certificate', { ok: false, state: 'rejected', document: { ...docOf('certificate'), reviewStatus: 'rejected', reviewNote: 'Blurry' } }),
+            check('certificate', {
+              ok: false,
+              state: 'rejected',
+              document: { ...docOf('certificate'), reviewStatus: 'rejected', reviewNote: 'Blurry' },
+            }),
             check('insurance'),
             check('background', { ok: false, state: 'missing', document: null }),
           ],
@@ -259,13 +267,12 @@ describe('pro side panel', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Erion Krasniqi' });
     expect(within(dialog).getByText('12 km')).toBeInTheDocument();
     expect(within(dialog).getByText('Mon, Tue, Wed, Thu, Fri, Sat')).toBeInTheDocument();
-    const checks = within(dialog).getAllByRole('listitem').filter((li) => li.closest('.check-list'));
-    expect(checks.map((li) => within(li).getByText(/ID verified|Trade certificate|Liability insurance|Background check/).textContent)).toEqual([
-      'ID verified',
-      'Trade certificate',
-      'Liability insurance',
-      'Background check',
-    ]);
+    const checks = within(dialog)
+      .getAllByRole('listitem')
+      .filter((li) => li.closest('.check-list'));
+    expect(
+      checks.map((li) => within(li).getByText(/ID verified|Trade certificate|Liability insurance|Background check/).textContent),
+    ).toEqual(['ID verified', 'Trade certificate', 'Liability insurance', 'Background check']);
     expect(checks[0]).toHaveTextContent('OK');
     expect(checks[0]).toHaveTextContent('Checked. Does not run out.');
     expect(checks[1]).toHaveTextContent('Open');
@@ -316,7 +323,10 @@ describe('pro side panel', () => {
     await user().click(within(dialog).getByRole('checkbox', { name: 'Trade certificate' }));
     expect(within(dialog).queryByRole('checkbox', { name: 'Background check' })).not.toBeInTheDocument();
     await user().click(within(dialog).getByRole('button', { name: 'Send request' }));
-    expect(api.bodies[`POST /admin/pros/${PRO_ID}/request-info`]).toEqual({ message: 'The photo is too blurry.', documents: ['certificate'] });
+    expect(api.bodies[`POST /admin/pros/${PRO_ID}/request-info`]).toEqual({
+      message: 'The photo is too blurry.',
+      documents: ['certificate'],
+    });
     expect(await within(dialog).findByText(/Upload asked for: Trade certificate/)).toBeInTheDocument();
   });
 
@@ -348,7 +358,9 @@ describe('pro side panel', () => {
     expect(within(dialog).getByText('Oranienstraße 12')).toBeInTheDocument();
     expect(within(dialog).getByText('Only the MISK team sees this; customers never do.')).toBeInTheDocument();
     expect(within(dialog).getByText(/^Given /)).toBeInTheDocument();
-    const checks = within(dialog).getAllByRole('listitem').filter((li) => li.closest('.check-list'));
+    const checks = within(dialog)
+      .getAllByRole('listitem')
+      .filter((li) => li.closest('.check-list'));
     expect(checks[1]).toHaveTextContent('Not needed for these trades.');
     expect(checks[1]).toHaveTextContent('Not needed');
     expect(checks[3]).toHaveTextContent(/Consent given 7 Nov 2026\. Waiting for the partner's result\./);
@@ -423,10 +435,17 @@ describe('pro side panel', () => {
       state: 'expiring',
       document: { ...docOf('id'), expiresOn: '2026-11-20' },
     });
-    const pending = detail({ status: 'pending_approval', checks: [expiring, check('certificate'), waiting, check('background')], allChecksOk: false });
+    const pending = detail({
+      status: 'pending_approval',
+      checks: [expiring, check('certificate'), waiting, check('background')],
+      allChecksOk: false,
+    });
     api.on(`GET /admin/pros/${PRO_ID}`, { body: { pro: pending } });
     api.on(`POST /admin/pros/${PRO_ID}/documents/insurance/accept`, {
-      body: { pro: { ...pending, status: 'approved', checks: [expiring, check('certificate'), check('insurance'), check('background')] }, backToActive: true },
+      body: {
+        pro: { ...pending, status: 'approved', checks: [expiring, check('certificate'), check('insurance'), check('background')] },
+        backToActive: true,
+      },
     });
     api.on(`POST /admin/pros/${PRO_ID}/documents/id/remind`, { body: { pro: pending } });
     renderAt(`/admin/providers?tab=pending_approval&open=${PRO_ID}`);
@@ -449,11 +468,17 @@ describe('pro side panel', () => {
       state: 'expired',
       document: { ...docOf('insurance'), expiresOn: '2026-10-01' },
     });
-    const active = detail({ status: 'pending_approval', checks: [check('id'), check('certificate'), expired, check('background')], allChecksOk: false });
+    const active = detail({
+      status: 'pending_approval',
+      checks: [check('id'), check('certificate'), expired, check('background')],
+      allChecksOk: false,
+    });
     const sentAt = new Date().toISOString();
     const reminded = {
       ...active,
-      actions: [{ id: 'a1', action: 'reminder_sent' as const, details: { document: 'insurance' as const }, createdAt: sentAt, adminName: 'admin' }],
+      actions: [
+        { id: 'a1', action: 'reminder_sent' as const, details: { document: 'insurance' as const }, createdAt: sentAt, adminName: 'admin' },
+      ],
     };
     api.on(`GET /admin/pros/${PRO_ID}`, { body: { pro: active } });
     api.on(`POST /admin/pros/${PRO_ID}/documents/insurance/remind`, { body: { pro: reminded } });
@@ -519,7 +544,11 @@ describe('pro side panel', () => {
   it('opens Documents by itself when a document needs attention, and marks the button red', async () => {
     const api = setUp();
     const expired = check('insurance', { ok: false, state: 'expired', document: { ...docOf('insurance'), expiresOn: '2026-10-01' } });
-    const pro = detail({ status: 'approved', checks: [check('id'), check('certificate'), expired, check('background')], allChecksOk: false });
+    const pro = detail({
+      status: 'approved',
+      checks: [check('id'), check('certificate'), expired, check('background')],
+      allChecksOk: false,
+    });
     api.on(`GET /admin/pros/${PRO_ID}`, { body: { pro } });
     renderAt(`/admin/providers?tab=active&open=${PRO_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'Erion Krasniqi' });
@@ -533,7 +562,11 @@ describe('pro side panel', () => {
   it('colours Send reminder green the moment it is clicked, before the answer arrives', async () => {
     const api = setUp();
     const expired = check('insurance', { ok: false, state: 'expired', document: { ...docOf('insurance'), expiresOn: '2026-10-01' } });
-    const pro = detail({ status: 'pending_approval', checks: [check('id'), check('certificate'), expired, check('background')], allChecksOk: false });
+    const pro = detail({
+      status: 'pending_approval',
+      checks: [check('id'), check('certificate'), expired, check('background')],
+      allChecksOk: false,
+    });
     api.on(`GET /admin/pros/${PRO_ID}`, { body: { pro } });
     let answer: (value: { body: unknown }) => void = () => undefined;
     api.on(`POST /admin/pros/${PRO_ID}/documents/insurance/remind`, () => new Promise((resolve) => (answer = resolve)));
@@ -552,7 +585,9 @@ describe('pro side panel', () => {
     const api = setUp();
     const suspended = detail({ status: 'suspended', suspendedAt: '2026-11-04T10:00:00.000Z', suspendedReason: 'Damage reports' });
     api.on(`GET /admin/pros/${PRO_ID}`, { body: { pro: suspended } });
-    api.on(`POST /admin/pros/${PRO_ID}/reinstate`, { body: { pro: { ...suspended, status: 'approved', suspendedAt: null, suspendedReason: null } } });
+    api.on(`POST /admin/pros/${PRO_ID}/reinstate`, {
+      body: { pro: { ...suspended, status: 'approved', suspendedAt: null, suspendedReason: null } },
+    });
     renderAt(`/admin/providers?tab=suspended&open=${PRO_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'Erion Krasniqi' });
     expect(within(dialog).getByText('Suspended on 4 Nov 2026: Damage reports')).toBeInTheDocument();

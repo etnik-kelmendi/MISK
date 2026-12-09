@@ -100,7 +100,10 @@ function setUp(bookings: AdminBookingListItem[] = [row(), SECOND]) {
   const api = fakeApi(users.admin);
   api.on('GET /admin/bookings', { body: { bookings, counts, truncated: false } });
   api.on('GET /admin/catalogue', {
-    body: { categories: [{ id: 'cat-garden', slug: 'gardening', name: 'Gardening', icon: 'leaf', sortOrder: 1, active: true }], services: [] },
+    body: {
+      categories: [{ id: 'cat-garden', slug: 'gardening', name: 'Gardening', icon: 'leaf', sortOrder: 1, active: true }],
+      services: [],
+    },
   });
   api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking: detail() } });
   api.on(`GET /admin/bookings/${BOOKING_ID}/candidates`, {
@@ -121,8 +124,12 @@ describe('admin bookings list', () => {
     setUp();
     renderAt('/admin/bookings');
     const table = await screen.findByRole('table');
-    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(['Number', 'Date', 'Service', 'Customer', 'Pro', 'Status', 'Price']);
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    // The first column picks rows for bulk actions (D145).
+    expect(headers).toEqual(['', 'Number', 'Date', 'Service', 'Customer', 'Pro', 'Status', 'Price']);
+    expect(within(table).getByRole('checkbox', { name: 'Select all shown' })).toBeInTheDocument();
     expect(within(table).getByText('Unassigned')).toHaveClass('unassigned');
     expect(within(table).getAllByText('Mon 9 Nov, 10:00')).toHaveLength(2);
     expect(within(table).getAllByText('€48.40')).toHaveLength(2);
@@ -133,13 +140,11 @@ describe('admin bookings list', () => {
     renderAt('/admin/bookings');
     const tabs = await screen.findByRole('group', { name: 'Show bookings' });
     await waitFor(() =>
-      expect(within(tabs).getAllByRole('button').map((b) => b.textContent)).toEqual([
-        'All (2)',
-        'Needs action (1)',
-        'Live now (0)',
-        'Upcoming (1)',
-        'Done (0)',
-      ]),
+      expect(
+        within(tabs)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['All (2)', 'Needs action (1)', 'Live now (0)', 'Upcoming (1)', 'Done (0)']),
     );
     await user().click(within(tabs).getByRole('button', { name: 'Needs action (1)' }));
     await waitFor(() => expect(lastListQuery()?.get('tab')).toBe('needs_action'));
@@ -367,13 +372,11 @@ describe('admin booking side panel', () => {
     renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
     const steps = within(dialog).getByRole('list', { name: 'Progress' });
-    expect(within(steps).getAllByRole('listitem').map((li) => li.textContent?.replace(/ \(.*\)$/, ''))).toEqual([
-      'Booked',
-      'Pro confirmed',
-      'On the way',
-      'Working',
-      'Done',
-    ]);
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent?.replace(/ \(.*\)$/, '')),
+    ).toEqual(['Booked', 'Pro confirmed', 'On the way', 'Working', 'Done']);
     const profile = within(dialog).getByRole('region', { name: 'Customer profile' });
     expect(within(profile).getByText('Sara Meier')).toBeInTheDocument();
     // The customer line at the top names them in full and jumps to the profile.
@@ -391,7 +394,9 @@ describe('admin booking side panel', () => {
     expect(within(dialog).getByText('Pro gets (82%)')).toBeInTheDocument();
     expect(within(dialog).getByText('€37.31')).toBeInTheDocument();
     expect(within(dialog).getByText('€11.09')).toBeInTheDocument();
-    expect(within(dialog).getByText('The customer is charged 24 hours after the job is done, if they report no problem.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('The customer is charged 24 hours after the job is done, if they report no problem.'),
+    ).toBeInTheDocument();
   });
 
   it('says which pro the customer asked for on Home (D89)', async () => {
@@ -424,7 +429,11 @@ describe('admin booking side panel', () => {
     expect(confirm).toHaveTextContent('Lawn mowing');
     expect(confirm).toHaveTextContent('2.4 km away · rating 4.8');
     expect(confirm).toHaveTextContent('Mon 9 Nov, 10:00');
-    expect(within(confirm).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Confirm Assignment']);
+    expect(
+      within(confirm)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Cancel', 'Confirm Assignment']);
     await user().click(within(confirm).getByRole('button', { name: 'Confirm Assignment' }));
     expect(api.calls.filter((c) => c === `POST /admin/bookings/${BOOKING_ID}/reassign`)).toHaveLength(1);
     expect(api.bodies[`POST /admin/bookings/${BOOKING_ID}/reassign`]).toEqual({ proId: 'u-jonas' });
@@ -524,7 +533,7 @@ describe('admin booking side panel', () => {
       expect(await within(drawer).findByText(/This assignment is final\./)).toBeInTheDocument();
     });
 
-    it("explains a refusal from the server in the pop-up and drops the assign section when it is closed", async () => {
+    it('explains a refusal from the server in the pop-up and drops the assign section when it is closed', async () => {
       const api = setUp();
       api.on(`POST /admin/bookings/${BOOKING_ID}/reassign`, { status: 409, body: { error: 'assignment_locked' } });
       renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
@@ -532,7 +541,9 @@ describe('admin booking side panel', () => {
       await user().click(await within(drawer).findByRole('button', { name: 'Assign Jonas' }));
       const confirm = await screen.findByRole('alertdialog');
       await user().click(within(confirm).getByRole('button', { name: 'Confirm Assignment' }));
-      expect(await within(confirm).findByRole('alert')).toHaveTextContent("This booking's pro was confirmed by the team and can't be changed.");
+      expect(await within(confirm).findByRole('alert')).toHaveTextContent(
+        "This booking's pro was confirmed by the team and can't be changed.",
+      );
       expect(within(confirm).getByRole('button', { name: 'Confirm Assignment' })).toBeEnabled();
 
       // Another admin got there first: closing the pop-up shows the booking as it is now.
@@ -588,7 +599,10 @@ describe('admin booking side panel', () => {
       await user().type(note, 'Storm warning for that day.');
       await user().click(within(confirm).getByRole('button', { name: 'Cancel booking' }));
       await waitFor(() =>
-        expect(api.bodies[`POST /admin/bookings/${BOOKING_ID}/cancel`]).toEqual({ note: 'Storm warning for that day.', sendToCustomer: true }),
+        expect(api.bodies[`POST /admin/bookings/${BOOKING_ID}/cancel`]).toEqual({
+          note: 'Storm warning for that day.',
+          sendToCustomer: true,
+        }),
       );
     });
 
@@ -629,7 +643,9 @@ describe('admin booking side panel', () => {
     const api = setUp();
     const pro = { id: 'u-pro', firstName: 'Daniel', ratingAverage: null, ratingCount: 0 };
     api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking: detail({ status: 'completed', paymentStatus: 'captured', pro }) } });
-    api.on(`POST /admin/bookings/${BOOKING_ID}/refund`, { body: { booking: detail({ status: 'completed', paymentStatus: 'refunded', pro }) } });
+    api.on(`POST /admin/bookings/${BOOKING_ID}/refund`, {
+      body: { booking: detail({ status: 'completed', paymentStatus: 'refunded', pro }) },
+    });
     renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
     expect(within(dialog).queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
@@ -685,9 +701,19 @@ describe('admin booking side panel', () => {
       pro: { id: 'u-pro', firstName: 'Daniel', ratingAverage: 4.9, ratingCount: 12 },
       issues: [issue],
       proCancellations: [{ proName: 'Leon', reason: 'vehicle', note: null, late: true, createdAt: '2026-11-08T09:00:00.000Z' }],
-      customerProfile: { ...(detail().customerProfile as NonNullable<AdminBooking['customerProfile']>), proRatingAverage: 4.5, proRatingCount: 2 },
+      customerProfile: {
+        ...(detail().customerProfile as NonNullable<AdminBooking['customerProfile']>),
+        proRatingAverage: 4.5,
+        proRatingCount: 2,
+      },
       actions: [
-        { id: '1', action: 'issue_reported', details: { proName: 'Daniel', reason: 'customer_not_home', note: 'Rang twice' }, createdAt: issue.createdAt, adminName: null },
+        {
+          id: '1',
+          action: 'issue_reported',
+          details: { proName: 'Daniel', reason: 'customer_not_home', note: 'Rang twice' },
+          createdAt: issue.createdAt,
+          adminName: null,
+        },
         {
           id: '2',
           action: 'payment_held',
@@ -701,7 +727,9 @@ describe('admin booking side panel', () => {
     renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
     const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
     const reports = within(dialog).getByRole('region', { name: 'Reported by the pro' });
-    expect(within(reports).getByText(/Leon gave the job back on .*less than 24 hours before the start: Vehicle problem/)).toBeInTheDocument();
+    expect(
+      within(reports).getByText(/Leon gave the job back on .*less than 24 hours before the start: Vehicle problem/),
+    ).toBeInTheDocument();
     expect(within(reports).queryByText('Rang twice')).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Mark as resolved' })).not.toBeInTheDocument();
     // The log still says what happened, also what was done in Support, with the reason.
@@ -735,11 +763,47 @@ describe('admin booking side panel', () => {
 });
 
 describe('admin bookings board (Board View)', () => {
-  const PROBLEM = row({ id: '33333333-3333-4333-8333-333333333333', number: 'B-1044', status: 'completed', paymentStatus: 'captured', pro: 'Daniel', problem: true });
-  const WORKING = row({ id: '44444444-4444-4444-8444-444444444444', number: 'B-1045', status: 'working', pro: 'Daniel', tab: 'live', trade: 'Cleaning' });
-  const PAID = row({ id: '55555555-5555-4555-8555-555555555555', number: 'B-1046', status: 'completed', paymentStatus: 'captured', pro: 'Daniel', tab: 'done' });
-  const HELD = row({ id: '66666666-6666-4666-8666-666666666666', number: 'B-1047', status: 'completed', paymentStatus: 'held', pro: 'Daniel', tab: 'done' });
-  const VISIT = row({ kind: 'visit', id: '77777777-7777-4777-8777-777777777777', number: 'V-9', status: 'planned', paymentStatus: 'active', pro: 'Daniel', tab: 'upcoming' });
+  const PROBLEM = row({
+    id: '33333333-3333-4333-8333-333333333333',
+    number: 'B-1044',
+    status: 'completed',
+    paymentStatus: 'captured',
+    pro: 'Daniel',
+    problem: true,
+  });
+  const WORKING = row({
+    id: '44444444-4444-4444-8444-444444444444',
+    number: 'B-1045',
+    status: 'working',
+    pro: 'Daniel',
+    tab: 'live',
+    trade: 'Cleaning',
+  });
+  const PAID = row({
+    id: '55555555-5555-4555-8555-555555555555',
+    number: 'B-1046',
+    status: 'completed',
+    paymentStatus: 'captured',
+    pro: 'Daniel',
+    tab: 'done',
+  });
+  const HELD = row({
+    id: '66666666-6666-4666-8666-666666666666',
+    number: 'B-1047',
+    status: 'completed',
+    paymentStatus: 'held',
+    pro: 'Daniel',
+    tab: 'done',
+  });
+  const VISIT = row({
+    kind: 'visit',
+    id: '77777777-7777-4777-8777-777777777777',
+    number: 'V-9',
+    status: 'planned',
+    paymentStatus: 'active',
+    pro: 'Daniel',
+    tab: 'upcoming',
+  });
   const ALL = [row(), SECOND, WORKING, HELD, PAID, PROBLEM, VISIT];
 
   function column(name: string) {
@@ -762,7 +826,12 @@ describe('admin bookings board (Board View)', () => {
     expect(board).toHaveClass('on');
     expect(list).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent)).toEqual(['To Do 3', 'In Progress 1', 'In Review 2', 'Done 1']);
+    expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent)).toEqual([
+      'To Do 3',
+      'In Progress 1',
+      'In Review 2',
+      'Done 1',
+    ]);
     expect(within(column('To Do')).getByText('Waiting for a pro or the start')).toBeInTheDocument();
     expect(within(column('In Review')).getByText('Being charged or a problem to check')).toBeInTheDocument();
     for (const number of ['B-1042', 'B-1043', 'V-9']) {
@@ -908,7 +977,14 @@ describe('admin bookings board (Board View)', () => {
           { level: 'warning', key: 'extraPending' },
         ],
       }),
-      row({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', number: 'B-1060', alerts: [{ level: 'warning', key: 'charging' }, { level: 'warning', key: 'late' }] }),
+      row({
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        number: 'B-1060',
+        alerts: [
+          { level: 'warning', key: 'charging' },
+          { level: 'warning', key: 'late' },
+        ],
+      }),
     ]);
     renderAt('/admin/bookings?layout=board');
     const first = await screen.findByRole('button', { name: /^B-1042/ });
