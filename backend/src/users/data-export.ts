@@ -41,7 +41,13 @@ export interface ExportStatus {
 }
 
 async function loadStatus(db: Queryable, userId: string): Promise<ExportStatus> {
-  const found = await db.query<{ email: string | null; requestedAt: Date | null; sentAt: Date | null; failed: boolean; nextAllowedAt: Date | null }>(
+  const found = await db.query<{
+    email: string | null;
+    requestedAt: Date | null;
+    sentAt: Date | null;
+    failed: boolean;
+    nextAllowedAt: Date | null;
+  }>(
     `SELECT u.email, x.requested_at AS "requestedAt", x.sent_at AS "sentAt", x.failed_at IS NOT NULL AS failed,
        CASE WHEN x.requested_at > now() - make_interval(hours => ${EXPORT_INTERVAL_HOURS})
          THEN x.requested_at + make_interval(hours => ${EXPORT_INTERVAL_HOURS}) END AS "nextAllowedAt"
@@ -69,10 +75,13 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
   const one = async (sql: string) => (await db.query(sql, [userId])).rows[0] ?? null;
   const many = async (sql: string) => (await db.query(`${sql} LIMIT ${SECTION_LIMIT}`, [userId])).rows;
   const [account, notificationSwitches, addresses, pro, trades, documents, holidays, daysOff] = await Promise.all([
-    one(`SELECT first_name AS "firstName", last_name AS "lastName", phone, email, role, language, created_at AS "createdAt"
+    one(`SELECT first_name AS "firstName", last_name AS "lastName", phone, email, role, language, created_at AS "createdAt",
+           billing_name AS "invoiceName", billing_address AS "invoiceAddress", billing_vat_id AS "invoiceVatId"
          FROM users WHERE id = $1`),
     many(`SELECT topic, enabled, updated_at AS "updatedAt" FROM user_notification_prefs WHERE user_id = $1 ORDER BY topic`),
-    many(`SELECT label, address, postcode, notes, is_selected AS selected, created_at AS "createdAt" FROM customer_addresses WHERE customer_id = $1 ORDER BY created_at`),
+    many(
+      `SELECT label, address, postcode, notes, is_selected AS selected, created_at AS "createdAt" FROM customer_addresses WHERE customer_id = $1 ORDER BY created_at`,
+    ),
     one(`SELECT status, home_address AS "homeAddress", home_postcode AS "homePostcode", radius_km AS "radiusKm",
            working_days AS "workingDays", to_char(work_start, 'HH24:MI') AS "workStart", to_char(work_end, 'HH24:MI') AS "workEnd",
            years_experience AS "yearsExperience", about, online, background_consent_at AS "backgroundConsentAt",
@@ -83,48 +92,53 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
     many(`SELECT kind, NULLIF(file_name, '') AS "fileName", uploaded_at AS "uploadedAt", to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn",
             review_status AS "checkStatus", reviewed_at AS "checkedAt"
           FROM pro_documents WHERE pro_id = $1 ORDER BY kind`),
-    many(`SELECT to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(ends_on, 'YYYY-MM-DD') AS "endsOn" FROM pro_holidays WHERE pro_id = $1 ORDER BY starts_on`),
+    many(
+      `SELECT to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(ends_on, 'YYYY-MM-DD') AS "endsOn" FROM pro_holidays WHERE pro_id = $1 ORDER BY starts_on`,
+    ),
     many(`SELECT to_char(day, 'YYYY-MM-DD') AS day FROM pro_days_off WHERE pro_id = $1 ORDER BY day`),
   ]);
-  const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips, supportMessages] = await Promise.all([
-    many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.address, b.postcode,
+  const [bookingsAsCustomer, plansAsCustomer, ratingsGiven, jobsAsPro, plansAsPro, ratingsReceived, payouts, tips, supportMessages] =
+    await Promise.all([
+      many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.address, b.postcode,
             b.price_cents AS "priceCents", b.fee_cents AS "feeCents", b.promo_code AS "promoCode",
             b.promo_discount_cents AS "promoDiscountCents", b.credit_cents AS "creditCents", pu.first_name AS "proFirstName", b.created_at AS "createdAt"
           FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id WHERE b.customer_id = $1 ORDER BY b.starts_at DESC`),
-    many(`SELECT s.plan_name AS plan, s.status, s.frequency, s.address, s.price_cents AS "priceCents", s.started_at AS "startedAt",
+      many(`SELECT s.plan_name AS plan, s.status, s.frequency, s.address, s.price_cents AS "priceCents", s.started_at AS "startedAt",
             pu.first_name AS "proFirstName"
           FROM subscriptions s LEFT JOIN users pu ON pu.id = s.pro_id WHERE s.customer_id = $1 ORDER BY s.created_at DESC`),
-    many(`SELECT b.number AS "bookingNumber", r.stars, r.tags, r.review, r.reply AS "proReply", r.created_at AS "createdAt",
+      many(`SELECT b.number AS "bookingNumber", r.stars, r.tags, r.review, r.reply AS "proReply", r.created_at AS "createdAt",
             pu.first_name AS "proFirstName"
           FROM ratings r JOIN bookings b ON b.id = r.booking_id LEFT JOIN users pu ON pu.id = r.pro_id
           WHERE r.customer_id = $1 ORDER BY r.created_at DESC`),
-    // Jobs done as a pro: the customer by first name and the postcode only, never their street.
-    many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.postcode,
+      // Jobs done as a pro: the customer by first name and the postcode only, never their street.
+      many(`SELECT b.number, b.service_name AS service, b.starts_at AS "startsAt", b.status, b.postcode,
             cu.first_name AS "customerFirstName", b.price_cents AS "priceCents", b.pro_share_pct AS "proSharePct"
           FROM bookings b JOIN users cu ON cu.id = b.customer_id WHERE b.pro_id = $1 ORDER BY b.starts_at DESC`),
-    many(`SELECT s.plan_name AS plan, s.status, s.frequency, cu.first_name AS "customerFirstName", s.started_at AS "startedAt"
+      many(`SELECT s.plan_name AS plan, s.status, s.frequency, cu.first_name AS "customerFirstName", s.started_at AS "startedAt"
           FROM subscriptions s JOIN users cu ON cu.id = s.customer_id WHERE s.pro_id = $1 ORDER BY s.created_at DESC`),
-    many(`SELECT b.number AS "bookingNumber", r.stars, r.tags, r.review, r.reply, r.replied_at AS "repliedAt", r.created_at AS "createdAt",
+      many(`SELECT b.number AS "bookingNumber", r.stars, r.tags, r.review, r.reply, r.replied_at AS "repliedAt", r.created_at AS "createdAt",
             cu.first_name AS "customerFirstName"
           FROM ratings r JOIN bookings b ON b.id = r.booking_id JOIN users cu ON cu.id = r.customer_id
           WHERE r.pro_id = $1 ORDER BY r.created_at DESC`),
-    many(`SELECT x.source, x.amount_cents AS "amountCents", x.status, x.created_at AS "createdAt" FROM (
+      many(`SELECT x.source, x.amount_cents AS "amountCents", x.status, x.created_at AS "createdAt" FROM (
             SELECT 'job' AS source, amount_cents, status, created_at FROM payouts WHERE pro_id = $1
             UNION ALL
             SELECT 'plan', amount_cents, status, created_at FROM subscription_payouts WHERE pro_id = $1
           ) x ORDER BY x.created_at DESC`),
-    many(`SELECT b.number AS "bookingNumber", t.amount_cents AS "amountCents", t.status, t.created_at AS "createdAt"
+      many(`SELECT b.number AS "bookingNumber", t.amount_cents AS "amountCents", t.status, t.created_at AS "createdAt"
           FROM tips t JOIN bookings b ON b.id = t.booking_id WHERE b.customer_id = $1 ORDER BY t.created_at DESC`),
-    // Every support conversation, reported issues too (D126); a file the team sent is listed, never the team's own notes.
-    many(`SELECT CASE m.sender WHEN 'customer' THEN 'you' ELSE 'MISK support' END AS "from", COALESCE(m.body, '(a file)') AS text,
+      // Every support conversation, reported issues too (D126); a file the team sent is listed, never the team's own notes.
+      many(`SELECT CASE m.sender WHEN 'customer' THEN 'you' ELSE 'MISK support' END AS "from", COALESCE(m.body, '(a file)') AS text,
             m.created_at AS "sentAt"
           FROM support_messages m JOIN support_conversations c ON c.id = m.conversation_id
           WHERE c.user_id = $1 AND NOT m.team_only ORDER BY m.id DESC`),
-  ]);
+    ]);
   // Referrals (D140): the customer's own code, the credit they were given, and who joined through them by first name.
   const [referralCode, credits, invited] = await Promise.all([
     many(`SELECT code, created_at AS "createdAt" FROM referral_codes WHERE user_id = $1`),
-    many(`SELECT reason, amount_cents AS "amountCents", created_at AS "createdAt" FROM customer_credits WHERE user_id = $1 ORDER BY created_at`),
+    many(
+      `SELECT reason, amount_cents AS "amountCents", created_at AS "createdAt" FROM customer_credits WHERE user_id = $1 ORDER BY created_at`,
+    ),
     many(`SELECT f.first_name AS "friendFirstName", r.created_at AS "joinedAt", r.rewarded_at AS "rewardedAt"
           FROM referrals r JOIN users f ON f.id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at`),
   ]);
@@ -145,6 +159,15 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
       [userId, timezone],
     )
   ).rows;
+  // Invoices and credit notes issued for the customer's bookings (D146), as printed.
+  const invoices = (
+    await db.query(
+      `SELECT i.content->>'number' AS number, i.kind, i.issued_at AS "issuedAt", i.content->>'bookingNumber' AS "bookingNumber",
+         (i.content->>'totalCents')::int AS "totalCents", (i.content->>'vatCents')::int AS "vatCents"
+       FROM invoices i JOIN bookings b ON b.id = i.booking_id WHERE b.customer_id = $1 ORDER BY i.number LIMIT ${SECTION_LIMIT}`,
+      [userId],
+    )
+  ).rows;
   return {
     about: 'Your data at MISK. Other people are named by first name only; uploaded files are listed, not attached.',
     createdAt: new Date().toISOString(),
@@ -152,8 +175,19 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
     notificationSwitches,
     // The newest messages when there are more than fit, in the order they were written.
     supportMessages: supportMessages.reverse(),
-    asCustomer: { addresses, bookings: bookingsAsCustomer, plans: plansAsCustomer, ratingsGiven, tipsGiven: tips, referrals, giftCardsBought },
-    asPro: pro ? { profile: pro, trades, documents, holidays, daysOff, jobs: jobsAsPro, plans: plansAsPro, ratingsReceived, payouts } : null,
+    asCustomer: {
+      addresses,
+      bookings: bookingsAsCustomer,
+      plans: plansAsCustomer,
+      ratingsGiven,
+      tipsGiven: tips,
+      referrals,
+      giftCardsBought,
+      invoices,
+    },
+    asPro: pro
+      ? { profile: pro, trades, documents, holidays, daysOff, jobs: jobsAsPro, plans: plansAsPro, ratingsReceived, payouts }
+      : null,
   };
 }
 
@@ -162,12 +196,7 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
  * one. A copy whose sending keeps failing is marked failed after MAX_ATTEMPTS tries; the person may then ask again.
  * Without a mail server nothing is sent and the requests wait. Returns how many were sent.
  */
-export async function dataExportTick(
-  pool: Pool,
-  email: EmailSender | null,
-  log: FastifyBaseLogger,
-  timezone = 'UTC',
-): Promise<number> {
+export async function dataExportTick(pool: Pool, email: EmailSender | null, log: FastifyBaseLogger, timezone = 'UTC'): Promise<number> {
   if (!email) {
     return 0;
   }
@@ -198,7 +227,9 @@ export async function dataExportTick(
             '',
             'The MISK team',
           ].join('\n'),
-          attachments: [{ filename: 'misk-my-data.json', content: Buffer.from(JSON.stringify(data, null, 2), 'utf8'), contentType: 'application/json' }],
+          attachments: [
+            { filename: 'misk-my-data.json', content: Buffer.from(JSON.stringify(data, null, 2), 'utf8'), contentType: 'application/json' },
+          ],
         });
         await client.query('UPDATE data_exports SET sent_at = now(), attempts = attempts + 1, last_error = NULL WHERE id = $1', [job.id]);
         log.info({ event: 'data_export_sent', exportId: job.id, userId: job.userId });

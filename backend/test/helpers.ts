@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import pg from 'pg';
 import { inject } from 'vitest';
-import { buildApp } from '../src/app.js';
+import { buildApp, type AppDependencies } from '../src/app.js';
 import { hashPassword } from '../src/auth/passwords.js';
 import type { BookingDeps } from '../src/bookings/events.js';
 import { loadConfig, type Config } from '../src/config.js';
@@ -18,7 +18,10 @@ export const ADMIN_PASSWORD = 'correct horse battery staple';
 
 /** Smallest valid files of each kind, for upload tests. */
 export const FILES = {
-  png: Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cf00000301010018dd8db40000000049454e44ae426082', 'hex'),
+  png: Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cf00000301010018dd8db40000000049454e44ae426082',
+    'hex',
+  ),
   jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]),
   pdf: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1'),
   text: Buffer.from('just text, not a picture'),
@@ -39,7 +42,10 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-export async function createTestContext(env: Record<string, string> = {}): Promise<TestContext> {
+export async function createTestContext(
+  env: Record<string, string> = {},
+  extra: Pick<AppDependencies, 'socialKeyFetcher'> = {},
+): Promise<TestContext> {
   const config = loadConfig({
     DATABASE_URL: inject('databaseUrl'),
     WEB_ORIGIN: ORIGIN,
@@ -66,6 +72,7 @@ export async function createTestContext(env: Record<string, string> = {}): Promi
     storage,
     // TEST_LOG=1 npm test shows the API's error log while debugging a failing test.
     logger: process.env.TEST_LOG ? { level: 'error' } : false,
+    ...extra,
   });
   return {
     app,
@@ -85,12 +92,11 @@ export async function createTestContext(env: Record<string, string> = {}): Promi
 }
 
 export async function resetDatabase(pool: pg.Pool) {
-  await pool.query(
-    `TRUNCATE users, categories, postcodes, stripe_events, login_attempts, sign_in_codes RESTART IDENTITY CASCADE`,
-  );
+  await pool.query(`TRUNCATE users, categories, postcodes, stripe_events, login_attempts, sign_in_codes RESTART IDENTITY CASCADE`);
   await pool.query(
     `UPDATE settings SET service_fee_cents = 290, pro_share_pct = 82, payout_interval = 'weekly', no_show_fee_cents = 1500,
-       waiting_cap_minutes = 30, booking_horizon_days = 60, referral_credit_cents = 1000`,
+       waiting_cap_minutes = 30, booking_horizon_days = 60, referral_credit_cents = 1000,
+       vat_rate_bp = 1900, invoice_issuer_name = NULL, invoice_issuer_address = NULL, vat_number = NULL`,
   );
   // The channel defaults from migration 0014.
   await pool.query(
@@ -171,10 +177,10 @@ export async function signIn(t: TestContext, phone: string, role?: 'customer' | 
 }
 
 export async function signInAdmin(t: TestContext, username = 'admin') {
-  await t.pool.query(
-    `INSERT INTO users (username, password_hash, role) VALUES ($1, $2, 'admin') ON CONFLICT (username) DO NOTHING`,
-    [username, await hashPassword(ADMIN_PASSWORD)],
-  );
+  await t.pool.query(`INSERT INTO users (username, password_hash, role) VALUES ($1, $2, 'admin') ON CONFLICT (username) DO NOTHING`, [
+    username,
+    await hashPassword(ADMIN_PASSWORD),
+  ]);
   const response = await call(t, 'POST', '/auth/admin/login', { body: { username, password: ADMIN_PASSWORD } });
   return sessionCookie(response);
 }

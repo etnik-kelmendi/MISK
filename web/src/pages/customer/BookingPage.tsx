@@ -120,6 +120,12 @@ function ProCard({ booking, unread }: { booking: CustomerBooking; unread: number
   );
 }
 
+/** Whole minutes until a time, at least 1 while it is still ahead; 0 once it has come. */
+export function minutesUntil(iso: string, now: number): number {
+  const ms = new Date(iso).getTime() - now;
+  return ms <= 0 ? 0 : Math.max(1, Math.round(ms / 60_000));
+}
+
 /** Minutes since an instant, for "updated 1 min ago". */
 function minutesSince(iso: string, now: number): number {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
@@ -140,6 +146,7 @@ function LiveArrival({ booking }: { booking: CustomerBooking }) {
   const address = `${booking.address}, ${booking.postcode}`;
   const distance = position && arrival.destination ? distanceKm(position, arrival.destination) : null;
   const ago = position ? minutesSince(position.at, now) : null;
+  const arrivingIn = arrival.source === 'live' && position ? minutesUntil(arrival.expectedAt, now) : null;
   return (
     <section className="stack live-arrival" aria-label={t('booking.yourPro')}>
       {arrival.destination ? (
@@ -161,10 +168,19 @@ function LiveArrival({ booking }: { booking: CustomerBooking }) {
       )}
       <p className="card row between arrival-line" role="status">
         <span className="b">
-          <Icon name="clock" /> {t('booking.expectedAround', { time: time(arrival.expectedAt, timezone) })}
+          <Icon name="clock" /> {/* With a live position, how many minutes away the pro is, as well as the time (D83, D148). */}
+          {arrivingIn === null
+            ? t('booking.expectedAround', { time: time(arrival.expectedAt, timezone) })
+            : arrivingIn === 0
+              ? t('booking.arrivingNow')
+              : t('booking.arrivingIn', { count: arrivingIn, time: time(arrival.expectedAt, timezone) })}
         </span>
         <span className="small muted">
-          {ago === null ? t('booking.waitingForLocation', { name }) : ago === 0 ? t('booking.updatedNow') : t('booking.updatedAgo', { count: ago })}
+          {ago === null
+            ? t('booking.waitingForLocation', { name })
+            : ago === 0
+              ? t('booking.updatedNow')
+              : t('booking.updatedAgo', { count: ago })}
         </span>
       </p>
     </section>
@@ -237,7 +253,7 @@ const MARKER: Record<string, [number, number] | null> = {
 
 function RouteMap({ booking }: { booking: CustomerBooking }) {
   const { t } = useTranslation();
-  const marker = booking.pro ? MARKER[booking.status] ?? null : null;
+  const marker = booking.pro ? (MARKER[booking.status] ?? null) : null;
   const moving = booking.status === 'on_the_way' || booking.status === 'working' || booking.status === 'completed';
   return (
     <figure className="map route-map">
@@ -273,13 +289,23 @@ function RouteMap({ booking }: { booking: CustomerBooking }) {
       </svg>
       <figcaption className="route-caption">
         <Icon name="pin" /> {booking.address}, {booking.postcode}
-        <span className="visually-hidden">. {t(`timeline.${booking.status === 'unassigned' ? 'searching' : booking.status}`, { defaultValue: '' })}</span>
+        <span className="visually-hidden">
+          . {t(`timeline.${booking.status === 'unassigned' ? 'searching' : booking.status}`, { defaultValue: '' })}
+        </span>
       </figcaption>
     </figure>
   );
 }
 
-export function ExtraCard({ booking, extra, onChanged }: { booking: CustomerBooking; extra: Extra; onChanged: (b: CustomerBooking) => void }) {
+export function ExtraCard({
+  booking,
+  extra,
+  onChanged,
+}: {
+  booking: CustomerBooking;
+  extra: Extra;
+  onChanged: (b: CustomerBooking) => void;
+}) {
   const { t } = useTranslation();
   const api = useApi();
   const { run, busy, error } = useAction();
@@ -305,7 +331,9 @@ export function ExtraCard({ booking, extra, onChanged }: { booking: CustomerBook
       <div className="row between">
         <div>
           <p className="b">{extra.description}</p>
-          {extra.durationMinutes ? <p className="small muted">{t('extra.about', { duration: formatDuration(extra.durationMinutes, t) })}</p> : null}
+          {extra.durationMinutes ? (
+            <p className="small muted">{t('extra.about', { duration: formatDuration(extra.durationMinutes, t) })}</p>
+          ) : null}
         </div>
         <p className="price">+{euro(extra.priceCents)}</p>
       </div>
@@ -326,7 +354,9 @@ export function ExtraCard({ booking, extra, onChanged }: { booking: CustomerBook
       ) : (
         <span className={`badge ${extra.status === 'approved' ? 'g' : 'grey'}`}>
           {/* The customer's own answer, in their words (D83). */}
-          {extra.status === 'approved' || extra.status === 'declined' ? t(`extra.answered.${extra.status}`) : t(`extra.status.${extra.status}`)}
+          {extra.status === 'approved' || extra.status === 'declined'
+            ? t(`extra.answered.${extra.status}`)
+            : t(`extra.status.${extra.status}`)}
         </span>
       )}
       <ErrorText error={error} />
@@ -640,7 +670,11 @@ function BookingView({
         )}
         {booking.tip?.status === 'captured' && (
           <p className="card" role="status">
-            {t('tip.thanks', { amount: euro(booking.tip.amountCents), pro: euro(booking.tip.proCents), name: booking.pro?.firstName ?? '' })}
+            {t('tip.thanks', {
+              amount: euro(booking.tip.amountCents),
+              pro: euro(booking.tip.proCents),
+              name: booking.pro?.firstName ?? '',
+            })}
           </p>
         )}
         {booking.lateCancel && <p className="card">{t('booking.lateCancelled', { price: euro(booking.totalCents) })}</p>}
@@ -829,7 +863,12 @@ function BookingView({
       {sheet === 'receipt' && <ReceiptSheet bookingId={booking.id} onClose={() => setSheet(null)} />}
       {sheet === 'report' && (
         <ReportSheet
-          booking={{ id: booking.id, serviceName: booking.serviceName, startsAt: booking.startsAt, proName: booking.pro?.firstName ?? null }}
+          booking={{
+            id: booking.id,
+            serviceName: booking.serviceName,
+            startsAt: booking.startsAt,
+            proName: booking.pro?.firstName ?? null,
+          }}
           onClose={() => setSheet(null)}
           onReported={(next) => {
             setSheet(null);

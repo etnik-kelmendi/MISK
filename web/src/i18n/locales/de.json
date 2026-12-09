@@ -283,7 +283,21 @@
     "gift_card_daily_limit": "Du hast heute so viele Geschenkgutscheine gekauft wie möglich. Bitte versuche es morgen wieder.",
     "gift_card_payment_failed": "Die Zahlung hat nicht geklappt. Es wurde nichts berechnet. Bitte versuche es noch einmal.",
     "gift_card_not_refundable": "Nur ein bezahlter Geschenkgutschein, der noch nicht erstattet wurde, kann erstattet werden.",
-    "gift_card_used": "Dieser Geschenkgutschein wurde für eine Buchung verwendet und kann daher nicht erstattet werden."
+    "gift_card_used": "Dieser Geschenkgutschein wurde für eine Buchung verwendet und kann daher nicht erstattet werden.",
+    "invalid_filters": "Diese Filter können nicht gespeichert werden. Lade die Seite neu und versuche es erneut.",
+    "saved_views_limit": "Du hast 20 gespeicherte Ansichten auf dieser Seite. Entferne eine, um eine neue zu speichern.",
+    "saved_view_name_taken": "Du hast bereits eine gespeicherte Ansicht mit diesem Namen.",
+    "not_invoiceable": "Eine Rechnung gibt es, sobald die Buchung bezahlt ist.",
+    "invoices_not_set_up": "Rechnungen sind noch nicht verfügbar. Bitte versuche es später erneut.",
+    "invalid_vat_id": "Gib eine USt-IdNr. mit Ländercode ein, zum Beispiel DE123456789.",
+    "billing_address_lines": "Die Adresse darf höchstens 6 Zeilen haben.",
+    "social_sign_in_off": "Diese Anmeldeart ist nicht verfügbar.",
+    "social_sign_in_expired": "Die Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
+    "social_sign_in_failed": "Wir konnten diese Anmeldung nicht bestätigen. Bitte versuche es erneut.",
+    "social_sign_in_unavailable": "Die Anmeldung bei diesem Anbieter ist gerade nicht möglich. Bitte nutze Telefon oder E-Mail.",
+    "social_email_team": "Diese E-Mail gehört zu einem MISK-Teamkonto. Bitte melde dich anders an.",
+    "social_email_unconfirmed": "Ein MISK-Konto nutzt diese E-Mail, hat sie aber nicht bestätigt. Melde dich zuerst mit diesem Konto an und bestätige die E-Mail.",
+    "social_other_login": "Dein MISK-Konto ist schon mit einer anderen Anmeldung dieses Anbieters verbunden. Nutze diese."
   },
   "nav": {
     "customer": "Hauptmenü",
@@ -337,7 +351,12 @@
     "signUp": "Registrieren",
     "forgot": "Passwort vergessen?",
     "forgotOther": "Passwort vergessen?",
-    "forgotPhoneHint": "Du meldest dich mit E-Mail an und hast dein Passwort vergessen?"
+    "forgotPhoneHint": "Du meldest dich mit E-Mail an und hast dein Passwort vergessen?",
+    "social": {
+      "google": "Weiter mit Google",
+      "apple": "Weiter mit Apple",
+      "or": "oder"
+    }
   },
   "home": {
     "name": "{{name}}",
@@ -579,7 +598,10 @@
     "noShowTitle": "Dein Pro ist nicht hineingekommen",
     "noShowText": "Dein Pro hat auf dich gewartet, ist aber nicht hineingekommen, deshalb wurde der Auftrag storniert. Es wurde eine Anfahrtspauschale von {{amount}} berechnet und das übrige reservierte Geld freigegeben.",
     "callOutTerms": "Bist du nicht zu Hause, wenn dein Pro ankommt, ruft MISK dich an. Nach 15 Minuten kann der Pro gehen und es wird eine Anfahrtspauschale von {{fee}} berechnet. Kommt der Pro nicht hinein, wird seine Wartezeit zum Auftrag hinzugerechnet.",
-    "waitingTime": "Wartezeit an der Tür"
+    "waitingTime": "Wartezeit an der Tür",
+    "arrivingIn_one": "Ankunft in {{count}} Min., gegen {{time}}",
+    "arrivingIn_other": "Ankunft in {{count}} Min., gegen {{time}}",
+    "arrivingNow": "Kommt gleich an"
   },
   "timeline": {
     "searching": "Buchung bestätigt",
@@ -1174,7 +1196,8 @@
       "holds_other": "{{count}} stornierte Buchungen halten noch Geld zurück",
       "failedPayouts_one": "{{count}} fehlgeschlagene Auszahlung (wird automatisch wiederholt)",
       "failedPayouts_other": "{{count}} fehlgeschlagene Auszahlungen (werden automatisch wiederholt)",
-      "openAt": "{{when}}, {{number}} öffnen"
+      "openAt": "{{when}}, {{number}} öffnen",
+      "reports": "Berichte"
     },
     "bookings": {
       "title": "Buchungen",
@@ -2203,7 +2226,9 @@
           "promo_turned_on": "Gutscheincode {{code}} eingeschaltet",
           "referral_credit": "Guthaben für Freunde einladen von {{from}} auf {{to}} geändert",
           "gift_card_created": "Geschenkgutschein {{code}} über {{amount}} erstellt ({{trade}})",
-          "gift_card_refunded": "Geschenkgutschein {{code}} über {{amount}} erstattet ({{trade}})"
+          "gift_card_refunded": "Geschenkgutschein {{code}} über {{amount}} erstattet ({{trade}})",
+          "vat_rate": "Hat den MwSt.-Satz von {{from}} auf {{to}} geändert",
+          "invoice_details": "Hat die Firmendaten auf Rechnungen geändert"
         },
         "requests": "Kontoanfragen",
         "online": "Jetzt online",
@@ -2222,7 +2247,20 @@
         "withdraw": "Zurückziehen",
         "withdrawLabel": "Einladungslink für {{role}} zurückziehen"
       },
-      "subtitle": "Die Regeln, nach denen der Marktplatz läuft · Änderungen werden automatisch gespeichert"
+      "subtitle": "Die Regeln, nach denen der Marktplatz läuft · Änderungen werden automatisch gespeichert",
+      "invoices": {
+        "title": "Rechnungen",
+        "on": "Kunden können für jede bezahlte Buchung eine Rechnung mit MwSt. herunterladen.",
+        "off": "Trage Firmenname, Adresse und USt-IdNr. ein, damit Kunden Rechnungen mit MwSt. herunterladen können.",
+        "rate": "MwSt.-Satz",
+        "rateInvalid": "Gib einen Satz von 0 bis 27 ein, zum Beispiel 19 oder 8,1.",
+        "rateHint": "Preise enthalten die MwSt. Rechnungen zeigen den Nettobetrag und die enthaltene MwSt. zu diesem Satz.",
+        "name": "Firmenname",
+        "address": "Firmenadresse",
+        "vatNumber": "USt-IdNr.",
+        "rules": "Eine ausgestellte Rechnung ändert sich nie. Eine spätere Erstattung erhält eine Gutschrift. Trinkgeld geht an den Profi und steht nicht auf Rechnungen. Ein Gutschein erscheint als Zahlung, weil die MwSt. bei der Einlösung fällig wird.",
+        "save": "Rechnungseinstellungen speichern"
+      }
     },
     "team": {
       "title": "Team",
@@ -2829,6 +2867,91 @@
       "refunding": "Wird erstattet…",
       "refunded": "Geschenkgutschein {{code}} erstattet.",
       "leftOf": "{{left}} von {{amount}} übrig"
+    },
+    "reports": {
+      "back": "← Übersicht",
+      "title": "Berichte",
+      "intro": "Erledigte und bezahlte Einzelaufträge. Umsatz ist, was Kunden für Auftrag und Gebühr nach Rabatten bezahlt haben.",
+      "period": "Zeitraum",
+      "months_one": "Letzter Monat",
+      "months_other": "{{count}} Monate",
+      "noJobs": "Keine bezahlten Aufträge in diesem Zeitraum.",
+      "jobs": "Aufträge",
+      "revenue": "Umsatz",
+      "miskShare": "MISK-Anteil",
+      "rowTitle_one": "{{name}}: {{revenue}} aus {{count}} Auftrag, MISK-Anteil {{share}}",
+      "rowTitle_other": "{{name}}: {{revenue}} aus {{count}} Aufträgen, MISK-Anteil {{share}}",
+      "cohortsCaption": "Kunden nach dem Monat ihres ersten Auftrags und der Anteil, der in jedem Monat danach gebucht hat",
+      "firstJob": "Erster Auftrag",
+      "customers": "Kunden",
+      "monthOffset_one": "+{{count}} Mon.",
+      "monthOffset_other": "+{{count}} Mon.",
+      "cohortCell_one": "{{month}}, +{{offset}} Monate: {{count}} Kunde ({{pct}}%)",
+      "cohortCell_other": "{{month}}, +{{offset}} Monate: {{count}} Kunden ({{pct}}%)",
+      "revenueNote_one": "{{count}} Auftrag · MISK-Anteil {{share}}",
+      "revenueNote_other": "{{count}} Aufträge · MISK-Anteil {{share}}",
+      "repeatRate": "Stammkunden",
+      "repeatNote_one": "{{repeat}} von {{count}} Kunde hatte schon einmal gebucht",
+      "repeatNote_other": "{{repeat}} von {{count}} Kunden hatten schon einmal gebucht",
+      "newCustomers": "Neue Kunden",
+      "newCustomersNote": "Ihr erster Auftrag war in diesem Zeitraum",
+      "firstJobDays": "Neue Profis: Tage bis zum ersten Auftrag",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage",
+      "firstJobNote_one": "Median · {{done}} von {{count}} neuem Profi hat einen Auftrag erledigt",
+      "firstJobNote_other": "Median · {{done}} von {{count}} neuen Profis haben einen Auftrag erledigt",
+      "perArea": "Umsatz nach Gebiet",
+      "area": "Gebiet",
+      "perService": "Umsatz nach Leistung",
+      "service": "Leistung",
+      "packageNote": "Ein Paket wird nach den Preisen seiner Leistungen aufgeteilt.",
+      "cohorts": "Kundenkohorten",
+      "cohortsNote": "Jede Zeile sind die Kunden, deren erster Auftrag in diesem Monat war. Jede Zelle ist der Anteil von ihnen mit einem erledigten Auftrag so viele Monate später.",
+      "newPros": "Zeit bis zum ersten Auftrag",
+      "noNewPros": "In diesem Zeitraum wurden keine Profis freigegeben.",
+      "pro": "Profi",
+      "approved": "Freigegeben",
+      "firstJobDone": "Erster Auftrag",
+      "daysHeader": "Tage",
+      "noJobYet": "Noch kein Auftrag"
+    },
+    "savedViews": {
+      "label": "Gespeicherte Ansichten",
+      "title": "Gespeicherte Ansichten:",
+      "none": "Noch keine",
+      "remove": "Gespeicherte Ansicht {{name}} entfernen",
+      "save": "Diese Ansicht speichern",
+      "name": "Name der Ansicht",
+      "nameMissing": "Gib der Ansicht einen Namen.",
+      "saveNow": "Speichern"
+    },
+    "bulk": {
+      "label": "Sammelaktionen",
+      "selected_one": "{{count}} ausgewählt",
+      "selected_other": "{{count}} ausgewählt",
+      "clear": "Auswahl aufheben",
+      "tooMany": "Wähle höchstens {{max}} auf einmal.",
+      "keep": "Zurück",
+      "sendNote": "Diese Notiz an jeden Kunden senden",
+      "oneByOne": "Jeder Eintrag wird einzeln geprüft. Was nicht geändert werden kann, wird übersprungen, und du siehst warum.",
+      "result_one": "{{done}} von {{count}} erledigt.",
+      "result_other": "{{done}} von {{count}} erledigt.",
+      "skipped": "{{name}} übersprungen: {{reason}}",
+      "pickAll": "Alle angezeigten auswählen",
+      "pick": "{{name}} auswählen",
+      "restartSearch": "Suche neu starten",
+      "restartQuestion_one": "Die Suche nach einem Profi für {{count}} Buchung neu starten?",
+      "restartQuestion_other": "Die Suche nach einem Profi für {{count}} Buchungen neu starten?",
+      "cancel": "Buchungen stornieren",
+      "cancelQuestion_one": "{{count}} Buchung stornieren? Der Kunde wird informiert und eine Reservierung auf seiner Karte freigegeben.",
+      "cancelQuestion_other": "{{count}} Buchungen stornieren? Jeder Kunde wird informiert und eine Reservierung auf seiner Karte freigegeben.",
+      "pauseJobs": "Neue Aufträge pausieren",
+      "pauseQuestion_one": "Neue Aufträge für {{count}} Profi pausieren? Offene Angebote werden zurückgezogen.",
+      "pauseQuestion_other": "Neue Aufträge für {{count}} Profis pausieren? Offene Angebote werden zurückgezogen.",
+      "resumeJobs": "Neue Aufträge fortsetzen",
+      "resumeQuestion_one": "{{count}} Profi wieder neue Aufträge erhalten lassen?",
+      "resumeQuestion_other": "{{count}} Profis wieder neue Aufträge erhalten lassen?",
+      "noteMissing": "Schreibe die Notiz, um sie zu senden, oder entferne den Haken bei \"Diese Notiz an jeden Kunden senden\"."
     }
   },
   "signUp": {
@@ -4570,5 +4693,23 @@
       "noFee": "Keine Servicegebühr."
     },
     "left": "Noch {{amount}} auf dem Gutschein"
+  },
+  "invoice": {
+    "title": "Rechnung",
+    "download": "Rechnung mit MwSt. herunterladen",
+    "hint": "Die Rechnung zeigt die MwSt. und deine Rechnungsdaten.",
+    "editDetails": "Rechnungsdaten",
+    "detailsTitle": "Rechnungsdaten",
+    "addressLines_one": "Die Adresse darf höchstens {{count}} Zeile haben.",
+    "addressLines_other": "Die Adresse darf höchstens {{count}} Zeilen haben.",
+    "name": "Name auf Rechnungen",
+    "nameHint": "Eine Firma oder ein anderer Name. Leer heißt dein eigener Name.",
+    "address": "Rechnungsadresse",
+    "addressHint": "Leer heißt die Adresse der Buchung.",
+    "vatId": "USt-IdNr.",
+    "how": "Lade eine Rechnung mit MwSt. über die Quittung einer bezahlten Buchung herunter. Diese Daten stehen ab jetzt auf deinen Rechnungen. Eine bereits ausgestellte Rechnung ändert sich nicht.",
+    "notYet": "Du kannst deine Daten jetzt speichern. Rechnungen mit MwSt. gibt es bald über die Quittungen.",
+    "saved": "Rechnungsdaten gespeichert.",
+    "save": "Rechnungsdaten speichern"
   }
 }

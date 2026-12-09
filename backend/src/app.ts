@@ -13,11 +13,16 @@ import { accountDeletionRoutes } from './users/account-deletion.js';
 import { createGuards } from './auth/guard.js';
 import type { CodeDelivery } from './auth/phone-sign-in.js';
 import { authRoutes } from './auth/routes.js';
+import { socialSignInRoutes } from './auth/social-sign-in.js';
+import { createKeyStore, fetchPublishedKeys, type KeyFetcher } from './auth/social-tokens.js';
 import { adminListRoutes } from './bookings/admin-list.js';
 import { adminProRoutes } from './pros/admin-routes.js';
 import { settingsRoutes } from './settings/routes.js';
+import { savedViewRoutes } from './settings/saved-views.js';
 import { adminBookingRoutes } from './bookings/admin-routes.js';
 import { overviewRoutes } from './bookings/overview.js';
+import { reportRoutes } from './bookings/reports.js';
+import { invoiceRoutes } from './bookings/invoices.js';
 import { inboxRoutes } from './notifications/inbox.js';
 import { customerBookingRoutes } from './bookings/customer-routes.js';
 import { conversationRoutes } from './bookings/conversation-routes.js';
@@ -73,6 +78,8 @@ export interface AppDependencies {
   email?: EmailSender | null;
   storage?: FileStorage;
   logger?: FastifyServerOptions['logger'];
+  /** Reads Google's and Apple's signing keys; tests give their own (D147). */
+  socialKeyFetcher?: KeyFetcher;
 }
 
 /** The name of the first field a request failed validation on, from Fastify's (Ajv's) error list. */
@@ -85,7 +92,16 @@ export function validationField(validation: unknown): string | null {
   return name && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(name) ? name : null;
 }
 
-export async function buildApp({ config, pool, gateway, sms, email = null, storage, logger = false }: AppDependencies): Promise<FastifyInstance> {
+export async function buildApp({
+  config,
+  pool,
+  gateway,
+  sms,
+  email = null,
+  storage,
+  logger = false,
+  socialKeyFetcher = fetchPublishedKeys,
+}: AppDependencies): Promise<FastifyInstance> {
   const app = Fastify({
     logger,
     trustProxy: config.trustProxy,
@@ -128,6 +144,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     guards: createGuards(pool, config),
     storage: storage ?? createDiskStorage(config.uploadDir),
     channelsReady: { sms: Boolean(sms), email: Boolean(email), push: Boolean(config.push) },
+    socialKeys: createKeyStore(socialKeyFetcher),
   };
 
   await app.register(cookie);
@@ -201,6 +218,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
 
   for (const routes of [
     authRoutes,
+    socialSignInRoutes,
     emailAccountRoutes,
     emailChangeRoutes,
     accountDeletionRoutes,
@@ -222,8 +240,10 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     dataExportRoutes,
     adminProRoutes,
     settingsRoutes,
+    savedViewRoutes,
     customerBookingRoutes,
     conversationRoutes,
+    invoiceRoutes,
     favouriteRoutes,
     addressRoutes,
     homeRoutes,
@@ -236,6 +256,7 @@ export async function buildApp({ config, pool, gateway, sms, email = null, stora
     adminBookingRoutes,
     adminListRoutes,
     overviewRoutes,
+    reportRoutes,
     inboxRoutes,
     supportCustomerRoutes,
     supportAdminRoutes,

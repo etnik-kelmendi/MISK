@@ -4,6 +4,7 @@ import { currentUser } from '../auth/guard.js';
 import type { AppContext } from '../context.js';
 import { onlyRow, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
+import { bulkIdsSchema, runBulk } from '../bulk.js';
 import { isExclusionViolation, uuidParams } from '../http.js';
 import { bookingWhen, formatSlot, messages, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
@@ -18,6 +19,9 @@ export const CANCEL_NOTE_MAX = 300;
 const REASSIGNABLE = ['searching', 'unassigned', 'accepted', 'on_the_way'];
 /** The time can be changed until the pro sets off. */
 const RESCHEDULABLE = ['searching', 'unassigned', 'accepted'];
+/** What Bookings can do to many bookings at once (D145). */
+export const BULK_BOOKING_ACTIONS = ['cancel', 'restart_search'] as const;
+type BulkBookingAction = (typeof BULK_BOOKING_ACTIONS)[number];
 
 export type AdminAction =
   | 'assigned'
@@ -73,6 +77,116 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
       throw notFound();
     }
     return booking;
+  }
+
+  /** Cancels a booking for the team, with an optional note kept in the activity log (D63); shared by one and many (D145). */
+  async function cancelByTeam(bookingId: string, adminId: string, note: string | null, sendToCustomer: boolean) {
+    await cancelBooking(deps(), bookingId, 'admin', undefined, sendToCustomer && note ? { customerNote: note } : {});
+    await logAction(pool, bookingId, adminId, 'cancelled', note ? { note, sentToCustomer: sendToCustomer } : {});
+  }
+
+  /**
+   * Gives a booking to another pro, or with no pro starts the search again; shared by one and many (D145).
+   */
+  async function reassignByTeam(bookingId: string, adminId: string, targetPro: string | null) {
+    const restart = await withTransaction(pool, async (client) => {
+      const found = await client.query<{
+        status: string;
+        pro_id: string | null;
+        category_id: string;
+        customer_id: string;
+        service_name: string;
+        starts_at: Date;
+        flexible_window: string | null;
+        time_confirmed_at: Date | null;
+        assignment_locked_at: Date | null;
+      }>(
+        `SELECT status, pro_id, category_id, customer_id, service_name, starts_at, flexible_window, time_confirmed_at,
+           assignment_locked_at
+         FROM bookings WHERE id = $1 FOR UPDATE`,
+        [bookingId],
+      );
+      const booking = found.rows[0];
+      if (!booking) {
+        throw notFound();
+      }
+      if (!REASSIGNABLE.includes(booking.status)) {
+        throw conflict('invalid_status');
+      }
+      // A pro the team confirmed stays (D88): checked under the row lock, so two admins cannot both assign.
+      if (booking.assignment_locked_at) {
+        throw conflict('assignment_locked');
+      }
+      if (targetPro && targetPro === booking.customer_id) {
+        throw conflict('pro_is_customer');
+      }
+      // A flexible job has no time until one is set: the team sets it with "Change time" first (D70).
+      if (targetPro && booking.flexible_window && !booking.time_confirmed_at) {
+        throw conflict('flexible_needs_time');
+      }
+      const when = bookingWhen(booking, ctx.config.timezone);
+      await client.query(
+        "UPDATE booking_offers SET status = 'withdrawn', responded_at = now() WHERE booking_id = $1 AND status = 'pending'",
+        [bookingId],
+      );
+      if (booking.pro_id && booking.pro_id !== targetPro) {
+        await enqueue(client, booking.pro_id, 'booking_cancelled', messages.bookingCancelledForPro(booking.service_name, when));
+      }
+
+      if (!targetPro) {
+        // Start the search again; pros who passed before may be asked again.
+        await client.query("DELETE FROM booking_offers WHERE booking_id = $1 AND status <> 'withdrawn'", [bookingId]);
+        await setStatus(client, bookingId, 'searching', ', pro_id = NULL');
+        await logAction(client, bookingId, adminId, 'restarted_search', {
+          previousPro: booking.pro_id,
+        });
+        return true;
+      }
+
+      const pro = await client.query<{ firstName: string | null }>(
+        `SELECT u.first_name AS "firstName" FROM pro_profiles p JOIN users u ON u.id = p.user_id
+         JOIN pro_trades t ON t.pro_id = p.user_id AND t.category_id = $2 AND t.approved
+         WHERE p.user_id = $1 AND p.status = 'approved' AND p.payouts_enabled AND p.jobs_paused_at IS NULL AND u.disabled_at IS NULL`,
+        [targetPro, booking.category_id],
+      );
+      if (!pro.rowCount) {
+        throw conflict('pro_not_eligible');
+      }
+      await client.query('SAVEPOINT assign');
+      try {
+        await setStatus(client, bookingId, 'accepted', ', pro_id = $3, assignment_locked_at = now(), assignment_locked_by = $4', [
+          targetPro,
+          adminId,
+        ]);
+      } catch (error) {
+        if (isExclusionViolation(error)) {
+          throw conflict('pro_busy');
+        }
+        throw error;
+      }
+      await client.query(
+        `INSERT INTO booking_offers (booking_id, pro_id, status, expires_at, responded_at)
+         VALUES ($1, $2, 'accepted', now(), now())
+         ON CONFLICT (booking_id, pro_id) DO UPDATE SET status = 'accepted', responded_at = now()`,
+        [bookingId, targetPro],
+      );
+      await enqueue(
+        client,
+        booking.customer_id,
+        'pro_assigned',
+        messages.proAssigned(booking.service_name, when, onlyRow(pro).firstName ?? term('person.yourPro')),
+      );
+      await enqueue(client, targetPro, 'job_offer', messages.assignedByTeam(booking.service_name, when));
+      await logAction(client, bookingId, adminId, 'assigned', {
+        proId: targetPro,
+        proName: onlyRow(pro).firstName,
+        previousPro: booking.pro_id,
+      });
+      return false;
+    });
+    if (restart) {
+      await offerNext(deps(), bookingId);
+    }
   }
 
   app.get<{ Params: { id: string } }>(
@@ -132,8 +246,7 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
       if (sendToCustomer && !note) {
         throw badRequest('note_required');
       }
-      await cancelBooking(deps(), request.params.id, 'admin', undefined, sendToCustomer && note ? { customerNote: note } : {});
-      await logAction(pool, request.params.id, currentUser(request).id, 'cancelled', note ? { note, sentToCustomer: sendToCustomer } : {});
+      await cancelByTeam(request.params.id, currentUser(request).id, note, sendToCustomer);
       request.log.info({
         event: 'admin_cancelled_booking',
         bookingId: request.params.id,
@@ -158,112 +271,14 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
     },
     async (request) => {
       const bookingId = request.params.id;
-      const adminId = currentUser(request).id;
       const targetPro = request.body.proId ?? null;
-      const restart = await withTransaction(pool, async (client) => {
-        const found = await client.query<{
-          status: string;
-          pro_id: string | null;
-          category_id: string;
-          customer_id: string;
-          service_name: string;
-          starts_at: Date;
-          flexible_window: string | null;
-          time_confirmed_at: Date | null;
-          assignment_locked_at: Date | null;
-        }>(
-          `SELECT status, pro_id, category_id, customer_id, service_name, starts_at, flexible_window, time_confirmed_at,
-             assignment_locked_at
-           FROM bookings WHERE id = $1 FOR UPDATE`,
-          [bookingId],
-        );
-        const booking = found.rows[0];
-        if (!booking) {
-          throw notFound();
-        }
-        if (!REASSIGNABLE.includes(booking.status)) {
-          throw conflict('invalid_status');
-        }
-        // A pro the team confirmed stays (D88): checked under the row lock, so two admins cannot both assign.
-        if (booking.assignment_locked_at) {
-          throw conflict('assignment_locked');
-        }
-        if (targetPro && targetPro === booking.customer_id) {
-          throw conflict('pro_is_customer');
-        }
-        // A flexible job has no time until one is set: the team sets it with "Change time" first (D70).
-        if (targetPro && booking.flexible_window && !booking.time_confirmed_at) {
-          throw conflict('flexible_needs_time');
-        }
-        const when = bookingWhen(booking, ctx.config.timezone);
-        await client.query(
-          "UPDATE booking_offers SET status = 'withdrawn', responded_at = now() WHERE booking_id = $1 AND status = 'pending'",
-          [bookingId],
-        );
-        if (booking.pro_id && booking.pro_id !== targetPro) {
-          await enqueue(client, booking.pro_id, 'booking_cancelled', messages.bookingCancelledForPro(booking.service_name, when));
-        }
-
-        if (!targetPro) {
-          // Start the search again; pros who passed before may be asked again.
-          await client.query("DELETE FROM booking_offers WHERE booking_id = $1 AND status <> 'withdrawn'", [bookingId]);
-          await setStatus(client, bookingId, 'searching', ', pro_id = NULL');
-          await logAction(client, bookingId, adminId, 'restarted_search', {
-            previousPro: booking.pro_id,
-          });
-          return true;
-        }
-
-        const pro = await client.query<{ firstName: string | null }>(
-          `SELECT u.first_name AS "firstName" FROM pro_profiles p JOIN users u ON u.id = p.user_id
-           JOIN pro_trades t ON t.pro_id = p.user_id AND t.category_id = $2 AND t.approved
-           WHERE p.user_id = $1 AND p.status = 'approved' AND p.payouts_enabled AND p.jobs_paused_at IS NULL AND u.disabled_at IS NULL`,
-          [targetPro, booking.category_id],
-        );
-        if (!pro.rowCount) {
-          throw conflict('pro_not_eligible');
-        }
-        await client.query('SAVEPOINT assign');
-        try {
-          await setStatus(client, bookingId, 'accepted', ', pro_id = $3, assignment_locked_at = now(), assignment_locked_by = $4', [
-            targetPro,
-            adminId,
-          ]);
-        } catch (error) {
-          if (isExclusionViolation(error)) {
-            throw conflict('pro_busy');
-          }
-          throw error;
-        }
-        await client.query(
-          `INSERT INTO booking_offers (booking_id, pro_id, status, expires_at, responded_at)
-           VALUES ($1, $2, 'accepted', now(), now())
-           ON CONFLICT (booking_id, pro_id) DO UPDATE SET status = 'accepted', responded_at = now()`,
-          [bookingId, targetPro],
-        );
-        await enqueue(
-          client,
-          booking.customer_id,
-          'pro_assigned',
-          messages.proAssigned(booking.service_name, when, onlyRow(pro).firstName ?? term('person.yourPro')),
-        );
-        await enqueue(client, targetPro, 'job_offer', messages.assignedByTeam(booking.service_name, when));
-        await logAction(client, bookingId, adminId, 'assigned', {
-          proId: targetPro,
-          proName: onlyRow(pro).firstName,
-          previousPro: booking.pro_id,
-        });
-        return false;
-      });
+      await reassignByTeam(bookingId, currentUser(request).id, targetPro);
       request.log.info({
         event: 'admin_reassigned_booking',
         bookingId,
         proId: targetPro,
         by: currentUser(request).id,
       });
-      if (restart) {
-        await offerNext(deps(), bookingId);
-      }
       return { booking: await adminView(bookingId) };
     },
   );
@@ -276,7 +291,9 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
     { preHandler: guards.admin, schema: { params: uuidParams } },
     async (request) => {
       const bookingId = request.params.id;
-      const reported = await pool.query("SELECT 1 FROM support_conversations WHERE booking_id = $1 AND kind = 'issue' LIMIT 1", [bookingId]);
+      const reported = await pool.query("SELECT 1 FROM support_conversations WHERE booking_id = $1 AND kind = 'issue' LIMIT 1", [
+        bookingId,
+      ]);
       if (reported.rowCount) {
         throw conflict('issue_in_support');
       }
@@ -366,6 +383,46 @@ export async function adminBookingRoutes(app: FastifyInstance, ctx: AppContext) 
         by: currentUser(request).id,
       });
       return { booking: await adminView(bookingId) };
+    },
+  );
+
+  // Many bookings at once (D145): each goes through the same rules as one, and a row that cannot is skipped with why.
+  app.post<{ Body: { action: BulkBookingAction; ids: string[]; note?: string; sendToCustomer?: boolean } }>(
+    '/admin/bookings/bulk',
+    {
+      preHandler: guards.admin,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['action', 'ids'],
+          additionalProperties: false,
+          properties: {
+            action: { type: 'string', enum: BULK_BOOKING_ACTIONS },
+            ids: bulkIdsSchema,
+            note: { type: 'string', maxLength: CANCEL_NOTE_MAX },
+            sendToCustomer: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { action, ids } = request.body;
+      const adminId = currentUser(request).id;
+      const note = request.body.note?.trim() || null;
+      const sendToCustomer = request.body.sendToCustomer === true;
+      if (action === 'cancel' && sendToCustomer && !note) {
+        throw badRequest('note_required');
+      }
+      if (action !== 'cancel' && (note || sendToCustomer)) {
+        throw badRequest('validation_failed');
+      }
+      const outcome = await runBulk(
+        ids,
+        (id) => (action === 'cancel' ? cancelByTeam(id, adminId, note, sendToCustomer) : reassignByTeam(id, adminId, null)),
+        request.log,
+      );
+      request.log.info({ event: 'admin_bulk_bookings', action, by: adminId, done: outcome.done, failed: outcome.failed });
+      return outcome;
     },
   );
 

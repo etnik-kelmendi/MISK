@@ -1,5 +1,6 @@
 import { useCallback, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
 import { useMarket } from '../../api/MarketContext';
 import type { CustomerBooking, Receipt } from '../../api/types';
@@ -222,7 +223,10 @@ export function ReceiptSheet({ bookingId, onClose }: { bookingId: string; onClos
   const { t } = useTranslation();
   const api = useApi();
   const { timezone } = useMarket();
-  const load = useCallback(() => api.get<{ receipt: Receipt }>(`/bookings/${encodeURIComponent(bookingId)}/receipt`), [api, bookingId]);
+  const load = useCallback(
+    () => api.get<{ receipt: Receipt; invoiceAvailable?: boolean }>(`/bookings/${encodeURIComponent(bookingId)}/receipt`),
+    [api, bookingId],
+  );
   const { state, reload } = useResource(load);
   const email = useAction();
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -253,71 +257,82 @@ export function ReceiptSheet({ bookingId, onClose }: { bookingId: string; onClos
       }
     >
       <ResourceState state={state} reload={reload}>
-        {({ receipt }) => {
+        {({ receipt, invoiceAvailable }) => {
           // A package lists each service (D68).
           const jobLines = receipt.lines.filter((line) => line.kind === 'job').length;
           return (
-          <div className="stack">
-            <section className="card" aria-label={t('receipt.title')}>
-              <div className="row between">
-                <div>
-                  <p className="b">{t('receipt.brand')}</p>
-                  <p className="tiny muted">{t('receipt.number', { number: receipt.number })}</p>
+            <div className="stack">
+              <section className="card" aria-label={t('receipt.title')}>
+                <div className="row between">
+                  <div>
+                    <p className="b">{t('receipt.brand')}</p>
+                    <p className="tiny muted">{t('receipt.number', { number: receipt.number })}</p>
+                  </div>
+                  <span className={`badge ${STATE_BADGE[receipt.state]}`}>{t(`receipt.state.${receipt.state}`)}</span>
                 </div>
-                <span className={`badge ${STATE_BADGE[receipt.state]}`}>{t(`receipt.state.${receipt.state}`)}</span>
-              </div>
-              <p className="tiny muted receipt-meta">
-                {[dateTime(receipt.date, timezone), receipt.proName, receipt.address].filter(Boolean).join(' · ')}
-              </p>
-              <div className="receipt-rule" />
-              {receipt.lines.map((line, index) => (
-                <p key={index} className="line">
-                  <span className={line.kind === 'fee' || line.kind === 'tip' ? 'muted' : undefined}>
-                    {line.kind === 'job'
-                      ? jobLines > 1
-                        ? line.label
-                        : receipt.serviceName
-                      : line.kind === 'extra'
-                        ? line.label
-                        : line.kind === 'promo'
-                          ? t(receipt.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: receipt.promoCode ?? '' })
-                          : t(`receipt.kind.${line.kind}`)}
-                  </span>
-                  <span>{euro(line.cents)}</span>
+                <p className="tiny muted receipt-meta">
+                  {[dateTime(receipt.date, timezone), receipt.proName, receipt.address].filter(Boolean).join(' · ')}
                 </p>
-              ))}
-              <p className="line total">
-                <span>{t('book.total')}</span>
-                <span>{euro(receipt.totalCents)}</span>
-              </p>
-              {receipt.paymentMethod && (
-                <p className="line">
-                  <span className="muted">{t('receipt.paymentMethod')}</span>
-                  <span>{receipt.paymentMethod.label}</span>
+                <div className="receipt-rule" />
+                {receipt.lines.map((line, index) => (
+                  <p key={index} className="line">
+                    <span className={line.kind === 'fee' || line.kind === 'tip' ? 'muted' : undefined}>
+                      {line.kind === 'job'
+                        ? jobLines > 1
+                          ? line.label
+                          : receipt.serviceName
+                        : line.kind === 'extra'
+                          ? line.label
+                          : line.kind === 'promo'
+                            ? t(receipt.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: receipt.promoCode ?? '' })
+                            : t(`receipt.kind.${line.kind}`)}
+                    </span>
+                    <span>{euro(line.cents)}</span>
+                  </p>
+                ))}
+                <p className="line total">
+                  <span>{t('book.total')}</span>
+                  <span>{euro(receipt.totalCents)}</span>
+                </p>
+                {receipt.paymentMethod && (
+                  <p className="line">
+                    <span className="muted">{t('receipt.paymentMethod')}</span>
+                    <span>{receipt.paymentMethod.label}</span>
+                  </p>
+                )}
+                <p className="tiny muted">{t('receipt.vat')}</p>
+              </section>
+              {/* A VAT invoice for businesses and landlords (D146), with the invoice details from the Profile. */}
+              {invoiceAvailable && (
+                <section className="card stack tight" aria-label={t('invoice.title')}>
+                  <a className="cta ghost" href={`${api.baseUrl}/bookings/${encodeURIComponent(bookingId)}/invoice.pdf`} download>
+                    <Icon name="download" /> {t('invoice.download')}
+                  </a>
+                  <p className="tiny muted">
+                    {t('invoice.hint')} <Link to="/profile/invoice-details">{t('invoice.editDetails')}</Link>
+                  </p>
+                </section>
+              )}
+              {(receipt.state === 'charging' || receipt.state === 'on_hold') && (
+                <p className="info">
+                  <Icon name="clock" />
+                  <span>
+                    {receipt.state === 'on_hold'
+                      ? t('receipt.onHold')
+                      : receipt.chargeAt
+                        ? t('receipt.chargeAt', { date: dateTime(receipt.chargeAt, timezone) })
+                        : t('receipt.charging')}
+                  </span>
                 </p>
               )}
-              <p className="tiny muted">{t('receipt.vat')}</p>
-            </section>
-            {(receipt.state === 'charging' || receipt.state === 'on_hold') && (
-              <p className="info">
-                <Icon name="clock" />
-                <span>
-                  {receipt.state === 'on_hold'
-                    ? t('receipt.onHold')
-                    : receipt.chargeAt
-                      ? t('receipt.chargeAt', { date: dateTime(receipt.chargeAt, timezone) })
-                      : t('receipt.charging')}
-                </span>
-              </p>
-            )}
-            {sentTo && (
-              <p className="info" role="status">
-                <Icon name="check" />
-                <span>{t('receipt.sent', { email: sentTo })}</span>
-              </p>
-            )}
-            <ErrorText error={email.error} />
-          </div>
+              {sentTo && (
+                <p className="info" role="status">
+                  <Icon name="check" />
+                  <span>{t('receipt.sent', { email: sentTo })}</span>
+                </p>
+              )}
+              <ErrorText error={email.error} />
+            </div>
           );
         }}
       </ResourceState>

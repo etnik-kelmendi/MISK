@@ -114,6 +114,9 @@ export function fakeApi(user: User | null): FakeApi {
   routes.set('GET /pro/cancellations', { body: { cancellations: [] } });
   // No referral credit (D140) on Review & pay unless a test says so.
   routes.set('GET /credit', { body: { balanceCents: 0 } });
+  // Google and Apple sign-in are off (D147), and the team member has no saved views (D145), unless a test says so.
+  routes.set('GET /auth/social/providers', { body: { google: null, apple: null } });
+  routes.set('GET /admin/saved-views', { body: { views: [] } });
   routes.set('GET /auth/me', user ? { body: { user } } : { status: 401, body: { error: 'unauthenticated' } });
 
   vi.stubGlobal(
@@ -126,7 +129,9 @@ export function fakeApi(user: User | null): FakeApi {
       const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body;
       bodies[key] = body;
       const reply = routes.get(key) ?? (key === 'GET /inbox/unread' ? unreadFromInbox(routes.get('GET /inbox'), url) : undefined);
-      const resolved = await (typeof reply === 'function' ? reply({ body, url }) : (reply ?? { status: 404, body: { error: 'not_found' } }));
+      const resolved = await (typeof reply === 'function'
+        ? reply({ body, url })
+        : (reply ?? { status: 404, body: { error: 'not_found' } }));
       const status = resolved.status ?? 200;
       return new Response(status === 204 ? null : JSON.stringify(resolved.body ?? {}), {
         status,

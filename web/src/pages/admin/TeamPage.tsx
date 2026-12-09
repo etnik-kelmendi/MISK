@@ -44,9 +44,10 @@ function PendingRequests({ admins, onDone }: { admins: AdminAccount[]; onDone: (
 
   async function decide(admin: AdminAccount, decision: 'approve' | 'decline') {
     const done = await run(() =>
-      (decision === 'approve' ? api.post(`/admin/team/${admin.id}/approve`, { role: roleOf(admin) }) : api.post(`/admin/team/${admin.id}/decline`)).then(
-        () => true,
-      ),
+      (decision === 'approve'
+        ? api.post(`/admin/team/${admin.id}/approve`, { role: roleOf(admin) })
+        : api.post(`/admin/team/${admin.id}/decline`)
+      ).then(() => true),
     );
     if (done) {
       onDone(t(`admin.team.requests.${decision}d`, { name: admin.email ?? admin.username }));
@@ -102,7 +103,10 @@ function name(member: { firstName: string | null; lastName: string | null; usern
 
 /** Up to two initials for the avatar: "Elion Thaqi" → "ET", "sam@misk.app" → "S". */
 export function initials(text: string): string {
-  const words = text.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  const words = text
+    .replace(/@.*/, '')
+    .split(/[\s._-]+/)
+    .filter(Boolean);
   return words
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')
@@ -186,7 +190,11 @@ function InviteLink({ id, onClose, onMade }: { id: string; onClose: () => void; 
           </div>
         </>
       ) : (
-        <form className="row gap8 wrap filters invite-form" onSubmit={(e) => void create(e)} aria-label={t('admin.settings.team.inviteTitle')}>
+        <form
+          className="row gap8 wrap filters invite-form"
+          onSubmit={(e) => void create(e)}
+          aria-label={t('admin.settings.team.inviteTitle')}
+        >
           <div className="af">
             <label htmlFor="invite-role">{t('admin.settings.team.inviteRole')}</label>
             <select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as AdminRole)}>
@@ -224,7 +232,10 @@ function OpenInvites({ version }: { version: number }) {
   const { track } = useSave();
   const { timezone } = useMarket();
   // version changes when a new link is made, which loads the list again.
-  const load = useCallback(() => api.get<{ invites: OpenInvite[] }>('/admin/team/invites').then((r) => ({ ...r, version })), [api, version]);
+  const load = useCallback(
+    () => api.get<{ invites: OpenInvite[] }>('/admin/team/invites').then((r) => ({ ...r, version })),
+    [api, version],
+  );
   const { state, reload } = useResource(load);
   if (state.status !== 'ready' || state.data.invites.length === 0) return null;
 
@@ -334,7 +345,9 @@ function Members() {
                             <div>
                               <span className="b">{name(member)}</span>{' '}
                               {member.id === me.id && <span className="badge g">{t('admin.team.you')}</span>}{' '}
-                              {member.invitedAt && !member.lastActive && <span className="badge a">{t('admin.settings.team.invited')}</span>}
+                              {member.invitedAt && !member.lastActive && (
+                                <span className="badge a">{t('admin.settings.team.invited')}</span>
+                              )}
                               <div className="small muted">{member.email ?? member.username}</div>
                             </div>
                           </div>
@@ -398,6 +411,8 @@ const KNOWN_ACTIONS = [
   'payout_interval',
   'booking_horizon',
   'referral_credit',
+  'vat_rate',
+  'invoice_details',
   'promo_created',
   'promo_turned_off',
   'promo_turned_on',
@@ -446,10 +461,13 @@ function ActivityLine({ entry, now }: { entry: ActivityEntry; now: number }) {
   const known = KNOWN_ACTIONS.find((a) => a === entry.action) as KnownAction | undefined;
   const asMoney = (value: unknown) => (typeof value === 'number' ? euro(value) : '');
   const money = known === 'service_fee' || known === 'referral_credit';
+  // The VAT rate is kept in hundredths of a percent (D146).
+  const asValue = (value: unknown) =>
+    money ? asMoney(value) : known === 'vat_rate' && typeof value === 'number' ? `${value / 100}%` : String(value ?? '');
   const text = known
     ? t(`admin.settings.team.action.${known}`, {
-        from: money ? asMoney(d.from) : String(d.from ?? ''),
-        to: money ? asMoney(d.to) : String(d.to ?? ''),
+        from: asValue(d.from),
+        to: asValue(d.to),
         code: String(d.code ?? ''),
         amount: asMoney(d.amount),
         trade: String(d.trade ?? ''),

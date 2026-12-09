@@ -25,6 +25,7 @@ export const PROFILE_PATHS = {
   becomePro: '/profile/become-a-pro',
   invite: '/profile/invite',
   giftCards: '/profile/gift-cards',
+  invoiceDetails: '/profile/invoice-details',
   help: '/profile/help',
   legal: '/profile/terms',
 } as const;
@@ -107,6 +108,8 @@ export function ProfilePage() {
           />
           <ProfileRow to={PROFILE_PATHS.payments} icon="card" label={t('profile.payments')} />
           <ProfileRow to={PROFILE_PATHS.receipts} icon="file" label={t('profile.receipts')} />
+          {/* What VAT invoices show for this customer, such as a company name (D146). */}
+          <ProfileRow to={PROFILE_PATHS.invoiceDetails} icon="file" label={t('invoice.detailsTitle')} />
           {!isPro && <ProfileRow to={PROFILE_PATHS.notifications} icon="bell" label={t('profile.notifications')} />}
         </ul>
 

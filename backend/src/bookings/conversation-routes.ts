@@ -8,6 +8,7 @@ import { recordAttempt } from '../auth/sessions.js';
 import { messages as texts, term } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { readSingleFile, storeUpload } from '../uploads/uploads.js';
+import { invoicesAvailable } from './invoices.js';
 import { loadReceipt, receiptsPdf, receiptText, type Receipt } from './receipt.js';
 
 /**
@@ -57,11 +58,10 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
     // customer stays private after a cancel or reassignment. The customer sees everything.
     const scope = side === 'pro' ? 'AND pro_id = $3' : '';
     const scopeParams = side === 'pro' ? [booking.pro_id] : [];
-    await pool.query(`UPDATE booking_messages SET read_at = now() WHERE booking_id = $1 AND sender_role <> $2 AND read_at IS NULL ${scope}`, [
-      booking.id,
-      side,
-      ...scopeParams,
-    ]);
+    await pool.query(
+      `UPDATE booking_messages SET read_at = now() WHERE booking_id = $1 AND sender_role <> $2 AND read_at IS NULL ${scope}`,
+      [booking.id, side, ...scopeParams],
+    );
     const rows = await pool.query(
       `SELECT ${MESSAGE_COLUMNS} FROM booking_messages WHERE booking_id = $1 ${side === 'pro' ? 'AND pro_id = $2' : ''} ORDER BY id`,
       [booking.id, ...scopeParams],
@@ -81,12 +81,15 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
     const other = side === 'customer' ? booking.pro_id : booking.customer_id;
     return withTransaction(pool, async (client) => {
       // Checked again under the lock: the job may have been finished a moment ago.
-      const current = await client.query<{ status: string; pro_id: string | null }>('SELECT status, pro_id FROM bookings WHERE id = $1 FOR UPDATE', [
-        booking.id,
-      ]);
+      const current = await client.query<{ status: string; pro_id: string | null }>(
+        'SELECT status, pro_id FROM bookings WHERE id = $1 FOR UPDATE',
+        [booking.id],
+      );
       const row = current.rows[0];
       if (!row || !row.pro_id || !CHAT_WRITABLE_STATUSES.includes(row.status)) throw conflict('chat_closed');
-      const photo = content.photo ? await storeUpload(client, ctx.storage, { ownerId: senderId, kind: 'photo', content: content.photo }) : null;
+      const photo = content.photo
+        ? await storeUpload(client, ctx.storage, { ownerId: senderId, kind: 'photo', content: content.photo })
+        : null;
       const inserted = await client.query(
         `INSERT INTO booking_messages (booking_id, sender_id, sender_role, body, photo_id, pro_id) VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING ${MESSAGE_COLUMNS}`,
@@ -160,16 +163,30 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
       .send(pdf);
   }
 
-  app.get<{ Params: { id: string } }>('/bookings/:id/receipt', { preHandler: guards.customer, schema: { params: uuidParams } }, async (request) => ({
-    receipt: await receiptOrThrow(request.params.id, currentUser(request).id),
-  }));
+  // Whether "Download invoice" works (D146): invoices are set up, and the booking is paid, or was refunded after its invoice.
+  app.get<{ Params: { id: string } }>(
+    '/bookings/:id/receipt',
+    { preHandler: guards.customer, schema: { params: uuidParams } },
+    async (request) => {
+      const receipt = await receiptOrThrow(request.params.id, currentUser(request).id);
+      const invoiced = (await pool.query("SELECT 1 FROM invoices WHERE booking_id = $1 AND kind = 'invoice'", [request.params.id]))
+        .rowCount;
+      // An invoice already issued can always be downloaded again, with its credit note after a refund.
+      const invoiceAvailable = Boolean(invoiced) || (receipt.state === 'paid' && (await invoicesAvailable(pool)));
+      return { receipt, invoiceAvailable };
+    },
+  );
 
   app.get<{ Params: { id: string } }>(
     '/bookings/:id/receipt.pdf',
     { preHandler: guards.customer, schema: { params: uuidParams } },
     async (request, reply) => {
       const receipt = await receiptOrThrow(request.params.id, currentUser(request).id);
-      return sendPdf(reply, receiptsPdf([receipt], config.timezone, `MISK receipt ${receipt.number}`), `misk-receipt-${receipt.number}.pdf`);
+      return sendPdf(
+        reply,
+        receiptsPdf([receipt], config.timezone, `MISK receipt ${receipt.number}`),
+        `misk-receipt-${receipt.number}.pdf`,
+      );
     },
   );
 
@@ -179,7 +196,9 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
     {
       preHandler: guards.customer,
       // Query values arrive as text: the year is checked as four digits and converted below.
-      schema: { querystring: { type: 'object', additionalProperties: false, properties: { year: { type: 'string', pattern: '^20[2-9][0-9]$' } } } },
+      schema: {
+        querystring: { type: 'object', additionalProperties: false, properties: { year: { type: 'string', pattern: '^20[2-9][0-9]$' } } },
+      },
     },
     async (request, reply) => {
       const customerId = currentUser(request).id;
@@ -218,7 +237,11 @@ export async function conversationRoutes(app: FastifyInstance, ctx: AppContext) 
         subject: `Your MISK receipt ${receipt.number}`,
         text: receiptText(receipt, config.timezone),
         attachments: [
-          { filename: `misk-receipt-${receipt.number}.pdf`, content: receiptsPdf([receipt], config.timezone, `MISK receipt ${receipt.number}`), contentType: 'application/pdf' },
+          {
+            filename: `misk-receipt-${receipt.number}.pdf`,
+            content: receiptsPdf([receipt], config.timezone, `MISK receipt ${receipt.number}`),
+            contentType: 'application/pdf',
+          },
         ],
       });
       request.log.info({ event: 'receipt_emailed', bookingId: request.params.id });

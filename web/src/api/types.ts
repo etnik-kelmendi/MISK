@@ -20,7 +20,8 @@ export interface User {
 
 export const ADMIN_ROLES = ['admin', 'operations', 'support', 'finance'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
-export type AdminArea = 'overview' | 'bookings' | 'providers' | 'users' | 'plans' | 'catalogue' | 'fees' | 'zones' | 'notifications' | 'team' | 'support';
+export type AdminArea =
+  'overview' | 'bookings' | 'providers' | 'users' | 'plans' | 'catalogue' | 'fees' | 'zones' | 'notifications' | 'team' | 'support';
 
 export type IconName = 'leaf' | 'hammer' | 'drop' | 'bolt' | 'sparkle' | 'brush' | 'wrench' | 'sun';
 export type JobSize = 'S' | 'M' | 'L';
@@ -1329,7 +1330,18 @@ export interface AdminBookingListItem {
 
 export interface AdminListAlert {
   level: 'problem' | 'warning';
-  key: 'issue' | 'problem' | 'problemWithReason' | 'paymentFailed' | 'payoutFailed' | 'noPro' | 'searching' | 'late' | 'extraPending' | 'charging' | 'standInNeeded';
+  key:
+    | 'issue'
+    | 'problem'
+    | 'problemWithReason'
+    | 'paymentFailed'
+    | 'payoutFailed'
+    | 'noPro'
+    | 'searching'
+    | 'late'
+    | 'extraPending'
+    | 'charging'
+    | 'standInNeeded';
   params?: Record<string, string | number>;
 }
 
@@ -1687,6 +1699,11 @@ export interface PlatformSettings {
   bookingHorizonDays: number;
   /** "Give €10, get €10" (D140): what a referred friend and the customer who invited them each get; 0 is off. */
   referralCreditCents: number;
+  /** VAT invoices (D146): the rate in hundredths of a percent (1900 = 19%), and who issues them; null until set. */
+  vatRateBp: number;
+  invoiceIssuerName: string | null;
+  invoiceIssuerAddress: string | null;
+  vatNumber: string | null;
 }
 
 export interface Zone {
@@ -1777,4 +1794,68 @@ export interface Inbox {
 export interface InboxUnread {
   unread: number;
   newestId: string | null;
+}
+
+/** Revenue and cohort reports under the Overview (D145). */
+export const REPORT_MONTHS = ['1', '3', '6', '12'] as const;
+export type ReportMonths = (typeof REPORT_MONTHS)[number];
+
+export interface ReportMoney {
+  jobs: number;
+  grossCents: number;
+  miskCents: number;
+}
+
+export interface Reports {
+  months: number;
+  since: string;
+  until: string;
+  timezone: string;
+  totals: ReportMoney;
+  customers: { active: number; repeat: number; new: number; repeatPct: number | null };
+  areas: (ReportMoney & { postcode: string; name: string | null })[];
+  services: (ReportMoney & { service: string; trade: string })[];
+  /** Per month of first finished booking: its size, and how many of them finished a job in each month since. */
+  cohorts: { month: string; customers: number; active: number[] }[];
+  newPros: {
+    approved: number;
+    withFirstJob: number;
+    medianDays: number | null;
+    pros: {
+      id: string;
+      firstName: string | null;
+      lastName: string | null;
+      approvedAt: string;
+      firstJobAt: string | null;
+      days: number | null;
+    }[];
+  };
+}
+
+/** Bulk actions (D145): what happened to each row picked. */
+export interface BulkOutcome {
+  results: { id: string; ok: boolean; error?: string }[];
+  done: number;
+  failed: number;
+}
+
+/** A team member's saved filters of Bookings or Providers (D145). */
+export interface SavedView {
+  id: string;
+  name: string;
+  filters: Record<string, string>;
+  createdAt: string;
+}
+
+/** The customer's invoice details (D146). */
+export interface BillingDetails {
+  billingName: string | null;
+  billingAddress: string | null;
+  billingVatId: string | null;
+}
+
+/** Sign in with Google or Apple (D147): which are on, with what they need. */
+export interface SocialProviders {
+  google: { clientId: string } | null;
+  apple: { clientId: string; redirectUri: string } | null;
 }

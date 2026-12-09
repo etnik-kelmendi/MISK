@@ -283,7 +283,21 @@
     "gift_card_daily_limit": "You have bought as many gift cards as you can in one day. Please try again tomorrow.",
     "gift_card_payment_failed": "The payment did not go through. Nothing was charged. Please try again.",
     "gift_card_not_refundable": "Only a paid gift card that was not refunded yet can be refunded.",
-    "gift_card_used": "This gift card was used on a booking, so it cannot be refunded."
+    "gift_card_used": "This gift card was used on a booking, so it cannot be refunded.",
+    "invalid_filters": "These filters cannot be saved. Reload the page and try again.",
+    "saved_views_limit": "You have 20 saved views on this page. Remove one to save another.",
+    "saved_view_name_taken": "You already have a saved view with this name.",
+    "not_invoiceable": "An invoice is available once the booking is paid.",
+    "invoices_not_set_up": "Invoices are not available yet. Please try again later.",
+    "invalid_vat_id": "Enter a VAT number that starts with the country code, such as DE123456789.",
+    "billing_address_lines": "Use at most 6 lines for the address.",
+    "social_sign_in_off": "This way of signing in is not available.",
+    "social_sign_in_expired": "The sign-in took too long. Please try again.",
+    "social_sign_in_failed": "We could not confirm that sign-in. Please try again.",
+    "social_sign_in_unavailable": "Sign-in with this provider is not available right now. Please use your phone or email.",
+    "social_email_team": "This email belongs to a MISK team account. Please sign in another way.",
+    "social_email_unconfirmed": "A MISK account uses this email but has not confirmed it. Sign in with that account first and confirm the email.",
+    "social_other_login": "Your MISK account is already linked to another login of this provider. Use that one."
   },
   "nav": {
     "customer": "Main menu",
@@ -337,7 +351,12 @@
     "signUp": "Sign up",
     "forgot": "Forgot password?",
     "forgotOther": "Forgot your password?",
-    "forgotPhoneHint": "Logging in with email and forgot your password?"
+    "forgotPhoneHint": "Logging in with email and forgot your password?",
+    "social": {
+      "google": "Continue with Google",
+      "apple": "Continue with Apple",
+      "or": "or"
+    }
   },
   "home": {
     "name": "{{name}}",
@@ -579,7 +598,10 @@
     "noShowTitle": "Your pro could not get in",
     "noShowText": "Your pro waited for you but could not get in, so the job was cancelled. A call-out fee of {{amount}} was charged and the rest of the held money released.",
     "callOutTerms": "If you're not home when your pro arrives, MISK calls you. After 15 minutes the pro can leave and a {{fee}} call-out fee is charged. If the pro can't get in, their waiting time is added to the job.",
-    "waitingTime": "Waiting time at the door"
+    "waitingTime": "Waiting time at the door",
+    "arrivingIn_one": "Arriving in {{count}} min, around {{time}}",
+    "arrivingIn_other": "Arriving in {{count}} min, around {{time}}",
+    "arrivingNow": "Arriving now"
   },
   "timeline": {
     "searching": "Booking confirmed",
@@ -1174,7 +1196,8 @@
       "holds_other": "{{count}} cancelled bookings still holding money",
       "failedPayouts_one": "{{count}} failed payout (retried automatically)",
       "failedPayouts_other": "{{count}} failed payouts (retried automatically)",
-      "openAt": "{{when}}, open {{number}}"
+      "openAt": "{{when}}, open {{number}}",
+      "reports": "Reports"
     },
     "bookings": {
       "title": "Bookings",
@@ -2203,7 +2226,9 @@
           "promo_turned_on": "Turned on promo code {{code}}",
           "referral_credit": "Changed the invite-a-friend credit from {{from}} to {{to}}",
           "gift_card_created": "Created gift card {{code}} for {{amount}} ({{trade}})",
-          "gift_card_refunded": "Refunded gift card {{code}} for {{amount}} ({{trade}})"
+          "gift_card_refunded": "Refunded gift card {{code}} for {{amount}} ({{trade}})",
+          "vat_rate": "Changed the VAT rate from {{from}} to {{to}}",
+          "invoice_details": "Changed the company details on invoices"
         },
         "requests": "Account requests",
         "online": "Online now",
@@ -2222,7 +2247,20 @@
         "withdraw": "Withdraw",
         "withdrawLabel": "Withdraw the {{role}} invitation link"
       },
-      "subtitle": "The rules the marketplace runs on · changes save automatically"
+      "subtitle": "The rules the marketplace runs on · changes save automatically",
+      "invoices": {
+        "title": "Invoices",
+        "on": "Customers can download a VAT invoice for each paid booking.",
+        "off": "Fill in the company name, address and VAT number to let customers download VAT invoices.",
+        "rate": "VAT rate",
+        "rateInvalid": "Enter a rate from 0 to 27, such as 19 or 8.1.",
+        "rateHint": "Prices include VAT. Invoices show the net amount and the VAT in them at this rate.",
+        "name": "Company name",
+        "address": "Company address",
+        "vatNumber": "VAT number",
+        "rules": "An issued invoice never changes. A refund after it gets a credit note. Tips go to the pro and are not on invoices. A gift card is shown as a payment, because VAT is due when it is used.",
+        "save": "Save invoice settings"
+      }
     },
     "team": {
       "title": "Team",
@@ -2829,6 +2867,91 @@
       "refunding": "Refunding…",
       "refunded": "Gift card {{code}} refunded.",
       "leftOf": "{{left}} left of {{amount}}"
+    },
+    "reports": {
+      "back": "← Overview",
+      "title": "Reports",
+      "intro": "Finished and paid one-off jobs. Revenue is what customers paid for the job and the fee, after discounts.",
+      "period": "Period",
+      "months_one": "Last month",
+      "months_other": "{{count}} months",
+      "noJobs": "No paid jobs in this period.",
+      "jobs": "Jobs",
+      "revenue": "Revenue",
+      "miskShare": "MISK share",
+      "rowTitle_one": "{{name}}: {{revenue}} from {{count}} job, MISK share {{share}}",
+      "rowTitle_other": "{{name}}: {{revenue}} from {{count}} jobs, MISK share {{share}}",
+      "cohortsCaption": "Customers by the month of their first job, and the share who booked in each month since",
+      "firstJob": "First job",
+      "customers": "Customers",
+      "monthOffset_one": "+{{count}} mo",
+      "monthOffset_other": "+{{count}} mo",
+      "cohortCell_one": "{{month}}, +{{offset}} months: {{count}} customer ({{pct}}%)",
+      "cohortCell_other": "{{month}}, +{{offset}} months: {{count}} customers ({{pct}}%)",
+      "revenueNote_one": "{{count}} job · MISK share {{share}}",
+      "revenueNote_other": "{{count}} jobs · MISK share {{share}}",
+      "repeatRate": "Repeat customers",
+      "repeatNote_one": "{{repeat}} of {{count}} customer had booked before",
+      "repeatNote_other": "{{repeat}} of {{count}} customers had booked before",
+      "newCustomers": "New customers",
+      "newCustomersNote": "Their first job was in this period",
+      "firstJobDays": "New pros: days to first job",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "firstJobNote_one": "Median · {{done}} of {{count}} new pro has finished a job",
+      "firstJobNote_other": "Median · {{done}} of {{count}} new pros have finished a job",
+      "perArea": "Revenue per area",
+      "area": "Area",
+      "perService": "Revenue per service",
+      "service": "Service",
+      "packageNote": "A package is shared between its services by their prices.",
+      "cohorts": "Customer cohorts",
+      "cohortsNote": "Each row is the customers whose first job was in that month. Each cell is the share of them with a finished job that many months later.",
+      "newPros": "Time to first job",
+      "noNewPros": "No pros were approved in this period.",
+      "pro": "Pro",
+      "approved": "Approved",
+      "firstJobDone": "First job",
+      "daysHeader": "Days",
+      "noJobYet": "No job yet"
+    },
+    "savedViews": {
+      "label": "Saved views",
+      "title": "Saved views:",
+      "none": "None yet",
+      "remove": "Remove saved view {{name}}",
+      "save": "Save this view",
+      "name": "Name of the view",
+      "nameMissing": "Give the view a name.",
+      "saveNow": "Save"
+    },
+    "bulk": {
+      "label": "Bulk actions",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "clear": "Clear",
+      "tooMany": "Pick at most {{max}} at once.",
+      "keep": "Go back",
+      "sendNote": "Send this note to each customer",
+      "oneByOne": "Each one is checked on its own. Any that cannot be changed are skipped, and you will see why.",
+      "result_one": "{{done}} of {{count}} done.",
+      "result_other": "{{done}} of {{count}} done.",
+      "skipped": "{{name}} skipped: {{reason}}",
+      "pickAll": "Select all shown",
+      "pick": "Select {{name}}",
+      "restartSearch": "Restart search",
+      "restartQuestion_one": "Restart the search for a pro for {{count}} booking?",
+      "restartQuestion_other": "Restart the search for a pro for {{count}} bookings?",
+      "cancel": "Cancel bookings",
+      "cancelQuestion_one": "Cancel {{count}} booking? The customer is told and any hold on their card is released.",
+      "cancelQuestion_other": "Cancel {{count}} bookings? Each customer is told and any hold on their card is released.",
+      "pauseJobs": "Pause new jobs",
+      "pauseQuestion_one": "Pause new jobs for {{count}} pro? Their open offers are withdrawn.",
+      "pauseQuestion_other": "Pause new jobs for {{count}} pros? Their open offers are withdrawn.",
+      "resumeJobs": "Resume new jobs",
+      "resumeQuestion_one": "Let {{count}} pro get new jobs again?",
+      "resumeQuestion_other": "Let {{count}} pros get new jobs again?",
+      "noteMissing": "Write the note to send it, or untick \"Send this note to each customer\"."
     }
   },
   "signUp": {
@@ -4570,5 +4693,23 @@
       "noFee": "No service fee."
     },
     "left": "{{amount}} left on the card"
+  },
+  "invoice": {
+    "title": "Invoice",
+    "download": "Download VAT invoice",
+    "hint": "The invoice shows the VAT and your invoice details.",
+    "editDetails": "Invoice details",
+    "detailsTitle": "Invoice details",
+    "addressLines_one": "Use at most {{count}} line for the address.",
+    "addressLines_other": "Use at most {{count}} lines for the address.",
+    "name": "Name on invoices",
+    "nameHint": "A company or another name. Empty means your own name.",
+    "address": "Invoice address",
+    "addressHint": "Empty means the address of the booking.",
+    "vatId": "VAT number",
+    "how": "Download a VAT invoice from the receipt of a paid booking. These details are printed on invoices from now on. An invoice already issued does not change.",
+    "notYet": "You can save your details now. VAT invoices can be downloaded from receipts soon.",
+    "saved": "Invoice details saved.",
+    "save": "Save invoice details"
   }
 }

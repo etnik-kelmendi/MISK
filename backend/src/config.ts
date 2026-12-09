@@ -35,6 +35,13 @@ export interface Config {
   push: PushConfig | null;
   /** How people reach the MISK team, e.g. from the "account suspended" screen and notices; each may be null. */
   support: SupportContact;
+  /** Sign in with Google or Apple (D147); each is null, and its button hidden, until its client ID is set. */
+  social: SocialConfig;
+}
+
+export interface SocialConfig {
+  google: { clientId: string } | null;
+  apple: { clientId: string; redirectUri: string } | null;
 }
 
 export interface SupportContact {
@@ -192,16 +199,46 @@ function parseSupport(env: RawEnv): SupportContact {
   return { email, phone };
 }
 
+// Each provider is on when its client ID is set. Apple also needs the page it returns to, registered with Apple.
+export function parseSocial(env: RawEnv, webOrigin: string, production: boolean): SocialConfig {
+  const googleId = env.GOOGLE_CLIENT_ID?.trim();
+  if (googleId && !/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(googleId)) {
+    throw new Error('GOOGLE_CLIENT_ID must be a Google OAuth web client ID ending in .apps.googleusercontent.com');
+  }
+  const appleId = env.APPLE_CLIENT_ID?.trim();
+  if (appleId && !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(appleId)) {
+    throw new Error('APPLE_CLIENT_ID must be the Services ID registered with Apple, such as app.misk.signin');
+  }
+  let apple: SocialConfig['apple'] = null;
+  if (appleId) {
+    const redirectUri = env.APPLE_REDIRECT_URI?.trim() || `${webOrigin}/signin`;
+    let url: URL;
+    try {
+      url = new URL(redirectUri);
+    } catch {
+      throw new Error('APPLE_REDIRECT_URI must be an absolute URL');
+    }
+    if (url.origin !== webOrigin || (production && url.protocol !== 'https:')) {
+      throw new Error('APPLE_REDIRECT_URI must be a page of WEB_ORIGIN (https in production)');
+    }
+    apple = { clientId: appleId, redirectUri };
+  } else if (env.APPLE_REDIRECT_URI?.trim()) {
+    throw new Error('APPLE_REDIRECT_URI needs APPLE_CLIENT_ID');
+  }
+  return { google: googleId ? { clientId: googleId } : null, apple };
+}
+
 export function loadConfig(env: RawEnv): Config {
   const production = env.NODE_ENV === 'production';
   const twilio = parseTwilio(env);
   if (production && !twilio) {
     throw new Error('Twilio settings are required in production, or nobody can receive a sign-in code');
   }
+  const webOrigin = parseOrigin(required(env, 'WEB_ORIGIN'));
   return {
     databaseUrl: required(env, 'DATABASE_URL'),
     port: parsePort(env.PORT),
-    webOrigin: parseOrigin(required(env, 'WEB_ORIGIN')),
+    webOrigin,
     adminOrigin: parseOrigin(env.ADMIN_ORIGIN?.trim() || required(env, 'WEB_ORIGIN'), 'ADMIN_ORIGIN'),
     trustProxy: env.TRUST_PROXY === 'true',
     production,
@@ -215,5 +252,6 @@ export function loadConfig(env: RawEnv): Config {
     smtp: parseSmtp(env),
     push: parsePush(env),
     support: parseSupport(env),
+    social: parseSocial(env, webOrigin, production),
   };
 }

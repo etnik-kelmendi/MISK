@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import type { User } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { HOME_OF } from '../auth/RequireRole';
+import { SocialSignIn } from '../auth/SocialSignIn';
 import { ErrorText } from '../components/ErrorText';
 import { FieldError } from '../components/FieldError';
 import { Icon } from '../components/Icon';
@@ -194,6 +195,8 @@ function LoginStep({ method, onMethod, onSent }: { method: Method; onMethod: (m:
         <p className="muted">{t('signIn.tagline')}</p>
       </div>
       <h1 className="signin-title">{t('signIn.title')}</h1>
+      {/* Google and Apple, when the API has them on (D147). */}
+      <SocialSignIn />
       <div className="seg wide-seg" role="group" aria-label={t('signIn.methodLabel')}>
         {methods.map((m) => (
           <button key={m} type="button" className={m === method ? 'on' : ''} aria-pressed={m === method} onClick={() => onMethod(m)}>

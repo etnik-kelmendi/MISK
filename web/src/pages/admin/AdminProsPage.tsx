@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BulkBar } from './BulkActions';
+import { SavedViews } from './SavedViews';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useParams, useSearchParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -87,7 +89,20 @@ const COLUMNS = {
 } as const;
 type Column = (typeof COLUMNS)[ProTab][number];
 
-function ProTable({ tab, pros, onOpen }: { tab: ProTab; pros: AdminProListItem[]; onOpen: (id: string, from: HTMLElement) => void }) {
+function ProTable({
+  tab,
+  pros,
+  onOpen,
+  picked,
+  onPick,
+}: {
+  tab: ProTab;
+  pros: AdminProListItem[];
+  onOpen: (id: string, from: HTMLElement) => void;
+  /** Pros picked for a bulk action (D145); null on tabs without bulk actions. */
+  picked: Set<string> | null;
+  onPick: (next: Set<string>) => void;
+}) {
   const { t } = useTranslation();
   const { timezone } = useMarket();
 
@@ -146,6 +161,16 @@ function ProTable({ tab, pros, onOpen }: { tab: ProTab; pros: AdminProListItem[]
       <table className="t">
         <thead>
           <tr>
+            {picked && (
+              <th scope="col" className="pick">
+                <input
+                  type="checkbox"
+                  aria-label={t('admin.bulk.pickAll')}
+                  checked={pros.length > 0 && pros.every((pro) => picked.has(pro.id))}
+                  onChange={() => onPick(pros.every((pro) => picked.has(pro.id)) ? new Set() : new Set(pros.map((pro) => pro.id)))}
+                />
+              </th>
+            )}
             {COLUMNS[tab].map((col) => (
               <th key={col} scope="col">
                 {t(`admin.pros.col.${col}`)}
@@ -156,6 +181,21 @@ function ProTable({ tab, pros, onOpen }: { tab: ProTab; pros: AdminProListItem[]
         <tbody>
           {pros.map((pro) => (
             <tr key={pro.id} className={pro.qualityReasons.length > 0 ? 'hl' : undefined}>
+              {picked && (
+                <td className="pick">
+                  <input
+                    type="checkbox"
+                    aria-label={t('admin.bulk.pick', { name: [pro.firstName, pro.lastName].filter(Boolean).join(' ') || pro.id })}
+                    checked={picked.has(pro.id)}
+                    onChange={() => {
+                      const next = new Set(picked);
+                      if (next.has(pro.id)) next.delete(pro.id);
+                      else next.add(pro.id);
+                      onPick(next);
+                    }}
+                  />
+                </td>
+              )}
               {COLUMNS[tab].map((col) => (
                 <td key={col}>{cell(pro, col)}</td>
               ))}
@@ -178,6 +218,16 @@ export function AdminProsPage() {
   const open = openParam && UUID.test(openParam) ? openParam : null;
   const [typed, setTyped] = useState(q);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // Pros picked for pausing or resuming new jobs together (D145), on the tabs where that applies.
+  const bulkTab = tab === 'active' || tab === 'pending_approval';
+  const pickKey = `${tab}|${q}`;
+  const [pickedFor, setPickedFor] = useState<{ key: string; ids: Set<string> }>(() => ({ key: pickKey, ids: new Set() }));
+  const picked = pickedFor.key === pickKey ? pickedFor.ids : new Set<string>();
+  const setPicked = (ids: Set<string>) => setPickedFor({ key: pickKey, ids });
+  function applyView(filters: Record<string, string>) {
+    setParams(new URLSearchParams(Object.entries(filters).filter(([, v]) => v)), { replace: true });
+    setTyped(filters.q ?? '');
+  }
 
   const change = useCallback(
     (next: Record<string, string>) => {
@@ -232,7 +282,12 @@ export function AdminProsPage() {
   const kpis = [
     { key: 'active', value: data?.kpis.activePros, hint: null, alert: false },
     { key: 'online', value: data?.kpis.onlineNow, hint: null, alert: false },
-    { key: 'acceptance', value: data ? pct(data.kpis.avgAcceptancePct) : undefined, hint: t('admin.pros.kpi.acceptanceHint'), alert: false },
+    {
+      key: 'acceptance',
+      value: data ? pct(data.kpis.avgAcceptancePct) : undefined,
+      hint: t('admin.pros.kpi.acceptanceHint'),
+      alert: false,
+    },
     {
       key: 'expiring',
       value: data?.kpis.documentsExpiring,
@@ -286,12 +341,39 @@ export function AdminProsPage() {
         </div>
       </div>
 
+      <SavedViews page="providers" current={{ tab: tab === 'applications' ? '' : tab, q }} onApply={applyView} />
+
+      {bulkTab && listState.status === 'ready' && (
+        <BulkBar
+          endpoint="/admin/pros/bulk"
+          selected={[...picked]}
+          nameOf={(id) => {
+            const pro = listState.data.pros.find((p) => p.id === id);
+            return [pro?.firstName, pro?.lastName].filter(Boolean).join(' ') || id;
+          }}
+          onClear={() => setPicked(new Set())}
+          onDone={() => {
+            setPicked(new Set());
+            reloadAll();
+          }}
+          actions={[
+            {
+              key: 'pause',
+              label: t('admin.bulk.pauseJobs'),
+              question: t('admin.bulk.pauseQuestion', { count: picked.size }),
+              danger: true,
+            },
+            { key: 'resume', label: t('admin.bulk.resumeJobs'), question: t('admin.bulk.resumeQuestion', { count: picked.size }) },
+          ]}
+        />
+      )}
+
       <ResourceState state={listState} reload={reloadList}>
         {({ pros }) =>
           pros.length === 0 ? (
             <p className="panel muted">{t(`admin.pros.empty.${tab}`)}</p>
           ) : (
-            <ProTable tab={tab} pros={pros} onOpen={openPro} />
+            <ProTable tab={tab} pros={pros} onOpen={openPro} picked={bulkTab ? picked : null} onPick={setPicked} />
           )
         }
       </ResourceState>

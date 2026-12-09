@@ -248,6 +248,10 @@ access → Setup checklist** in the control panel shows which are set, never the
 - [ ] Stripe webhook (`STRIPE_WEBHOOK_SECRET`) listening to the events under [Stripe](#stripe), including
       `customer.subscription.created` and `customer.subscription.updated`: without it payments are never confirmed.
 - [ ] `VITE_PRIVACY_URL` (`web/.env`): without it the Privacy Policy shows "Coming soon".
+- [ ] Sign in with Google and Apple (`GOOGLE_CLIENT_ID`, `APPLE_CLIENT_ID`, optionally `APPLE_REDIRECT_URI`, in `backend/.env`):
+      without them the buttons are hidden and people sign in with phone or email (D147).
+- [ ] Invoices: the VAT rate, company name, address and VAT number in **Settings → Fees & payments → Invoices**; until
+      they are set customers cannot download VAT invoices (D146).
 - [ ] `VITE_MAP_TILE_URL` (`web/.env`): without it the live map uses the free OpenStreetMap tiles, which are for
       testing only (their usage policy does not allow production traffic).
 
@@ -257,6 +261,6 @@ These are open owner decisions; see `QUESTIONS.md`.
 - [ ] SMTP configured: email sign-up sends a confirmation link and cannot complete without it (D39).
 - [ ] Pilot city, its time zone and served postcodes (Q2).
 - [ ] Pros' share and service fee confirmed (Q4, Q5); cancellation policy within 24 hours (Q3).
-- [ ] VAT treatment and invoices checked with an accountant (Q8).
+- [ ] VAT rate, and how invoices treat tips and gift cards, checked with an accountant (D146).
 - [ ] Customers' and pros' consent to texts and data storage recorded at sign-up.
 - [ ] Stripe account verified for live payments and Connect payouts in the pilot country.

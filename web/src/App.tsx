@@ -21,6 +21,7 @@ import { UsersPage } from './pages/admin/UsersPage';
 import { AreasPage } from './pages/admin/AreasPage';
 import { CataloguePage } from './pages/admin/CataloguePage';
 import { OverviewPage } from './pages/admin/OverviewPage';
+import { ReportsPage } from './pages/admin/ReportsPage';
 import { JoinTeamPage } from './pages/admin/JoinTeamPage';
 import { ResetPasswordPage } from './pages/admin/ResetPasswordPage';
 import { PlanEditorPage, PlansPage } from './pages/admin/PlansPage';
@@ -48,6 +49,7 @@ import { FavouritesPage } from './pages/customer/FavouritesPage';
 import { BecomeProPage } from './pages/customer/profile/BecomeProPage';
 import { HelpPage } from './pages/customer/profile/HelpPage';
 import { GiftCardsPage } from './pages/customer/profile/GiftCardsPage';
+import { InvoiceDetailsPage } from './pages/customer/profile/InvoiceDetailsPage';
 import { InviteFriendsPage } from './pages/customer/profile/InviteFriendsPage';
 import { NotificationSettingsPage } from './pages/customer/profile/NotificationSettingsPage';
 import { PaymentMethodsPage } from './pages/customer/profile/PaymentMethodsPage';
@@ -148,6 +150,7 @@ function CustomerAndProRoutes() {
         <Route path="profile/become-a-pro" element={<BecomeProPage />} />
         <Route path="profile/invite" element={<InviteFriendsPage />} />
         <Route path="profile/gift-cards" element={<GiftCardsPage />} />
+        <Route path="profile/invoice-details" element={<InvoiceDetailsPage />} />
         <Route path="profile/language" element={<LanguagePage back="/profile" />} />
         <Route path="profile/help" element={<HelpPage />} />
         <Route path="profile/help/chat" element={<SupportChatPage />} />
@@ -220,6 +223,14 @@ function AdminRoutes() {
         }
       >
         <Route index element={<OverviewPage />} />
+        <Route
+          path="reports"
+          element={
+            <AreaGuard area="overview">
+              <ReportsPage />
+            </AreaGuard>
+          }
+        />
         <Route
           path="bookings"
           element={

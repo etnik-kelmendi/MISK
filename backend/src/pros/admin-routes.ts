@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { bulkIdsSchema, runBulk } from '../bulk.js';
 import type { PoolClient } from 'pg';
 import { currentUser } from '../auth/guard.js';
 import type { BookingDeps } from '../bookings/events.js';
@@ -28,16 +29,12 @@ import {
   type DocumentRow,
   type StatsRow,
 } from './checks.js';
-import {
-  backToActiveIfCovered,
-  handOverWork,
-  hasExpiredDocument,
-  logProAction,
-  withdrawOffers,
-} from './management.js';
+import { backToActiveIfCovered, handOverWork, hasExpiredDocument, logProAction, withdrawOffers } from './management.js';
 import { APPLICATION_LINK, REAPPLY_INTERVAL } from './routes.js';
 
 export const PRO_TABS = ['applications', 'active', 'pending_approval', 'suspended'] as const;
+/** What Providers can do to many pros at once (D145). */
+export const BULK_PRO_ACTIONS = ['pause', 'resume'] as const;
 type ProTab = (typeof PRO_TABS)[number];
 
 const TAB_STATUSES: Record<ProTab, string[]> = {
@@ -410,11 +407,9 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
-  app.get<{ Params: { id: string } }>(
-    '/admin/pros/:id',
-    { preHandler: guards.admin, schema: { params: uuidParams } },
-    async (request) => ({ pro: await detail(request.params.id) }),
-  );
+  app.get<{ Params: { id: string } }>('/admin/pros/:id', { preHandler: guards.admin, schema: { params: uuidParams } }, async (request) => ({
+    pro: await detail(request.params.id),
+  }));
 
   // ---------- Applications ----------
 
@@ -682,22 +677,63 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
+  /** Stops new job offers to a pro; shared by one and many (D145). */
+  async function pauseJobs(proId: string, adminId: string) {
+    const updated = await pool.query(
+      `UPDATE pro_profiles SET jobs_paused_at = now(), updated_at = now()
+       WHERE user_id = $1 AND jobs_paused_at IS NULL AND status IN ('approved', 'pending_approval')`,
+      [proId],
+    );
+    if (!updated.rowCount) {
+      throw conflict('invalid_status');
+    }
+    await logProAction(pool, proId, adminId, 'jobs_paused');
+    await enqueue(pool, proId, 'pro_account', messages.jobsPaused());
+    await withdrawOffers(deps(), proId);
+  }
+
+  /** Lets a paused pro get job offers again; shared by one and many (D145). */
+  async function resumeJobs(proId: string, adminId: string) {
+    const updated = await pool.query(
+      'UPDATE pro_profiles SET jobs_paused_at = NULL, updated_at = now() WHERE user_id = $1 AND jobs_paused_at IS NOT NULL',
+      [proId],
+    );
+    if (!updated.rowCount) {
+      throw conflict('invalid_status');
+    }
+    await logProAction(pool, proId, adminId, 'jobs_resumed');
+    await enqueue(pool, proId, 'pro_account', messages.jobsResumed());
+  }
+
+  // Many pros at once (D145): each goes through the same rules as one, and a pro who cannot is skipped with why.
+  app.post<{ Body: { action: 'pause' | 'resume'; ids: string[] } }>(
+    '/admin/pros/bulk',
+    {
+      preHandler: guards.admin,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['action', 'ids'],
+          additionalProperties: false,
+          properties: { action: { type: 'string', enum: BULK_PRO_ACTIONS }, ids: bulkIdsSchema },
+        },
+      },
+    },
+    async (request) => {
+      const { action, ids } = request.body;
+      const adminId = currentUser(request).id;
+      const outcome = await runBulk(ids, (id) => (action === 'pause' ? pauseJobs(id, adminId) : resumeJobs(id, adminId)), request.log);
+      request.log.info({ event: 'admin_bulk_pros', action, by: adminId, done: outcome.done, failed: outcome.failed });
+      return outcome;
+    },
+  );
+
   app.post<{ Params: { id: string } }>(
     '/admin/pros/:id/pause',
     { preHandler: guards.admin, schema: { params: uuidParams } },
     async (request) => {
       const proId = request.params.id;
-      const updated = await pool.query(
-        `UPDATE pro_profiles SET jobs_paused_at = now(), updated_at = now()
-         WHERE user_id = $1 AND jobs_paused_at IS NULL AND status IN ('approved', 'pending_approval')`,
-        [proId],
-      );
-      if (!updated.rowCount) {
-        throw conflict('invalid_status');
-      }
-      await logProAction(pool, proId, currentUser(request).id, 'jobs_paused');
-      await enqueue(pool, proId, 'pro_account', messages.jobsPaused());
-      await withdrawOffers(deps(), proId);
+      await pauseJobs(proId, currentUser(request).id);
       request.log.info({ event: 'pro_jobs_paused', proId, by: currentUser(request).id });
       return { pro: await detail(proId) };
     },
@@ -708,15 +744,7 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
     { preHandler: guards.admin, schema: { params: uuidParams } },
     async (request) => {
       const proId = request.params.id;
-      const updated = await pool.query(
-        'UPDATE pro_profiles SET jobs_paused_at = NULL, updated_at = now() WHERE user_id = $1 AND jobs_paused_at IS NOT NULL',
-        [proId],
-      );
-      if (!updated.rowCount) {
-        throw conflict('invalid_status');
-      }
-      await logProAction(pool, proId, currentUser(request).id, 'jobs_resumed');
-      await enqueue(pool, proId, 'pro_account', messages.jobsResumed());
+      await resumeJobs(proId, currentUser(request).id);
       return { pro: await detail(proId) };
     },
   );
@@ -747,15 +775,9 @@ export async function adminProRoutes(app: FastifyInstance, ctx: AppContext) {
       const to = (await hasExpiredDocument(pool, proId, ctx.config.timezone)) ? 'pending_approval' : 'approved';
       await move(proId, ['suspended'], to, ', suspended_at = NULL, suspended_reason = NULL');
       await logProAction(pool, proId, adminId, 'reinstated', { to });
-      await enqueue(
-        pool,
-        proId,
-        'pro_account',
-        to === 'approved' ? messages.accountReinstated() : messages.reinstatedNeedsDocuments(),
-      );
+      await enqueue(pool, proId, 'pro_account', to === 'approved' ? messages.accountReinstated() : messages.reinstatedNeedsDocuments());
       request.log.info({ event: 'pro_reinstated', proId, by: adminId, to });
       return { pro: await detail(proId) };
     },
   );
 }
-

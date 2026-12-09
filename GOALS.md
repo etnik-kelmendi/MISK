@@ -215,6 +215,73 @@ flowchart LR
     C -.->|"team refund"| R["€9 back to the buyer, card off"]
 ```
 
+## Reports, bulk actions and saved views (D145)
+
+Goal: the team sees which areas and services earn, whether customers return and how fast new pros start, and acts on
+many bookings or pros at once.
+
+Success criteria: reports match the Overview's revenue rules and are tested with exact amounts; bulk actions use the
+one-row code for every row, report each skipped row with its reason and allow at most 50; saved views are personal,
+limited and only keep known filters.
+
+```mermaid
+flowchart LR
+    Pick["Pick rows"] --> Confirm["Confirm, optional note"] --> Bulk["POST …/bulk"]
+    Bulk --> Each["Each row: the one-row action"]
+    Each -->|ok| Done["Logged, told"]
+    Each -->|refused| Skip["Skipped with its error code"]
+    Done & Skip --> Result["1 of 2 done · B-1002 skipped: why"]
+```
+
+## VAT invoices (D146)
+
+Goal: businesses and landlords download a proper VAT invoice for a paid booking.
+
+Success criteria: no invoice until Settings has the company name, address and VAT number; an issued invoice never
+changes; a refund after it gets a credit note; tips are left out; a gift card is a payment, not a discount; two
+downloads at once issue one invoice.
+
+```mermaid
+flowchart TD
+    R["Receipt: Download VAT invoice"] --> Lock["Lock the booking"]
+    Lock --> Has{"Invoice issued?"}
+    Has -->|no, paid| Issue["Issue INV-n, keep content as printed"]
+    Has -->|no, not paid| No["not_invoiceable"]
+    Has -->|yes| Ref{"Refunded and no credit note?"}
+    Ref -->|yes| CN["Issue CN-n referring to INV-n"]
+    Ref -->|no| PDF["PDF of what was issued"]
+    Issue --> PDF
+    CN --> PDF
+```
+
+## Sign in with Google or Apple (D147)
+
+Goal: fewer people give up at sign-in.
+
+Success criteria: off until each client ID is set; a token is accepted only with a valid signature, issuer, audience,
+time and the one-time nonce of this browser; an existing account is joined only by an email both sides confirmed,
+never a team account; tested against forged, foreign, expired and replayed tokens.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant API
+    participant P as Google or Apple
+    App->>API: POST /auth/social/nonce
+    API-->>App: nonce + HttpOnly cookie
+    App->>P: sign in with nonce
+    P-->>App: ID token (RS256)
+    App->>API: POST /auth/social/google {idToken} + cookie
+    API->>API: keys, issuer, audience, expiry, nonce = cookie
+    API-->>App: session, or choose customer or pro
+```
+
+## Arriving in N minutes (D148)
+
+Goal: the customer sees how many minutes away the pro is.
+
+Success criteria: shown only with a live position, never negative, "Arriving now" once due.
+
 ## Goals and dependencies
 
 ```mermaid

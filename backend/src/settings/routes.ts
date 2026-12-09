@@ -4,6 +4,7 @@ import { normalizeEmail } from '../auth/admin-accounts.js';
 import { currentUser } from '../auth/guard.js';
 import { recordAttempt } from '../auth/sessions.js';
 import { MAX_BOOKING_HORIZON_DAYS, MIN_BOOKING_HORIZON_DAYS } from '../bookings/availability.js';
+import { BILLING_ADDRESS_MAX, BILLING_NAME_MAX, normalizeVatId, VAT_ID_PATTERN } from '../bookings/invoices.js';
 import { FREE_CANCEL_HOURS, CHARGE_DELAY_HOURS } from '../bookings/lifecycle.js';
 import { isValidPostcode, normalizePostcode, POSTCODE_INPUT_MAX_LENGTH } from '../catalogue/routes.js';
 import type { AppContext } from '../context.js';
@@ -57,6 +58,30 @@ function sampleText(kind: ConfigurableKind, timezone: string): string {
   return `[Test] ${samples[kind].text()}`;
 }
 
+/**
+ * The invoice details of a Settings change (D146), trimmed: undefined leaves a detail as it is, null clears it. The
+ * address keeps at most six lines; the VAT number is upper case. Throws on a value an invoice cannot show.
+ */
+export function invoiceDetails(body: {
+  invoiceIssuerName?: string | null;
+  invoiceIssuerAddress?: string | null;
+  vatNumber?: string | null;
+}) {
+  const name = body.invoiceIssuerName === undefined ? undefined : body.invoiceIssuerName?.trim().replace(/\s+/g, ' ') || null;
+  let address: string | null | undefined;
+  if (body.invoiceIssuerAddress !== undefined) {
+    const lines = (body.invoiceIssuerAddress ?? '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length > 6) throw badRequest('billing_address_lines');
+    address = lines.length ? lines.join('\n') : null;
+  }
+  const vatNumber = body.vatNumber === undefined ? undefined : normalizeVatId(body.vatNumber);
+  if (vatNumber && !VAT_ID_PATTERN.test(vatNumber)) throw badRequest('invalid_vat_id');
+  return { name, address, vatNumber };
+}
+
 export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards } = ctx;
   const today = () => marketToday(ctx.config.timezone);
@@ -72,10 +97,16 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       waitingCapMinutes: number;
       bookingHorizonDays: number;
       referralCreditCents: number;
+      vatRateBp: number;
+      invoiceIssuerName: string | null;
+      invoiceIssuerAddress: string | null;
+      vatNumber: string | null;
     }>(
       `SELECT service_fee_cents AS "serviceFeeCents", pro_share_pct AS "proSharePct", payout_interval AS "payoutInterval",
          no_show_fee_cents AS "noShowFeeCents", waiting_cap_minutes AS "waitingCapMinutes",
-         booking_horizon_days AS "bookingHorizonDays", referral_credit_cents AS "referralCreditCents"
+         booking_horizon_days AS "bookingHorizonDays", referral_credit_cents AS "referralCreditCents",
+         vat_rate_bp AS "vatRateBp", invoice_issuer_name AS "invoiceIssuerName",
+         invoice_issuer_address AS "invoiceIssuerAddress", vat_number AS "vatNumber"
        FROM settings`,
     );
     const s = onlyRow(found);
@@ -99,6 +130,10 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       waitingCapMinutes?: number;
       bookingHorizonDays?: number;
       referralCreditCents?: number;
+      vatRateBp?: number;
+      invoiceIssuerName?: string | null;
+      invoiceIssuerAddress?: string | null;
+      vatNumber?: string | null;
     };
   }>(
     '/admin/settings',
@@ -120,17 +155,31 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
             bookingHorizonDays: { type: 'integer', minimum: MIN_BOOKING_HORIZON_DAYS, maximum: MAX_BOOKING_HORIZON_DAYS },
             // Give X, get X (D140): what a referred friend and the customer who invited them each get; 0 turns it off.
             referralCreditCents: { type: 'integer', minimum: 0, maximum: 5_000 },
+            // VAT invoices (D146): the rate in hundredths of a percent, and who issues them. Null clears a detail.
+            vatRateBp: { type: 'integer', minimum: 0, maximum: 2_700 },
+            invoiceIssuerName: { type: ['string', 'null'], maxLength: BILLING_NAME_MAX },
+            invoiceIssuerAddress: { type: ['string', 'null'], maxLength: BILLING_ADDRESS_MAX },
+            vatNumber: { type: ['string', 'null'], maxLength: 24 },
           },
         },
       },
     },
     // Fee and commission are copied onto each booking when it is made, so changes only affect new bookings.
     async (request) => {
-      const { serviceFeeCents, commissionPct, payoutInterval, noShowFeeCents, waitingCapMinutes, bookingHorizonDays, referralCreditCents } =
-        request.body;
+      const {
+        serviceFeeCents,
+        commissionPct,
+        payoutInterval,
+        noShowFeeCents,
+        waitingCapMinutes,
+        bookingHorizonDays,
+        referralCreditCents,
+        vatRateBp,
+      } = request.body;
       const adminId = currentUser(request).id;
+      const invoice = invoiceDetails(request.body);
       await withTransaction(pool, async (client) => {
-        const before = onlyRow(
+        const previous = onlyRow(
           await client.query<{
             fee: number;
             share: number;
@@ -139,10 +188,15 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
             waitingCap: number;
             horizon: number;
             referral: number;
+            vatRate: number;
+            issuerName: string | null;
+            issuerAddress: string | null;
+            vatNumber: string | null;
           }>(
             `SELECT service_fee_cents AS fee, pro_share_pct AS share, payout_interval AS interval,
                no_show_fee_cents AS "noShowFee", waiting_cap_minutes AS "waitingCap", booking_horizon_days AS horizon,
-               referral_credit_cents AS referral
+               referral_credit_cents AS referral, vat_rate_bp AS "vatRate", invoice_issuer_name AS "issuerName",
+               invoice_issuer_address AS "issuerAddress", vat_number AS "vatNumber"
              FROM settings FOR UPDATE`,
           ),
         );
@@ -151,7 +205,10 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
              pro_share_pct = COALESCE($2, pro_share_pct), payout_interval = COALESCE($3, payout_interval),
              no_show_fee_cents = COALESCE($4, no_show_fee_cents), waiting_cap_minutes = COALESCE($5, waiting_cap_minutes),
              booking_horizon_days = COALESCE($6, booking_horizon_days),
-             referral_credit_cents = COALESCE($7, referral_credit_cents), updated_at = now()`,
+             referral_credit_cents = COALESCE($7, referral_credit_cents), vat_rate_bp = COALESCE($8, vat_rate_bp),
+             invoice_issuer_name = CASE WHEN $9 THEN $10 ELSE invoice_issuer_name END,
+             invoice_issuer_address = CASE WHEN $11 THEN $12 ELSE invoice_issuer_address END,
+             vat_number = CASE WHEN $13 THEN $14 ELSE vat_number END, updated_at = now()`,
           [
             serviceFeeCents ?? null,
             commissionPct === undefined ? null : 100 - commissionPct,
@@ -160,48 +217,75 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
             waitingCapMinutes ?? null,
             bookingHorizonDays ?? null,
             referralCreditCents ?? null,
+            vatRateBp ?? null,
+            invoice.name !== undefined,
+            invoice.name ?? null,
+            invoice.address !== undefined,
+            invoice.address ?? null,
+            invoice.vatNumber !== undefined,
+            invoice.vatNumber ?? null,
           ],
         );
-        if (referralCreditCents !== undefined && referralCreditCents !== before.referral) {
+        const changedDetails = (['name', 'address', 'vatNumber'] as const).filter((key) => {
+          const before = { name: previous.issuerName, address: previous.issuerAddress, vatNumber: previous.vatNumber }[key];
+          return invoice[key] !== undefined && invoice[key] !== before;
+        });
+        if (changedDetails.length) {
+          await logActivity(client, { adminId, area: 'fees', action: 'invoice_details', details: { changed: changedDetails } });
+        }
+        if (vatRateBp !== undefined && vatRateBp !== previous.vatRate) {
+          await logActivity(client, { adminId, area: 'fees', action: 'vat_rate', details: { from: previous.vatRate, to: vatRateBp } });
+        }
+        if (referralCreditCents !== undefined && referralCreditCents !== previous.referral) {
           await logActivity(client, {
             adminId,
             area: 'fees',
             action: 'referral_credit',
-            details: { from: before.referral, to: referralCreditCents },
+            details: { from: previous.referral, to: referralCreditCents },
           });
         }
-        if (bookingHorizonDays !== undefined && bookingHorizonDays !== before.horizon) {
+        if (bookingHorizonDays !== undefined && bookingHorizonDays !== previous.horizon) {
           await logActivity(client, {
             adminId,
             area: 'fees',
             action: 'booking_horizon',
-            details: { from: before.horizon, to: bookingHorizonDays },
+            details: { from: previous.horizon, to: bookingHorizonDays },
           });
         }
-        if (noShowFeeCents !== undefined && noShowFeeCents !== before.noShowFee) {
-          await logActivity(client, { adminId, area: 'fees', action: 'no_show_fee', details: { from: before.noShowFee, to: noShowFeeCents } });
+        if (noShowFeeCents !== undefined && noShowFeeCents !== previous.noShowFee) {
+          await logActivity(client, {
+            adminId,
+            area: 'fees',
+            action: 'no_show_fee',
+            details: { from: previous.noShowFee, to: noShowFeeCents },
+          });
         }
-        if (waitingCapMinutes !== undefined && waitingCapMinutes !== before.waitingCap) {
+        if (waitingCapMinutes !== undefined && waitingCapMinutes !== previous.waitingCap) {
           await logActivity(client, {
             adminId,
             area: 'fees',
             action: 'waiting_cap',
-            details: { from: before.waitingCap, to: waitingCapMinutes },
+            details: { from: previous.waitingCap, to: waitingCapMinutes },
           });
         }
-        if (serviceFeeCents !== undefined && serviceFeeCents !== before.fee) {
-          await logActivity(client, { adminId, area: 'fees', action: 'service_fee', details: { from: before.fee, to: serviceFeeCents } });
+        if (serviceFeeCents !== undefined && serviceFeeCents !== previous.fee) {
+          await logActivity(client, { adminId, area: 'fees', action: 'service_fee', details: { from: previous.fee, to: serviceFeeCents } });
         }
-        if (commissionPct !== undefined && commissionPct !== 100 - before.share) {
+        if (commissionPct !== undefined && commissionPct !== 100 - previous.share) {
           await logActivity(client, {
             adminId,
             area: 'fees',
             action: 'commission',
-            details: { from: 100 - before.share, to: commissionPct },
+            details: { from: 100 - previous.share, to: commissionPct },
           });
         }
-        if (payoutInterval !== undefined && payoutInterval !== before.interval) {
-          await logActivity(client, { adminId, area: 'fees', action: 'payout_interval', details: { from: before.interval, to: payoutInterval } });
+        if (payoutInterval !== undefined && payoutInterval !== previous.interval) {
+          await logActivity(client, {
+            adminId,
+            area: 'fees',
+            action: 'payout_interval',
+            details: { from: previous.interval, to: payoutInterval },
+          });
         }
       });
       request.log.info({
@@ -468,10 +552,15 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
         throw new ApiError(429, 'too_many_attempts');
       }
       const chosen = onlyRow(
-        await pool.query<{ push: boolean; sms: boolean; email: boolean }>('SELECT push, sms, email FROM notification_settings WHERE kind = $1', [kind]),
+        await pool.query<{ push: boolean; sms: boolean; email: boolean }>(
+          'SELECT push, sms, email FROM notification_settings WHERE kind = $1',
+          [kind],
+        ),
       );
       const me = onlyRow(
-        await pool.query<{ phone: string | null; email: string | null }>('SELECT contact_phone AS phone, email FROM users WHERE id = $1', [adminId]),
+        await pool.query<{ phone: string | null; email: string | null }>('SELECT contact_phone AS phone, email FROM users WHERE id = $1', [
+          adminId,
+        ]),
       );
       const text = fitBody(sampleText(kind, ctx.config.timezone));
       const sent = { push: 0, sms: false, email: false };
@@ -640,7 +729,10 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (request, reply) => {
-      await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [request.body.endpoint, currentUser(request).id]);
+      await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [
+        request.body.endpoint,
+        currentUser(request).id,
+      ]);
       return reply.code(204).send();
     },
   );
@@ -664,7 +756,12 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       preHandler: guards.admin,
       schema: {
         params: uuidParams,
-        body: { type: 'object', required: ['role'], additionalProperties: false, properties: { role: { type: 'string', enum: ADMIN_ROLES } } },
+        body: {
+          type: 'object',
+          required: ['role'],
+          additionalProperties: false,
+          properties: { role: { type: 'string', enum: ADMIN_ROLES } },
+        },
       },
     },
     async (request) => {
@@ -751,5 +848,4 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       return { activity: result.rows };
     },
   );
-
 }

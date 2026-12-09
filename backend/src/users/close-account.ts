@@ -112,10 +112,13 @@ export async function closeAccount(deps: BookingDeps, input: CloseInput): Promis
   const stripeCustomer = await withTransaction(deps.pool, async (client) => {
     const wiped = await client.query<{ stripe_customer_id: string | null }>(
       `UPDATE users SET disabled_at = now(), deleted_reason = $2, suspended_at = NULL, suspended_reason = NULL, suspended_message = NULL,
-         first_name = NULL, last_name = NULL, phone = NULL, email = NULL, username = NULL, password_hash = NULL
+         first_name = NULL, last_name = NULL, phone = NULL, email = NULL, username = NULL, password_hash = NULL,
+         billing_name = NULL, billing_address = NULL, billing_vat_id = NULL, external_sign_in = false
        WHERE id = $1 RETURNING stripe_customer_id`,
       [userId, reason],
     );
+    // Google and Apple can no longer sign in to it (D147).
+    await client.query('DELETE FROM user_identities WHERE user_id = $1', [userId]);
     for (const table of ['sessions', 'push_subscriptions', 'user_notification_prefs', 'email_changes', 'email_verifications', 'password_resets', 'sign_in_codes']) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
     }

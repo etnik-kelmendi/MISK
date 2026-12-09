@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type { CodeDelivery } from './auth/phone-sign-in.js';
 import type { Guards } from './auth/guard.js';
+import type { KeyLookup } from './auth/social-tokens.js';
 import type { Config } from './config.js';
 import type { EmailMessage } from './notifications/email.js';
 import type { Channel } from './notifications/outbox.js';
@@ -19,4 +20,6 @@ export interface AppContext {
   storage: FileStorage;
   /** Whether the server can send on each channel; a message queued on one that is not set up is kept as not sent. */
   channelsReady: Record<Channel, boolean>;
+  /** Google's and Apple's published signing keys, cached (D147). */
+  socialKeys: KeyLookup;
 }

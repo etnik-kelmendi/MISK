@@ -66,6 +66,8 @@ describe('Profile', () => {
       ['Saved addresses2', '/profile/addresses'],
       ['Payment methods', '/profile/payments'],
       ['Receipts', '/bookings?tab=past'],
+      // What VAT invoices show (D146).
+      ['Invoice details', '/profile/invoice-details'],
       ['Notifications', '/profile/notifications'],
     ]);
     const misk = screen.getByRole('list', { name: 'MISK' });

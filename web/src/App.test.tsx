@@ -645,6 +645,8 @@ describe('my bookings', () => {
       },
     });
     api.on('POST /bookings/b-0/receipt/email', { body: { sentTo: 'anna@example.com' } });
+    // No VAT invoice until it is paid and invoices are set up (D146).
+    expect(api.calls).not.toContain('GET /bookings/b-0/invoice.pdf');
     renderAt('/bookings?tab=past');
     expect(await screen.findByRole('link', { name: 'Book again' })).toHaveAttribute('href', '/category/garden');
     await user().click(screen.getByRole('button', { name: 'Receipt' }));
@@ -652,7 +654,10 @@ describe('my bookings', () => {
     expect(await within(sheet).findByText('Receipt #R-1042')).toBeInTheDocument();
     expect(within(sheet).getByText('Trim the front hedge (approved in the app)')).toBeInTheDocument();
     expect(within(sheet).getByText('€68.40')).toBeInTheDocument();
-    expect(within(sheet).getByRole('link', { name: 'Download PDF' })).toHaveAttribute('href', expect.stringMatching(/\/bookings\/b-0\/receipt\.pdf$/));
+    expect(within(sheet).getByRole('link', { name: 'Download PDF' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/bookings\/b-0\/receipt\.pdf$/),
+    );
     await user().click(within(sheet).getByRole('button', { name: 'Email' }));
     expect(await within(sheet).findByText('Receipt sent to anna@example.com.')).toBeInTheDocument();
     await user().keyboard('{Escape}');
@@ -813,12 +818,41 @@ describe('the Services page (D68)', () => {
 describe('booking a job', () => {
   it('fills in the last address, prices each size, and sends the chosen photos with the booking (D69)', async () => {
     const api = fakeApi(users.customer);
-    api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }, { code: '10117', name: 'Mitte South' }] } });
+    api.on('GET /postcodes', {
+      body: {
+        postcodes: [
+          { code: '10115', name: 'Mitte' },
+          { code: '10117', name: 'Mitte South' },
+        ],
+      },
+    });
     api.on('GET /bookings', {
       body: {
         bookings: [
-          { id: 'old', status: 'completed', serviceName: 'Lawn mowing', categoryId: 'cat-garden', startsAt: '2026-10-01T09:00:00.000Z', totalCents: 4840, proName: null, canRate: false, address: '3 Old Road', postcode: '10115' },
-          { id: 'new', status: 'completed', serviceName: 'Lawn mowing', categoryId: 'cat-garden', startsAt: '2026-11-01T09:00:00.000Z', totalCents: 4840, proName: null, canRate: false, address: '17 Maple Lane', postcode: '10117' },
+          {
+            id: 'old',
+            status: 'completed',
+            serviceName: 'Lawn mowing',
+            categoryId: 'cat-garden',
+            startsAt: '2026-10-01T09:00:00.000Z',
+            totalCents: 4840,
+            proName: null,
+            canRate: false,
+            address: '3 Old Road',
+            postcode: '10115',
+          },
+          {
+            id: 'new',
+            status: 'completed',
+            serviceName: 'Lawn mowing',
+            categoryId: 'cat-garden',
+            startsAt: '2026-11-01T09:00:00.000Z',
+            totalCents: 4840,
+            proName: null,
+            canRate: false,
+            address: '17 Maple Lane',
+            postcode: '10117',
+          },
         ],
       },
     });
@@ -887,7 +921,19 @@ describe('booking a job', () => {
     const mowing = garden?.services[0];
     if (!garden || !mowing) throw new Error('test catalogue changed');
     api.on('GET /catalogue', {
-      body: { ...catalogue, categories: [{ ...garden, id: 'cat-clean', slug: 'cleaning', name: 'Cleaning', icon: 'sparkle', services: [{ ...mowing, categoryId: 'cat-clean', name: 'Home cleaning' }] }] },
+      body: {
+        ...catalogue,
+        categories: [
+          {
+            ...garden,
+            id: 'cat-clean',
+            slug: 'cleaning',
+            name: 'Cleaning',
+            icon: 'sparkle',
+            services: [{ ...mowing, categoryId: 'cat-clean', name: 'Home cleaning' }],
+          },
+        ],
+      },
     });
     api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
     api.on('GET /bookings', { body: { bookings: [] } });
@@ -940,7 +986,15 @@ describe('booking a job', () => {
     const garden = catalogue.categories[0];
     const mowing = garden?.services[0];
     if (!garden || !mowing) throw new Error('test catalogue changed');
-    const hourly = { ...mowing, id: 'svc-hour', name: 'Gardener by the hour', priceCents: 3800, durationMinutes: 120, pricing: 'hourly' as const, isNew: true };
+    const hourly = {
+      ...mowing,
+      id: 'svc-hour',
+      name: 'Gardener by the hour',
+      priceCents: 3800,
+      durationMinutes: 120,
+      pricing: 'hourly' as const,
+      isNew: true,
+    };
     api.on('GET /catalogue', { body: { ...catalogue, categories: [{ ...garden, services: [mowing, hourly] }] } });
     api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
     renderAt('/category/gardening');
@@ -973,7 +1027,9 @@ describe('booking a job', () => {
     expect(screen.getByRole('status')).toHaveTextContent("MISK isn't available here yet");
     expect(screen.getByText("We're not in this area yet. Join the waiting list and we'll tell you as soon as we are.")).toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: /Continue · / }));
-    expect(screen.getByText("MISK isn't available at this postcode yet. Join the waiting list below, or use another address.")).toBeInTheDocument();
+    expect(
+      screen.getByText("MISK isn't available at this postcode yet. Join the waiting list below, or use another address."),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Choose a time')).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Join the waiting list' }));
     expect(api.bodies['POST /waitlist']).toEqual({ postcode: '99999' });
@@ -1111,7 +1167,9 @@ describe('a booking', () => {
 
   it('offers the calendar for a flexible booking once the pro confirms the time (D137)', async () => {
     const api = fakeApi(users.customer);
-    api.on('GET /bookings/b1', { body: { booking: booking({ startsAt: ahead(48), endsAt: ahead(49), flexibleWindow: 'morning', timeConfirmed: true }) } });
+    api.on('GET /bookings/b1', {
+      body: { booking: booking({ startsAt: ahead(48), endsAt: ahead(49), flexibleWindow: 'morning', timeConfirmed: true }) },
+    });
     renderAt('/bookings/b1');
     expect(await screen.findByRole('region', { name: 'Add to calendar' })).toBeInTheDocument();
   });
@@ -1135,7 +1193,9 @@ describe('a booking', () => {
   it('asks before cancelling', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', { body: { booking: booking() } });
-    api.on('POST /bookings/b1/cancel', { body: { booking: booking({ status: 'cancelled', canCancel: false, paymentStatus: 'released' }) } });
+    api.on('POST /bookings/b1/cancel', {
+      body: { booking: booking({ status: 'cancelled', canCancel: false, paymentStatus: 'released' }) },
+    });
     renderAt('/bookings/b1');
     await user().click(await screen.findByRole('button', { name: 'Cancel this booking' }));
     expect(api.calls).not.toContain('POST /bookings/b1/cancel');
@@ -1204,7 +1264,14 @@ describe('a booking', () => {
 
   it('names a gift card on the price and on the receipt (D141)', async () => {
     const api = fakeApi(users.customer);
-    const done = { status: 'completed' as const, canCancel: false, promoCode: 'GIFT-ABCD-EFGH', promoKind: 'gift_card' as const, promoDiscountCents: 2500, totalCents: 2340 };
+    const done = {
+      status: 'completed' as const,
+      canCancel: false,
+      promoCode: 'GIFT-ABCD-EFGH',
+      promoKind: 'gift_card' as const,
+      promoDiscountCents: 2500,
+      totalCents: 2340,
+    };
     api.on('GET /bookings/b1', { body: { booking: booking(done) } });
     api.on('GET /bookings/b1/receipt', {
       body: {
@@ -1319,7 +1386,10 @@ describe('a booking', () => {
     const api = fakeApi(users.customer);
     const done = { status: 'completed' as const, canCancel: false };
     api.on('GET /bookings/b1', { body: { booking: booking({ ...done, canRate: true, canTip: true }) } });
-    api.on('POST /bookings/b1/rating', { status: 201, body: { booking: booking({ ...done, canTip: true, rating: { stars: 4, tags: [] } }) } });
+    api.on('POST /bookings/b1/rating', {
+      status: 201,
+      body: { booking: booking({ ...done, canTip: true, rating: { stars: 4, tags: [] } }) },
+    });
     renderAt('/bookings/b1/rate');
     await user().click(await screen.findByRole('radio', { name: '4 stars' }));
     await user().click(screen.getByRole('button', { name: 'Send review' }));
@@ -1350,11 +1420,18 @@ describe('a booking', () => {
     const api = fakeApi(users.customer);
     const done = { status: 'completed' as const, canCancel: false, chargeAt: '2026-11-07T10:00:00.000Z' };
     api.on('GET /bookings/b1', { body: { booking: booking({ ...done, canReportProblem: true }) } });
-    const reported = booking({ ...done, canReportProblem: false, problemReportedAt: '2026-11-06T12:00:00.000Z', problemNote: 'Other: Back lawn not mowed' });
+    const reported = booking({
+      ...done,
+      canReportProblem: false,
+      problemReportedAt: '2026-11-06T12:00:00.000Z',
+      problemNote: 'Other: Back lawn not mowed',
+    });
     api.on('POST /bookings/b1/problem', { body: { booking: reported } });
     api.on('POST /bookings/b1/problem/photos', { status: 201, body: { booking: reported } });
     renderAt('/bookings/b1');
-    expect(await screen.findByText('We charge your card on Sat 7 Nov, 11:00. Not happy with the job? Tell us before then.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('We charge your card on Sat 7 Nov, 11:00. Not happy with the job? Tell us before then.'),
+    ).toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Report' }));
     const sheet = screen.getByRole('dialog', { name: 'Report a problem' });
     const send = within(sheet).getByRole('button', { name: 'Send report' });
@@ -1368,7 +1445,9 @@ describe('a booking', () => {
     await user().type(within(sheet).getByLabelText('Tell us more'), '  Back lawn not mowed ');
     await user().upload(within(sheet).getByLabelText('Add photos'), new File(['a'], 'lawn.jpg', { type: 'image/jpeg' }));
     await user().click(send);
-    expect(await screen.findByText('Our support team will contact you as soon as possible. The payment is on hold.', { exact: false })).toBeInTheDocument();
+    expect(
+      await screen.findByText('Our support team will contact you as soon as possible. The payment is on hold.', { exact: false }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.bodies['POST /bookings/b1/problem']).toEqual({ note: 'Other: Back lawn not mowed' });
   });
@@ -1376,7 +1455,12 @@ describe('a booking', () => {
   it('sends photos with the problem report, and can add more while it is open', async () => {
     const api = fakeApi(users.customer);
     const done = { status: 'completed' as const, canCancel: false, chargeAt: '2026-11-07T10:00:00.000Z' };
-    const reported = { ...done, canReportProblem: false, problemReportedAt: '2026-11-06T12:00:00.000Z', problemNote: 'Something was damaged: Mud on the terrace' };
+    const reported = {
+      ...done,
+      canReportProblem: false,
+      problemReportedAt: '2026-11-06T12:00:00.000Z',
+      problemNote: 'Something was damaged: Mud on the terrace',
+    };
     let photos: { id: string; kind: 'problem' }[] = [];
     api.on('GET /bookings/b1', { body: { booking: booking({ ...done, canReportProblem: true }) } });
     api.on('POST /bookings/b1/problem', () => ({ body: { booking: booking({ ...reported, photos }) } }));
@@ -1399,20 +1483,36 @@ describe('a booking', () => {
     expect(within(within(sheet).getByRole('list', { name: 'Photos to send' })).getAllByRole('listitem')).toHaveLength(2);
 
     await user().click(within(sheet).getByRole('button', { name: 'Send report' }));
-    expect(await screen.findByText('Our support team will contact you as soon as possible. The payment is on hold.', { exact: false })).toBeInTheDocument();
+    expect(
+      await screen.findByText('Our support team will contact you as soon as possible. The payment is on hold.', { exact: false }),
+    ).toBeInTheDocument();
     expect(api.calls.filter((c) => c === 'POST /bookings/b1/problem/photos')).toHaveLength(2);
     expect(screen.getByText('Something was damaged: Mud on the terrace')).toBeInTheDocument();
     const sent = screen.getByRole('list', { name: 'Your photo of the problem' });
     expect(within(sent).getAllByRole('img')).toHaveLength(2);
 
     await user().upload(screen.getByLabelText('Add a photo'), new File(['d'], 'more.jpg', { type: 'image/jpeg' }));
-    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Your photo of the problem' })).getAllByRole('img')).toHaveLength(3));
+    await waitFor(() =>
+      expect(within(screen.getByRole('list', { name: 'Your photo of the problem' })).getAllByRole('img')).toHaveLength(3),
+    );
   });
 });
 
 describe('chat with the pro (D67)', () => {
-  const pending = { id: 'x1', description: 'Trim the front hedge', priceCents: 2000, status: 'pending' as const, createdAt: '2026-11-06T09:30:00.000Z' };
-  const message = (id: string, from: 'customer' | 'pro', body: string) => ({ id, from, body, createdAt: `2026-11-06T09:2${id}:00.000Z`, readAt: null });
+  const pending = {
+    id: 'x1',
+    description: 'Trim the front hedge',
+    priceCents: 2000,
+    status: 'pending' as const,
+    createdAt: '2026-11-06T09:30:00.000Z',
+  };
+  const message = (id: string, from: 'customer' | 'pro', body: string) => ({
+    id,
+    from,
+    body,
+    createdAt: `2026-11-06T09:2${id}:00.000Z`,
+    readAt: null,
+  });
 
   it('shows messages, status notes and extra work, and sends typed and quick messages', async () => {
     const api = fakeApi(users.customer);
@@ -1424,7 +1524,10 @@ describe('chat with the pro (D67)', () => {
       return { status: 201, body: { message: message(String(sent), 'customer', sent === 2 ? 'The gate code is 4411' : 'Thanks!') } };
     });
     api.on('POST /bookings/b1/extras/x1/approve', {
-      body: { booking: booking({ status: 'working', extras: [{ ...pending, status: 'approved' }], extrasCents: 2000, totalCents: 6840 }), payment: null },
+      body: {
+        booking: booking({ status: 'working', extras: [{ ...pending, status: 'approved' }], extrasCents: 2000, totalCents: 6840 }),
+        payment: null,
+      },
     });
     renderAt('/bookings/b1/chat');
     const log = await screen.findByRole('log', { name: 'Conversation with Daniel' });
@@ -1515,7 +1618,10 @@ describe('messages', () => {
     expect(screen.queryByText('New message')).not.toBeInTheDocument();
 
     // The team assigns a job; the next check announces it.
-    messages = [message('m1', 'MISK: the team gave you a job, Lawn mowing on Wed 11 Nov, 10:00. See the app for details.', false), ...messages];
+    messages = [
+      message('m1', 'MISK: the team gave you a job, Lawn mowing on Wed 11 Nov, 10:00. See the app for details.', false),
+      ...messages,
+    ];
     fireEvent(document, new Event('visibilitychange'));
     const banner = await screen.findByText('New message');
     const box = banner.closest('[role="status"]') as HTMLElement;
@@ -2016,7 +2122,16 @@ describe('the push service worker asks the open app (D122)', () => {
 
     it('keeps the notification of any other message as it was: its own tag, nothing on click', async () => {
       const { state } = setUp();
-      state.messages = [{ id: 'm9', kind: 'job_offer', body: 'MISK: the team gave you a job, Lawn mowing.', link: null, read: false, createdAt: '2026-11-11T09:00:00.000Z' }];
+      state.messages = [
+        {
+          id: 'm9',
+          kind: 'job_offer',
+          body: 'MISK: the team gave you a job, Lawn mowing.',
+          link: null,
+          read: false,
+          createdAt: '2026-11-11T09:00:00.000Z',
+        },
+      ];
       renderAt('/pro/week');
       await waitFor(() => expect(shown).toHaveLength(1));
       expect(shown[0]?.options).toEqual({ body: 'The team gave you a job, Lawn mowing.', tag: 'm9' });
@@ -2209,7 +2324,10 @@ describe('Choose time (D70)', () => {
     const api = setUp([slot(first, false), slot(second, false), slot(third, false), slot(at(3, 14), true)]);
     api.on('POST /time-waitlist', ({ body }) => {
       const b = body as { day: string; times: string[] };
-      return { status: 201, body: { entries: b.times.map((startsAt, i) => ({ id: `w${i + 1}`, day: b.day, startsAt, notifiedAt: null })) } };
+      return {
+        status: 201,
+        body: { entries: b.times.map((startsAt, i) => ({ id: `w${i + 1}`, day: b.day, startsAt, notifiedAt: null })) },
+      };
     });
     api.on('DELETE /time-waitlist/w1', { status: 204 });
     await toTimeStep();
@@ -2230,7 +2348,12 @@ describe('Choose time (D70)', () => {
     expect(api.calls).not.toContain('POST /time-waitlist');
     await user().click(join);
     expect(await screen.findAllByText('On waiting list')).toHaveLength(2);
-    expect(api.bodies['POST /time-waitlist']).toEqual({ serviceIds: ['svc-mow'], postcode: '10115', day: berlinDay(first), times: [first, third] });
+    expect(api.bodies['POST /time-waitlist']).toEqual({
+      serviceIds: ['svc-mow'],
+      postcode: '10115',
+      day: berlinDay(first),
+      times: [first, third],
+    });
     expect(api.calls.filter((c) => c === 'POST /time-waitlist')).toHaveLength(1);
     // The time not selected is not waited for, and nothing is selected any more.
     expect(time('10')).toHaveTextContent('Full · waiting list');
@@ -2258,7 +2381,10 @@ describe('Choose time (D70)', () => {
     const api = setUp([slot(at(3, 8), false), slot(at(3, 10), true)]);
     api.on('POST /time-waitlist', ({ body }) => {
       const b = body as { day: string; times: string[] };
-      return { status: 201, body: { entries: b.times.map((startsAt, i) => ({ id: `w${i + 1}`, day: b.day, startsAt, notifiedAt: null })) } };
+      return {
+        status: 201,
+        body: { entries: b.times.map((startsAt, i) => ({ id: `w${i + 1}`, day: b.day, startsAt, notifiedAt: null })) },
+      };
     });
     await toTimeStep();
     await user().click(await screen.findByRole('button', { name: /^08:00/ }));
@@ -2302,7 +2428,9 @@ describe('Choose time (D70)', () => {
     await toTimeStep();
     await user().click(await screen.findByRole('button', { name: /^08:00/ }));
     await user().click(screen.getByRole('button', { name: 'Join waiting list' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("One of these times is free now, so you don't need the waiting list for it. Please choose a time.");
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "One of these times is free now, so you don't need the waiting list for it. Please choose a time.",
+    );
     await waitFor(() => expect(loads).toBe(2));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Join waiting list' })).not.toBeInTheDocument());
     expect(screen.getByRole('alert')).toHaveTextContent(/is free now/);
@@ -2312,7 +2440,9 @@ describe('Choose time (D70)', () => {
     const day = at(3, 8);
     const api = setUp([slot(day, false), slot(at(3, 12), true), slot(at(3, 14), true)]);
     api.on('POST /bookings', { status: 201, body: { booking: booking({ status: 'searching', pro: null }), payment: null } });
-    api.on('GET /bookings/b1', { body: { booking: booking({ status: 'searching', pro: null, flexibleWindow: 'afternoon', timeConfirmed: false, confirmBy: day }) } });
+    api.on('GET /bookings/b1', {
+      body: { booking: booking({ status: 'searching', pro: null, flexibleWindow: 'afternoon', timeConfirmed: false, confirmBy: day }) },
+    });
     await toTimeStep();
     await user().click(await screen.findByRole('button', { name: "I'm flexible" }));
     // Morning has no free pro on this day.
@@ -2345,7 +2475,11 @@ describe('Choose time (D70)', () => {
 
   it('shows a time held for the customer for 15 minutes (D74)', async () => {
     const freed = at(3, 10);
-    setUp([slot(at(3, 8), false), slot(freed, true)], [], [{ startsAt: freed, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() }]);
+    setUp(
+      [slot(at(3, 8), false), slot(freed, true)],
+      [],
+      [{ startsAt: freed, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() }],
+    );
     await toTimeStep();
     expect(await screen.findByRole('button', { name: /10:00\s*Held for you until \d\d:\d\d/ })).toBeInTheDocument();
   });
@@ -2357,7 +2491,6 @@ describe('Choose time (D70)', () => {
     expect(screen.getByText(/confirmed by 18:00 the day before, so it is not possible for this day/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select a time' })).toBeDisabled();
   });
-
 });
 
 describe('Review & pay (D73)', () => {
@@ -2374,7 +2507,10 @@ describe('Review & pay (D73)', () => {
     api.on('GET /postcodes', { body: { postcodes: [{ code: '10115', name: 'Mitte' }] } });
     api.on('GET /bookings', { body: { bookings: [] } });
     api.on('GET /availability', {
-      body: { slots: [{ startsAt: '2026-11-06T09:00:00.000Z', endsAt: '2026-11-06T10:00:00.000Z', freePros: 2, available: true }], waitlist: [] },
+      body: {
+        slots: [{ startsAt: '2026-11-06T09:00:00.000Z', endsAt: '2026-11-06T10:00:00.000Z', freePros: 2, available: true }],
+        waitlist: [],
+      },
     });
     api.on('GET /payment-methods', { body: { cards: [], cardsAvailable: true, last: null, publishableKey: null, ...methods } });
     api.on('POST /bookings', { status: 201, body: { booking: booking({ status: 'searching', pro: null }), payment: null } });
@@ -2551,7 +2687,9 @@ describe('Review & pay (D73)', () => {
 
     // The card was fine when checked but is refused once the booking is made: it is dropped and the reason shown.
     api.on('POST /promo-codes/check', {
-      body: { promo: { code: 'GIFT-ABCD-EFGH', type: 'gift_card', kind: 'amount', value: 2500, discountCents: 2500, categoryName: 'Gardening' } },
+      body: {
+        promo: { code: 'GIFT-ABCD-EFGH', type: 'gift_card', kind: 'amount', value: 2500, discountCents: 2500, categoryName: 'Gardening' },
+      },
     });
     api.on('POST /bookings', { status: 409, body: { error: 'promo_wrong_trade' } });
     await user().clear(screen.getByRole('textbox', { name: 'Promo code' }));
@@ -2791,7 +2929,9 @@ describe('monthly plans in the apps', () => {
     api.on('GET /pro/visits/v1', { body: { visit } });
     api.on('POST /pro/visits/v1/complete', { body: { visit: { status: 'completed', tasksDone: ['Mow', 'Edge'] } } });
     api.on('GET /pro/earnings/summary', {
-      body: { summary: { readyCents: 0, pendingCents: 0, paidThisMonthCents: 0, nextPayoutOn: '2026-11-27', interval: 'weekly', bankLast4: null } },
+      body: {
+        summary: { readyCents: 0, pendingCents: 0, paidThisMonthCents: 0, nextPayoutOn: '2026-11-27', interval: 'weekly', bankLast4: null },
+      },
     });
     // The plans list is on My week since D86.
     renderAt('/pro/week');
@@ -2852,7 +2992,9 @@ describe('admin navigation', () => {
       },
     });
     api.on('GET /admin/overview/live', { body: { bookings: [], applications: { waiting: 0, pros: [] } } });
-    api.on('GET /admin/bookings', { body: { bookings: [], counts: { all: 0, needs_action: 0, live: 0, upcoming: 0, done: 0 }, truncated: false } });
+    api.on('GET /admin/bookings', {
+      body: { bookings: [], counts: { all: 0, needs_action: 0, live: 0, upcoming: 0, done: 0 }, truncated: false },
+    });
     api.on('GET /admin/pros', { body: { pros: [] } });
     api.on('GET /admin/plans', { body: { plans: [] } });
     api.on('GET /admin/catalogue', { body: { categories: [], services: [] } });
@@ -2882,7 +3024,7 @@ describe('admin navigation', () => {
     expect(within(nav).queryAllByRole('button')).toEqual([]);
   });
 
-  it('(D129) switches the whole panel to the teammate\'s language from the header, between Signed in and Sign out, and saves it to their account', async () => {
+  it("(D129) switches the whole panel to the teammate's language from the header, between Signed in and Sign out, and saves it to their account", async () => {
     const api = fakeApi(users.admin);
     stubAdminPages(api);
     api.on('PATCH /account/language', ({ body }) => {
@@ -2903,7 +3045,11 @@ describe('admin navigation', () => {
 
       await user().click(button);
       const menu = screen.getByRole('menu', { name: 'Language' });
-      expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['English (EN)', 'Deutsch (DE)', 'Shqip (SQ)']);
+      expect(
+        within(menu)
+          .getAllByRole('menuitemradio')
+          .map((item) => item.textContent),
+      ).toEqual(['English (EN)', 'Deutsch (DE)', 'Shqip (SQ)']);
       expect(within(menu).getByRole('menuitemradio', { name: 'English (EN)' })).toHaveAttribute('aria-checked', 'true');
       await user().click(within(menu).getByRole('menuitemradio', { name: 'Deutsch (DE)' }));
       expect(api.bodies['PATCH /account/language']).toEqual({ language: 'de' });
@@ -2924,7 +3070,7 @@ describe('admin navigation', () => {
     }
   });
 
-  it('(D129) opens the panel in the language saved with the teammate\'s account, and keeps the language when saving fails', async () => {
+  it("(D129) opens the panel in the language saved with the teammate's account, and keeps the language when saving fails", async () => {
     const api = fakeApi({ ...users.admin, language: 'sq' });
     stubAdminPages(api);
     api.on('PATCH /account/language', { status: 500, body: { error: 'internal' } });
@@ -2963,7 +3109,11 @@ describe('admin navigation', () => {
     renderAt('/admin/areas');
     expect(await screen.findByRole('heading', { level: 2, name: 'Service area' })).toBeInTheDocument();
     const tabs = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual([
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual([
       'Fees & payments',
       // Promo codes (D139) belong with the money.
       'Promo codes',
@@ -2982,7 +3132,9 @@ describe('admin navigation', () => {
     const nav = await screen.findByRole('navigation', { name: 'Control panel' });
     const button = screen.getByRole('button', { name: 'Dark mode' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button.compareDocumentPosition(screen.getByRole('button', { name: 'Sign out' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      button.compareDocumentPosition(screen.getByRole('button', { name: 'Sign out' })) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await user().click(button);
     expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -2998,12 +3150,20 @@ describe('admin navigation', () => {
   });
 
   it('shows each team role only its parts of the control panel', async () => {
-    const support = { ...users.admin, adminRole: 'support' as const, areas: ['overview' as const, 'bookings' as const, 'providers' as const] };
+    const support = {
+      ...users.admin,
+      adminRole: 'support' as const,
+      areas: ['overview' as const, 'bookings' as const, 'providers' as const],
+    };
     const api = fakeApi(support);
     stubAdminPages(api);
     renderAt('/admin');
     const nav = await screen.findByRole('navigation', { name: 'Control panel' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Overview', 'Bookings', 'Providers']);
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Overview', 'Bookings', 'Providers']);
   });
 });
 
@@ -3128,7 +3288,11 @@ describe('plan page', () => {
     });
     renderAt('/admin/plans');
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Subscribers');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toContain('Subscribers');
     expect(within(table).getByRole('link', { name: 'Edit Hedge care' })).toHaveAttribute('href', '/admin/plans/p2');
 
     await user().click(within(table).getByRole('button', { name: 'Delete Hedge care' }));
@@ -3188,7 +3352,11 @@ describe('plan page', () => {
     expect(screen.queryByLabelText(/Skips/)).not.toBeInTheDocument();
 
     const term = screen.getByRole('combobox', { name: 'Minimum term' });
-    expect(within(term).getAllByRole('option').map((o) => o.textContent)).toEqual(['1 month', '3 months', '6 months', '12 months']);
+    expect(
+      within(term)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['1 month', '3 months', '6 months', '12 months']);
     expect(term).toHaveValue('3');
     await user().selectOptions(term, '6 months');
 
@@ -3335,7 +3503,11 @@ describe('plan page', () => {
     openNewPlan();
     const input = await screen.findByRole('textbox', { name: 'Add a task' });
     const plus = screen.getByRole('button', { name: 'Add task' });
-    const tags = () => screen.getAllByRole('listitem').filter((li) => li.classList.contains('taskchip')).map((li) => li.textContent);
+    const tags = () =>
+      screen
+        .getAllByRole('listitem')
+        .filter((li) => li.classList.contains('taskchip'))
+        .map((li) => li.textContent);
     await user().type(input, 'Mow{Enter}');
     await user().type(input, 'Edge');
     await user().click(plus);
@@ -3388,7 +3560,9 @@ describe('plan page', () => {
     expect(within(preview).getByText('€49')).toBeInTheDocument();
     expect(within(preview).getByText('≈ €11.40 per visit')).toBeInTheDocument();
     expect(within(preview).getByText('Mow')).toBeInTheDocument();
-    expect(within(preview).getByText("Min. 3 months, then 30 days' notice · Pause up to 4 weeks a year, 7 days' notice")).toBeInTheDocument();
+    expect(
+      within(preview).getByText("Min. 3 months, then 30 days' notice · Pause up to 4 weeks a year, 7 days' notice"),
+    ).toBeInTheDocument();
     expect(within(preview).getByText('Subscribe')).toBeInTheDocument();
     await user().clear(screen.getByLabelText('Plan name'));
     await user().type(screen.getByLabelText('Plan name'), 'Garden care');
@@ -3410,7 +3584,9 @@ describe('plan page', () => {
     const api = openNewPlan();
     const publish = await screen.findByRole('button', { name: 'Publish plan' });
     expect(publish).toBeEnabled();
-    expect(screen.getByText(/To publish, add: a plan name, a category, a monthly price of at least €5, at least one task/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/To publish, add: a plan name, a category, a monthly price of at least €5, at least one task/),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Plan name')).not.toHaveAttribute('aria-invalid');
 
     await user().click(publish);
@@ -3492,7 +3668,9 @@ describe('plan page', () => {
     await user().clear(visit);
     await user().type(visit, '20');
     await user().click(screen.getByRole('button', { name: 'Publish plan' }));
-    expect(screen.getByLabelText('Extra price (€ / month)')).toHaveAccessibleDescription('Enter a monthly price for the extra, or clear its name.');
+    expect(screen.getByLabelText('Extra price (€ / month)')).toHaveAccessibleDescription(
+      'Enter a monthly price for the extra, or clear its name.',
+    );
     expect(visit).toHaveAccessibleDescription('Visit length must be in steps of 15 minutes, for example 30, 45 or 60');
   });
 
@@ -3659,12 +3837,30 @@ describe('admin', () => {
 
   it('lets an admin approve an account request on the Team page', async () => {
     const api = fakeApi(users.admin);
-    const lina = { id: 'u-lina', username: 'lina@misk.test', email: 'lina@misk.test', firstName: 'Lina', lastName: 'Hoxha', createdAt: '', disabled: false, pending: true };
+    const lina = {
+      id: 'u-lina',
+      username: 'lina@misk.test',
+      email: 'lina@misk.test',
+      firstName: 'Lina',
+      lastName: 'Hoxha',
+      createdAt: '',
+      disabled: false,
+      pending: true,
+    };
     let approved = false;
     api.on('GET /admin/team', () => ({
       body: {
         admins: [
-          { id: 'u-admin', username: 'admin', email: null, firstName: null, lastName: null, createdAt: '', disabled: false, pending: false },
+          {
+            id: 'u-admin',
+            username: 'admin',
+            email: null,
+            firstName: null,
+            lastName: null,
+            createdAt: '',
+            disabled: false,
+            pending: false,
+          },
           { ...lina, pending: !approved },
         ],
       },
@@ -3749,7 +3945,10 @@ describe('admin', () => {
     });
     api.on('GET /admin/team', { body: { admins: [] } });
     api.on('GET /admin/team/members', {
-      body: { members: [member('u-admin', 'admin'), member('u-elion', 'elion')], access: { admin: [], operations: [], support: [], finance: [] } },
+      body: {
+        members: [member('u-admin', 'admin'), member('u-elion', 'elion')],
+        access: { admin: [], operations: [], support: [], finance: [] },
+      },
     });
     api.on('GET /admin/activity', { body: { activity: [] } });
     renderAt('/admin/settings/team');
@@ -3806,7 +4005,14 @@ describe('rescheduling and payment status (D75)', () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', { body: { booking: booking() } });
     api.on('GET /availability', {
-      body: { slots: [slot('2026-11-06T09:00:00.000Z'), slot('2026-11-06T11:00:00.000Z'), slot('2026-11-06T13:00:00.000Z', false), slot('2026-11-07T09:00:00.000Z')] },
+      body: {
+        slots: [
+          slot('2026-11-06T09:00:00.000Z'),
+          slot('2026-11-06T11:00:00.000Z'),
+          slot('2026-11-06T13:00:00.000Z', false),
+          slot('2026-11-07T09:00:00.000Z'),
+        ],
+      },
     });
     api.on('POST /bookings/b1/reschedule', { body: { booking: booking({ startsAt: '2026-11-07T09:00:00.000Z' }) } });
     renderAt('/bookings/b1/reschedule');
@@ -3875,7 +4081,15 @@ describe('rescheduling and payment status (D75)', () => {
 });
 
 describe('booking pages (D83)', () => {
-  const pro = { id: 'u-pro', firstName: 'Daniel', ratingAverage: 4.9, ratingCount: 12, photoId: 'ph-pro', jobsDone: 212, isFavourite: false };
+  const pro = {
+    id: 'u-pro',
+    firstName: 'Daniel',
+    ratingAverage: 4.9,
+    ratingCount: 12,
+    photoId: 'ph-pro',
+    jobsDone: 212,
+    isFavourite: false,
+  };
   const photoOf = (id: string) => document.querySelector(`img[src="http://api.test/files/${id}"]`);
   const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   const arrival = (overrides: Record<string, unknown> = {}) => ({
@@ -3930,12 +4144,23 @@ describe('booking pages (D83)', () => {
     expect(
       await screen.findByRole('img', { name: /^Map: Daniel is about 1\.\d km from your home at 12 Linden Street, 10115\.$/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Expected around 10:42')).toBeInTheDocument();
+    // A live position whose expected time has come (D148).
+    expect(screen.getByText('Arriving now')).toBeInTheDocument();
     expect(screen.getByText('updated 1 min ago')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeInTheDocument();
-    expect(document.querySelector('img.live-tile')?.getAttribute('src')).toMatch(/^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
+    expect(document.querySelector('img.live-tile')?.getAttribute('src')).toMatch(
+      /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/,
+    );
     expect(screen.queryByText(/running about/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel for free' })).not.toBeInTheDocument();
+  });
+
+  it('says how many minutes away the pro is with a live position (D148)', async () => {
+    const api = fakeApi(users.customer);
+    const inEight = new Date(Date.now() + 8 * 60_000 + 10_000).toISOString();
+    api.on('GET /bookings/b1', { body: { booking: booking({ status: 'on_the_way', pro, arrival: arrival({ expectedAt: inEight }) }) } });
+    renderAt('/bookings/b1');
+    expect(await screen.findByText(/^Arriving in 8 min, around \d\d:\d\d$/)).toBeInTheDocument();
   });
 
   it('keeps the drawing before the pro sets off, and the booked time without a recent position', async () => {
@@ -3966,7 +4191,9 @@ describe('booking pages (D83)', () => {
   it('says in red when the pro will be more than 10 minutes late, with the new time', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', {
-      body: { booking: booking({ status: 'on_the_way', pro, arrival: arrival({ lateMinutes: 15, expectedAt: '2026-11-06T09:57:00.000Z' }) }) },
+      body: {
+        booking: booking({ status: 'on_the_way', pro, arrival: arrival({ lateMinutes: 15, expectedAt: '2026-11-06T09:57:00.000Z' }) }),
+      },
     });
     renderAt('/bookings/b1');
     const late = await screen.findByText('Your pro is running about 15 minutes late. New arrival around 10:57.');
@@ -3987,7 +4214,9 @@ describe('booking pages (D83)', () => {
         }),
       },
     });
-    api.on('POST /bookings/b1/cancel', { body: { booking: booking({ status: 'cancelled', canCancel: false, paymentStatus: 'released' }) } });
+    api.on('POST /bookings/b1/cancel', {
+      body: { booking: booking({ status: 'cancelled', canCancel: false, paymentStatus: 'released' }) },
+    });
     renderAt('/bookings/b1');
     expect(await screen.findByText(/running about 35 minutes late/)).toBeInTheDocument();
     // The usual cancel link gives way to the free one.
@@ -4061,10 +4290,15 @@ describe('booking pages (D83)', () => {
       createdAt: '2026-11-11T09:00:00.000Z',
     });
     const api = fakeApi(users.customer);
-    api.on('GET /inbox', { body: { messages: [chat('m1', '/bookings/b1/chat'), chat('m0', null, 'MISK: your booking is confirmed.')], unread: 2 } });
+    api.on('GET /inbox', {
+      body: { messages: [chat('m1', '/bookings/b1/chat'), chat('m0', null, 'MISK: your booking is confirmed.')], unread: 2 },
+    });
     api.on('POST /inbox/read', { status: 204 });
     const { unmount } = renderAt('/messages');
-    expect(await screen.findByRole('link', { name: 'Daniel about Lawn mowing: I am at the gate' })).toHaveAttribute('href', '/bookings/b1/chat');
+    expect(await screen.findByRole('link', { name: 'Daniel about Lawn mowing: I am at the gate' })).toHaveAttribute(
+      'href',
+      '/bookings/b1/chat',
+    );
     expect(screen.queryByRole('link', { name: 'Your booking is confirmed.' })).not.toBeInTheDocument();
     unmount();
 
@@ -4075,15 +4309,34 @@ describe('booking pages (D83)', () => {
     proApi.on('GET /inbox', { body: { messages: [chat('m1', '/pro/jobs/b1/chat')], unread: 1 } });
     proApi.on('POST /inbox/read', { status: 204 });
     renderAt('/pro/messages');
-    expect(await screen.findByRole('link', { name: 'Daniel about Lawn mowing: I am at the gate' })).toHaveAttribute('href', '/pro/jobs/b1/chat');
+    expect(await screen.findByRole('link', { name: 'Daniel about Lawn mowing: I am at the gate' })).toHaveAttribute(
+      'href',
+      '/pro/jobs/b1/chat',
+    );
   });
 
   it('shows how long extra work takes, and the answer as "Declined"', async () => {
     const api = fakeApi(users.customer);
-    const extra = { id: 'x1', description: 'Trim the front hedge', priceCents: 2000, durationMinutes: 30, status: 'pending' as const, createdAt: '' };
-    const old = { id: 'x0', description: 'Water the pots', priceCents: 500, durationMinutes: null, status: 'approved' as const, createdAt: '' };
+    const extra = {
+      id: 'x1',
+      description: 'Trim the front hedge',
+      priceCents: 2000,
+      durationMinutes: 30,
+      status: 'pending' as const,
+      createdAt: '',
+    };
+    const old = {
+      id: 'x0',
+      description: 'Water the pots',
+      priceCents: 500,
+      durationMinutes: null,
+      status: 'approved' as const,
+      createdAt: '',
+    };
     api.on('GET /bookings/b1', { body: { booking: booking({ status: 'working', extras: [old, extra] }) } });
-    api.on('POST /bookings/b1/extras/x1/decline', { body: { booking: booking({ status: 'working', extras: [old, { ...extra, status: 'declined' }] }) } });
+    api.on('POST /bookings/b1/extras/x1/decline', {
+      body: { booking: booking({ status: 'working', extras: [old, { ...extra, status: 'declined' }] }) },
+    });
     renderAt('/bookings/b1');
     expect(await screen.findByText('About 30 min')).toBeInTheDocument();
     // An older request without a duration shows none.
@@ -4110,7 +4363,8 @@ describe('booking pages (D83)', () => {
         clearWatch,
       },
     });
-    const at = (lat: number, lng: number) => ({ coords: { latitude: lat, longitude: lng, accuracy: 12 }, timestamp: Date.now() }) as GeolocationPosition;
+    const at = (lat: number, lng: number) =>
+      ({ coords: { latitude: lat, longitude: lng, accuracy: 12 }, timestamp: Date.now() }) as GeolocationPosition;
     try {
       const api = fakeApi(users.pro);
       const job = { ...booking({ status: 'on_the_way' }), customer: { firstName: 'Sara' }, earningsCents: 3731 };
@@ -4128,7 +4382,9 @@ describe('booking pages (D83)', () => {
       act(() => onPosition?.(at(52.521, 13.391)));
       expect(api.calls.filter((c) => c === 'POST /pro/jobs/b1/location')).toHaveLength(1);
 
-      act(() => onError?.({ code: 1, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: 'denied' } as GeolocationPositionError));
+      act(() =>
+        onError?.({ code: 1, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: 'denied' } as GeolocationPositionError),
+      );
       expect(await screen.findByText(/Location is off for MISK, so Sara sees the booked time instead/)).toBeInTheDocument();
       unmount();
       expect(clearWatch).toHaveBeenCalledWith(7);
@@ -4157,7 +4413,9 @@ describe('booking pages (D83)', () => {
 
   it('shows the heart on the pro card of a finished booking', async () => {
     const api = fakeApi(users.customer);
-    api.on('GET /bookings/b1', { body: { booking: booking({ status: 'completed', canCancel: false, pro: { ...pro, isFavourite: true } }) } });
+    api.on('GET /bookings/b1', {
+      body: { booking: booking({ status: 'completed', canCancel: false, pro: { ...pro, isFavourite: true } }) },
+    });
     renderAt('/bookings/b1');
     const card = await screen.findByRole('region', { name: 'Your pro' });
     expect(within(card).getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true');
@@ -4185,7 +4443,9 @@ describe('booking pages (D83)', () => {
     });
     renderAt('/bookings/b1');
     const title = await screen.findByText('Problem reported.');
-    expect(title.closest('p')).toHaveTextContent('Problem reported. Our support team will contact you as soon as possible. The payment is on hold.');
+    expect(title.closest('p')).toHaveTextContent(
+      'Problem reported. Our support team will contact you as soon as possible. The payment is on hold.',
+    );
     expect(title.closest('p')).not.toHaveTextContent('2 hours');
   });
 

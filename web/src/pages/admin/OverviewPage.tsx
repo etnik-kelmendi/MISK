@@ -262,12 +262,17 @@ export function OverviewPage() {
             </p>
           )}
         </div>
-        <div className="seg" role="group" aria-label={t('admin.overview.period')}>
-          {OVERVIEW_PERIODS.map((p) => (
-            <button key={p} type="button" className={p === days ? 'on' : ''} aria-pressed={p === days} onClick={() => choose(p)}>
-              {t(`admin.overview.days.${p}`)}
-            </button>
-          ))}
+        <div className="row gap8 wrap">
+          <Link to="/admin/reports" className="btn btn-ghost">
+            {t('admin.overview.reports')}
+          </Link>
+          <div className="seg" role="group" aria-label={t('admin.overview.period')}>
+            {OVERVIEW_PERIODS.map((p) => (
+              <button key={p} type="button" className={p === days ? 'on' : ''} aria-pressed={p === days} onClick={() => choose(p)}>
+                {t(`admin.overview.days.${p}`)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       <ResourceState state={state} reload={reload}>

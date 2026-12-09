@@ -1550,3 +1550,30 @@ button.visit-row { cursor: pointer; }
 .referral-title { font-size: 19px; margin: 0 0 4px; }
 .referral-link { width: 100%; box-sizing: border-box; min-height: 44px; }
 .line.credit-line span { color: var(--brand-text); font-weight: 600; }
+
+/* Reports (D145): thin single-hue bars beside amounts, and a cohort table shaded light to dark by share. */
+.t .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table-scroll { overflow-x: auto; }
+.report-table .report-bar { display: inline-block; width: 64px; height: 6px; margin-right: 8px; vertical-align: middle; background: var(--line-2); border-radius: 3px; overflow: hidden; }
+.report-table .report-bar > span { display: block; height: 100%; background: var(--brand); border-radius: 0 3px 3px 0; }
+.cohort-table td.cohort-cell { color: var(--ink); border: 2px solid var(--card); min-width: 52px; }
+.cohort-table td.cohort-cell.strong { color: #fff; }
+.cohort-table td.cohort-cell.empty { background: transparent; }
+.agrid.even { grid-template-columns: 1fr 1fr; }
+
+/* Bulk actions and saved views (D145). */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--brand-soft); position: sticky; top: 0; z-index: 2; }
+.bulk-bar .grow { flex: 1; }
+.saved-views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.saved-views .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.saved-views .chip.on { border-color: var(--brand); background: var(--brand-soft); }
+.saved-views .chip button { border: 0; background: transparent; cursor: pointer; padding: 2px 6px; color: inherit; font: inherit; }
+.t .pick { width: 36px; }
+
+/* Sign in with Google or Apple (D147). */
+.social-signin { display: grid; gap: 10px; }
+.social-signin .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.social-signin .or::before, .social-signin .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.social-signin .google-slot { display: flex; justify-content: center; min-height: 44px; }
+.apple-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; border-radius: 12px; border: 0; background: #000; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+:root[data-theme='dark'] .apple-btn { background: #fff; color: #000; }

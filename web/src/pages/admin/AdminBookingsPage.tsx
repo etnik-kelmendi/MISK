@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BulkBar } from './BulkActions';
+import { SavedViews } from './SavedViews';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
@@ -54,6 +56,9 @@ export function ItemStatus({ item }: { item: Pick<AdminBookingListItem, 'kind' |
   return <StatusBadge status={item.status as BookingStatus} />;
 }
 
+/** Nothing picked; one shared empty set so it never changes between renders. */
+const NONE_PICKED: ReadonlySet<string> = new Set();
+
 export function AdminBookingsPage() {
   const { t } = useTranslation();
   const api = useApi();
@@ -74,6 +79,22 @@ export function AdminBookingsPage() {
   const kanban = layoutParam === 'board' || layoutParam === 'kanban';
   const [typed, setTyped] = useState(q);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // Bookings picked for a bulk action (D145); another tab, search or filter starts with none picked.
+  const pickKey = [tab, q, trade, type].join('|');
+  const [pickedFor, setPickedFor] = useState<{ key: string; ids: Set<string> }>(() => ({ key: pickKey, ids: new Set() }));
+  const picked = pickedFor.key === pickKey ? pickedFor.ids : NONE_PICKED;
+  const setPicked = (ids: Set<string>) => setPickedFor({ key: pickKey, ids });
+  const togglePicked = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  };
+  const currentFilters = { tab: tab === 'all' ? '' : tab, q, trade, type, layout: kanban ? 'board' : '', view: showAll ? 'all' : '' };
+  function applyView(filters: Record<string, string>) {
+    setParams(new URLSearchParams(Object.entries(filters).filter(([, v]) => v)), { replace: true });
+    setTyped(filters.q ?? '');
+  }
 
   const change = useCallback(
     (next: Record<string, string>) => {
@@ -147,7 +168,20 @@ export function AdminBookingsPage() {
 
   /** Every row of the current tab, search and filters, including those beyond the ten shown first. */
   function exportShown(items: AdminBookingListItem[], format: 'csv' | 'xlsx') {
-    const columns = ['number', 'date', 'time', 'service', 'trade', 'type', 'customer', 'address', 'pro', 'status', 'value', 'payment'] as const;
+    const columns = [
+      'number',
+      'date',
+      'time',
+      'service',
+      'trade',
+      'type',
+      'customer',
+      'address',
+      'pro',
+      'status',
+      'value',
+      'payment',
+    ] as const;
     const rows = items.map((item) => {
       const when = zonedParts(item.startsAt, timezone);
       return [
@@ -173,7 +207,10 @@ export function AdminBookingsPage() {
       [t('admin.bookings.csv.tab'), t(`admin.bookings.tab.${tab}`)],
       [t('admin.bookings.csv.search'), q || t('admin.bookings.csv.none')],
       [t('admin.bookings.csv.tradeFilter'), tradeName || t('admin.bookings.allTrades')],
-      [t('admin.bookings.csv.typeFilter'), type ? t(type === 'booking' ? 'admin.bookings.typeBooking' : 'admin.bookings.typeVisit') : t('admin.bookings.allTypes')],
+      [
+        t('admin.bookings.csv.typeFilter'),
+        type ? t(type === 'booking' ? 'admin.bookings.typeBooking' : 'admin.bookings.typeVisit') : t('admin.bookings.allTypes'),
+      ],
       [t('admin.bookings.csv.exported'), `${now.date} ${now.time}`],
       [t('admin.bookings.csv.count'), String(items.length)],
     ];
@@ -209,25 +246,25 @@ export function AdminBookingsPage() {
       <div className="row between wrap gap8">
         <h1>{t('admin.bookings.title')}</h1>
         <div className="row gap8 wrap">
-        <div className="seg" role="group" aria-label={t('admin.bookings.layoutLabel')}>
-          <button type="button" className={kanban ? '' : 'on'} aria-pressed={!kanban} onClick={() => change({ layout: '' })}>
-            <Icon name="list" /> {t('admin.bookings.listView')}
-          </button>
-          <button type="button" className={kanban ? 'on' : ''} aria-pressed={kanban} onClick={() => change({ layout: 'board' })}>
-            <Icon name="board" /> {t('admin.bookings.boardView')}
-          </button>
-        </div>
-        <MenuButton
-          className="abtn secondary"
-          disabled={!ready || ready.bookings.length === 0}
-          menuLabel={t('admin.bookings.exportMenu')}
-          items={[
-            { key: 'csv', label: t('admin.bookings.exportCsv'), onSelect: () => ready && exportShown(ready.bookings, 'csv') },
-            { key: 'xlsx', label: t('admin.bookings.exportExcel'), onSelect: () => ready && exportShown(ready.bookings, 'xlsx') },
-          ]}
-        >
-          <Icon name="download" /> {t('admin.bookings.export')} <Icon name="chevD" className="chev" />
-        </MenuButton>
+          <div className="seg" role="group" aria-label={t('admin.bookings.layoutLabel')}>
+            <button type="button" className={kanban ? '' : 'on'} aria-pressed={!kanban} onClick={() => change({ layout: '' })}>
+              <Icon name="list" /> {t('admin.bookings.listView')}
+            </button>
+            <button type="button" className={kanban ? 'on' : ''} aria-pressed={kanban} onClick={() => change({ layout: 'board' })}>
+              <Icon name="board" /> {t('admin.bookings.boardView')}
+            </button>
+          </div>
+          <MenuButton
+            className="abtn secondary"
+            disabled={!ready || ready.bookings.length === 0}
+            menuLabel={t('admin.bookings.exportMenu')}
+            items={[
+              { key: 'csv', label: t('admin.bookings.exportCsv'), onSelect: () => ready && exportShown(ready.bookings, 'csv') },
+              { key: 'xlsx', label: t('admin.bookings.exportExcel'), onSelect: () => ready && exportShown(ready.bookings, 'xlsx') },
+            ]}
+          >
+            <Icon name="download" /> {t('admin.bookings.export')} <Icon name="chevD" className="chev" />
+          </MenuButton>
         </div>
       </div>
 
@@ -278,6 +315,35 @@ export function AdminBookingsPage() {
           </select>
         </div>
       </div>
+
+      <SavedViews page="bookings" current={currentFilters} onApply={applyView} />
+
+      {!kanban && ready && (
+        <BulkBar
+          endpoint="/admin/bookings/bulk"
+          selected={[...picked]}
+          nameOf={(id) => ready.bookings.find((b) => b.id === id)?.number ?? id}
+          onClear={() => setPicked(new Set())}
+          onDone={() => {
+            setPicked(new Set());
+            reload();
+          }}
+          actions={[
+            {
+              key: 'restart_search',
+              label: t('admin.bulk.restartSearch'),
+              question: t('admin.bulk.restartQuestion', { count: picked.size }),
+            },
+            {
+              key: 'cancel',
+              label: t('admin.bulk.cancel'),
+              question: t('admin.bulk.cancelQuestion', { count: picked.size }),
+              danger: true,
+              withNote: true,
+            },
+          ]}
+        />
+      )}
 
       <ResourceState state={state} reload={reload}>
         {({ bookings, truncated }) => {
@@ -337,11 +403,23 @@ export function AdminBookingsPage() {
               </>
             );
           }
+          // Only one-off bookings can be picked: plan visits are handled one by one in their panel.
+          const pickable = shown.filter((item) => item.kind === 'booking');
+          const allPicked = pickable.length > 0 && pickable.every((item) => picked.has(item.id));
           return (
             <div className="panel scroll-x">
               <table className="t clickable">
                 <thead>
                   <tr>
+                    <th scope="col" className="pick">
+                      <input
+                        type="checkbox"
+                        aria-label={t('admin.bulk.pickAll')}
+                        checked={allPicked}
+                        disabled={pickable.length === 0}
+                        onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((item) => item.id)))}
+                      />
+                    </th>
                     <th scope="col">{t('admin.bookings.number')}</th>
                     <th scope="col">{t('admin.bookings.date')}</th>
                     <th scope="col">{t('admin.bookings.service')}</th>
@@ -358,6 +436,16 @@ export function AdminBookingsPage() {
                       className={item.tab === 'needs_action' ? 'hl' : ''}
                       onClick={(event) => openItem(item, event.currentTarget.querySelector('button') ?? event.currentTarget)}
                     >
+                      <td className="pick" onClick={(event) => event.stopPropagation()}>
+                        {item.kind === 'booking' && (
+                          <input
+                            type="checkbox"
+                            aria-label={t('admin.bulk.pick', { name: item.number })}
+                            checked={picked.has(item.id)}
+                            onChange={() => togglePicked(item.id)}
+                          />
+                        )}
+                      </td>
                       <td>
                         <button
                           type="button"

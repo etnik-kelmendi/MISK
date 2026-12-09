@@ -283,7 +283,21 @@
     "gift_card_daily_limit": "Ke blerë sa më shumë karta dhuratë që lejohen për një ditë. Provo përsëri nesër.",
     "gift_card_payment_failed": "Pagesa nuk u krye. Nuk u tarifua asgjë. Provo përsëri.",
     "gift_card_not_refundable": "Mund të rimbursohet vetëm një kartë dhuratë e paguar që nuk është rimbursuar ende.",
-    "gift_card_used": "Kjo kartë dhuratë u përdor për një rezervim, prandaj nuk mund të rimbursohet."
+    "gift_card_used": "Kjo kartë dhuratë u përdor për një rezervim, prandaj nuk mund të rimbursohet.",
+    "invalid_filters": "Këta filtra nuk mund të ruhen. Rifresko faqen dhe provo përsëri.",
+    "saved_views_limit": "Ke 20 pamje të ruajtura në këtë faqe. Hiq një për të ruajtur një tjetër.",
+    "saved_view_name_taken": "Ke tashmë një pamje të ruajtur me këtë emër.",
+    "not_invoiceable": "Fatura është e disponueshme pasi të paguhet rezervimi.",
+    "invoices_not_set_up": "Faturat nuk janë ende të disponueshme. Provo përsëri më vonë.",
+    "invalid_vat_id": "Shkruaj një numër TVSH që fillon me kodin e shtetit, p.sh. DE123456789.",
+    "billing_address_lines": "Përdor të shumtën 6 rreshta për adresën.",
+    "social_sign_in_off": "Kjo mënyrë hyrjeje nuk është e disponueshme.",
+    "social_sign_in_expired": "Hyrja zgjati shumë. Provo përsëri.",
+    "social_sign_in_failed": "Nuk mundëm ta konfirmojmë këtë hyrje. Provo përsëri.",
+    "social_sign_in_unavailable": "Hyrja me këtë ofrues nuk është e mundur tani. Përdor telefonin ose email-in.",
+    "social_email_team": "Ky email i përket një llogarie të ekipit MISK. Hyr në një mënyrë tjetër.",
+    "social_email_unconfirmed": "Një llogari MISK e përdor këtë email, por nuk e ka konfirmuar. Hyr fillimisht me atë llogari dhe konfirmo email-in.",
+    "social_other_login": "Llogaria jote MISK është e lidhur tashmë me një hyrje tjetër të këtij ofruesi. Përdor atë."
   },
   "nav": {
     "customer": "Menyja kryesore",
@@ -337,7 +351,12 @@
     "signUp": "Regjistrohu",
     "forgot": "Harrove fjalëkalimin?",
     "forgotOther": "Harrove fjalëkalimin tënd?",
-    "forgotPhoneHint": "Hyn me email dhe ke harruar fjalëkalimin?"
+    "forgotPhoneHint": "Hyn me email dhe ke harruar fjalëkalimin?",
+    "social": {
+      "google": "Vazhdo me Google",
+      "apple": "Vazhdo me Apple",
+      "or": "ose"
+    }
   },
   "home": {
     "name": "{{name}}",
@@ -579,7 +598,10 @@
     "noShowTitle": "Profesionisti yt nuk hyri dot",
     "noShowText": "Profesionisti yt të priti, por nuk hyri dot, prandaj puna u anulua. U ngarkua një tarifë thirrjeje prej {{amount}} dhe pjesa tjetër e shumës së bllokuar u çlirua.",
     "callOutTerms": "Nëse nuk je në shtëpi kur mbërrin profesionisti, MISK të telefonon. Pas 15 minutash profesionisti mund të largohet dhe ngarkohet një tarifë thirrjeje prej {{fee}}. Nëse profesionisti nuk hyn dot, koha e tij e pritjes i shtohet punës.",
-    "waitingTime": "Koha e pritjes te dera"
+    "waitingTime": "Koha e pritjes te dera",
+    "arrivingIn_one": "Mbërrin për {{count}} min, rreth {{time}}",
+    "arrivingIn_other": "Mbërrin për {{count}} min, rreth {{time}}",
+    "arrivingNow": "Po mbërrin tani"
   },
   "timeline": {
     "searching": "Rezervimi u konfirmua",
@@ -1174,7 +1196,8 @@
       "holds_other": "{{count}} rezervime të anuluara që ende mbajnë para",
       "failedPayouts_one": "{{count}} pagesë e dështuar (riprovohet automatikisht)",
       "failedPayouts_other": "{{count}} pagesa të dështuara (riprovohen automatikisht)",
-      "openAt": "{{when}}, hap {{number}}"
+      "openAt": "{{when}}, hap {{number}}",
+      "reports": "Raportet"
     },
     "bookings": {
       "title": "Rezervimet",
@@ -2203,7 +2226,9 @@
           "promo_turned_on": "Aktivizoi kodin promocional {{code}}",
           "referral_credit": "Ndryshoi kredinë për ftesën e miqve nga {{from}} në {{to}}",
           "gift_card_created": "Krijoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})",
-          "gift_card_refunded": "Rimbursoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})"
+          "gift_card_refunded": "Rimbursoi kartën dhuratë {{code}} prej {{amount}} ({{trade}})",
+          "vat_rate": "Ndryshoi normën e TVSH-së nga {{from}} në {{to}}",
+          "invoice_details": "Ndryshoi të dhënat e kompanisë në fatura"
         },
         "requests": "Kërkesat për llogari",
         "online": "Online tani",
@@ -2222,7 +2247,20 @@
         "withdraw": "Tërhiq",
         "withdrawLabel": "Tërhiq lidhjen e ftesës për {{role}}"
       },
-      "subtitle": "Rregullat me të cilat funksionon tregu · ndryshimet ruhen automatikisht"
+      "subtitle": "Rregullat me të cilat funksionon tregu · ndryshimet ruhen automatikisht",
+      "invoices": {
+        "title": "Faturat",
+        "on": "Klientët mund të shkarkojnë një faturë me TVSH për çdo rezervim të paguar.",
+        "off": "Plotëso emrin e kompanisë, adresën dhe numrin e TVSH-së që klientët të shkarkojnë fatura me TVSH.",
+        "rate": "Norma e TVSH-së",
+        "rateInvalid": "Shkruaj një normë nga 0 deri në 27, p.sh. 19 ose 8.1.",
+        "rateHint": "Çmimet përfshijnë TVSH-në. Faturat tregojnë shumën neto dhe TVSH-në brenda saj me këtë normë.",
+        "name": "Emri i kompanisë",
+        "address": "Adresa e kompanisë",
+        "vatNumber": "Numri i TVSH-së",
+        "rules": "Një faturë e lëshuar nuk ndryshon kurrë. Një rimbursim pas saj merr një notë krediti. Bakshishi shkon te profesionisti dhe nuk është në fatura. Një kartë dhuratë shfaqet si pagesë, sepse TVSH-ja paguhet kur përdoret.",
+        "save": "Ruaj cilësimet e faturave"
+      }
     },
     "team": {
       "title": "Ekipi",
@@ -2829,6 +2867,91 @@
       "refunding": "Duke rimbursuar…",
       "refunded": "Karta dhuratë {{code}} u rimbursua.",
       "leftOf": "{{left}} të mbetura nga {{amount}}"
+    },
+    "reports": {
+      "back": "← Përmbledhja",
+      "title": "Raportet",
+      "intro": "Punë të vetme të përfunduara dhe të paguara. Të ardhurat janë sa paguan klientët për punën dhe tarifën, pas zbritjeve.",
+      "period": "Periudha",
+      "months_one": "Muaji i fundit",
+      "months_other": "{{count}} muaj",
+      "noJobs": "Asnjë punë e paguar në këtë periudhë.",
+      "jobs": "Punë",
+      "revenue": "Të ardhurat",
+      "miskShare": "Pjesa e MISK",
+      "rowTitle_one": "{{name}}: {{revenue}} nga {{count}} punë, pjesa e MISK {{share}}",
+      "rowTitle_other": "{{name}}: {{revenue}} nga {{count}} punë, pjesa e MISK {{share}}",
+      "cohortsCaption": "Klientët sipas muajit të punës së parë dhe pjesa që rezervoi në çdo muaj pas saj",
+      "firstJob": "Puna e parë",
+      "customers": "Klientë",
+      "monthOffset_one": "+{{count}} muaj",
+      "monthOffset_other": "+{{count}} muaj",
+      "cohortCell_one": "{{month}}, +{{offset}} muaj: {{count}} klient ({{pct}}%)",
+      "cohortCell_other": "{{month}}, +{{offset}} muaj: {{count}} klientë ({{pct}}%)",
+      "revenueNote_one": "{{count}} punë · pjesa e MISK {{share}}",
+      "revenueNote_other": "{{count}} punë · pjesa e MISK {{share}}",
+      "repeatRate": "Klientë të përsëritur",
+      "repeatNote_one": "{{repeat}} nga {{count}} klient kishte rezervuar më parë",
+      "repeatNote_other": "{{repeat}} nga {{count}} klientë kishin rezervuar më parë",
+      "newCustomers": "Klientë të rinj",
+      "newCustomersNote": "Puna e tyre e parë ishte në këtë periudhë",
+      "firstJobDays": "Profesionistë të rinj: ditë deri te puna e parë",
+      "days_one": "{{count}} ditë",
+      "days_other": "{{count}} ditë",
+      "firstJobNote_one": "Mediana · {{done}} nga {{count}} profesionist i ri ka përfunduar një punë",
+      "firstJobNote_other": "Mediana · {{done}} nga {{count}} profesionistë të rinj kanë përfunduar një punë",
+      "perArea": "Të ardhurat sipas zonës",
+      "area": "Zona",
+      "perService": "Të ardhurat sipas shërbimit",
+      "service": "Shërbimi",
+      "packageNote": "Një paketë ndahet mes shërbimeve të saj sipas çmimeve.",
+      "cohorts": "Grupet e klientëve",
+      "cohortsNote": "Çdo rresht janë klientët puna e parë e të cilëve ishte në atë muaj. Çdo qelizë është pjesa e tyre me një punë të përfunduar aq muaj më vonë.",
+      "newPros": "Koha deri te puna e parë",
+      "noNewPros": "Asnjë profesionist nuk u miratua në këtë periudhë.",
+      "pro": "Profesionisti",
+      "approved": "Miratuar",
+      "firstJobDone": "Puna e parë",
+      "daysHeader": "Ditë",
+      "noJobYet": "Ende pa punë"
+    },
+    "savedViews": {
+      "label": "Pamjet e ruajtura",
+      "title": "Pamjet e ruajtura:",
+      "none": "Ende asnjë",
+      "remove": "Hiq pamjen e ruajtur {{name}}",
+      "save": "Ruaj këtë pamje",
+      "name": "Emri i pamjes",
+      "nameMissing": "Jepi një emër pamjes.",
+      "saveNow": "Ruaj"
+    },
+    "bulk": {
+      "label": "Veprime në grup",
+      "selected_one": "{{count}} i zgjedhur",
+      "selected_other": "{{count}} të zgjedhur",
+      "clear": "Pastro zgjedhjen",
+      "tooMany": "Zgjidh të shumtën {{max}} njëherësh.",
+      "keep": "Kthehu",
+      "sendNote": "Dërgoja këtë shënim çdo klienti",
+      "oneByOne": "Secili kontrollohet më vete. Ato që nuk mund të ndryshohen kapërcehen dhe do të shohësh pse.",
+      "result_one": "{{done}} nga {{count}} u krye.",
+      "result_other": "{{done}} nga {{count}} u kryen.",
+      "skipped": "{{name}} u kapërcye: {{reason}}",
+      "pickAll": "Zgjidh të gjitha të shfaqurat",
+      "pick": "Zgjidh {{name}}",
+      "restartSearch": "Rinis kërkimin",
+      "restartQuestion_one": "Të riniset kërkimi për një profesionist për {{count}} rezervim?",
+      "restartQuestion_other": "Të riniset kërkimi për një profesionist për {{count}} rezervime?",
+      "cancel": "Anulo rezervimet",
+      "cancelQuestion_one": "Të anulohet {{count}} rezervim? Klienti njoftohet dhe çdo bllokim në kartën e tij lirohet.",
+      "cancelQuestion_other": "Të anulohen {{count}} rezervime? Çdo klient njoftohet dhe çdo bllokim në kartën e tij lirohet.",
+      "pauseJobs": "Pezullo punët e reja",
+      "pauseQuestion_one": "Të pezullohen punët e reja për {{count}} profesionist? Ofertat e hapura tërhiqen.",
+      "pauseQuestion_other": "Të pezullohen punët e reja për {{count}} profesionistë? Ofertat e hapura tërhiqen.",
+      "resumeJobs": "Rifillo punët e reja",
+      "resumeQuestion_one": "Të marrë sërish punë të reja {{count}} profesionist?",
+      "resumeQuestion_other": "Të marrin sërish punë të reja {{count}} profesionistë?",
+      "noteMissing": "Shkruaj shënimin për ta dërguar, ose hiq shenjën te \"Dërgoja këtë shënim çdo klienti\"."
     }
   },
   "signUp": {
@@ -4570,5 +4693,23 @@
       "noFee": "Pa tarifë shërbimi."
     },
     "left": "Kanë mbetur {{amount}} në kartë"
+  },
+  "invoice": {
+    "title": "Faturë",
+    "download": "Shkarko faturën me TVSH",
+    "hint": "Fatura tregon TVSH-në dhe të dhënat e tua të faturës.",
+    "editDetails": "Të dhënat e faturës",
+    "detailsTitle": "Të dhënat e faturës",
+    "addressLines_one": "Përdor të shumtën {{count}} rresht për adresën.",
+    "addressLines_other": "Përdor të shumtën {{count}} rreshta për adresën.",
+    "name": "Emri në fatura",
+    "nameHint": "Një kompani ose një emër tjetër. Bosh do të thotë emri yt.",
+    "address": "Adresa e faturës",
+    "addressHint": "Bosh do të thotë adresa e rezervimit.",
+    "vatId": "Numri i TVSH-së",
+    "how": "Shkarko një faturë me TVSH nga fatura e një rezervimi të paguar. Këto të dhëna shtypen në faturat nga tani. Një faturë e lëshuar nuk ndryshon.",
+    "notYet": "Mund t’i ruash të dhënat tani. Faturat me TVSH do të shkarkohen së shpejti nga faturat e pagesës.",
+    "saved": "Të dhënat e faturës u ruajtën.",
+    "save": "Ruaj të dhënat e faturës"
   }
 }
