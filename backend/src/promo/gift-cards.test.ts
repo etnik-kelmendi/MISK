@@ -17,7 +17,7 @@ import {
 } from '../../test/helpers.js';
 import { generateGiftCode, MAX_GIFT_CENTS, MIN_GIFT_CENTS } from './promo-codes.js';
 
-/** D141: gift cards are promo codes for one trade, one use and a fixed amount. */
+/** D141: gift cards are promo codes for one trade and a fixed amount; D144: they keep what a booking does not use. */
 
 let t: TestContext;
 let market: Market;
@@ -56,17 +56,24 @@ const createCard = (body: Record<string, unknown>, cookie = admin) =>
 const check = (code: string, cookie = customer) =>
   call(t, 'POST', '/promo-codes/check', { cookie, body: { code, serviceIds: [market.mowing], size: 'M' } });
 
-async function freeSlot(cookie: string): Promise<string> {
+async function freeSlots(cookie: string): Promise<string[]> {
   const response = await call(t, 'GET', `/availability?serviceId=${market.mowing}&postcode=10115`, { cookie });
-  const free = (response.json().slots as { startsAt: string; available: boolean }[]).find((slot) => slot.available);
-  if (!free) throw new Error('No free slot');
-  return free.startsAt;
+  const free = (response.json().slots as { startsAt: string; available: boolean }[]).filter((slot) => slot.available);
+  if (free.length === 0) throw new Error('No free slot');
+  return free.map((slot) => slot.startsAt);
 }
 
-async function book(cookie: string, promoCode: string, serviceId = market.mowing) {
+async function book(cookie: string, promoCode: string, startsAt?: string) {
   return call(t, 'POST', '/bookings', {
     cookie,
-    body: { serviceId, size: 'M', address: '12 Linden Street', postcode: '10115', startsAt: await freeSlot(cookie), promoCode },
+    body: {
+      serviceId: market.mowing,
+      size: 'M',
+      address: '12 Linden Street',
+      postcode: '10115',
+      startsAt: startsAt ?? (await freeSlots(cookie))[0],
+      promoCode,
+    },
   });
 }
 
@@ -126,7 +133,7 @@ describe('the team makes gift cards in Settings', () => {
     expect(errorOf(await createCard({ expiresOn: '2020-01-01' }))).toBe('promo_expiry_past');
     const far = `${new Date().getUTCFullYear() + 4}-01-01`;
     expect(errorOf(await createCard({ expiresOn: far }))).toBe('gift_card_expiry_far');
-    // Always one use and a fixed amount.
+    // Always a fixed amount, spent until nothing is left (D144): the team sets no number of uses.
     expect(errorOf(await createCard({ usageLimit: 5 }))).toBe('validation_failed');
     expect(errorOf(await createCard({ kind: 'percent' }))).toBe('validation_failed');
   });
@@ -158,7 +165,6 @@ describe('the team makes gift cards in Settings', () => {
     const bad = (sql: string) => t.pool.query(sql);
     const base = `INSERT INTO promo_codes (code, kind, discount_kind, discount_value, expires_on, usage_limit, category_id)`;
     await expect(bad(`${base} VALUES ('DB-ONE', 'gift_card', 'amount', 500, current_date + 5, 1, NULL)`)).rejects.toThrow();
-    await expect(bad(`${base} VALUES ('DB-TWO', 'gift_card', 'amount', 500, current_date + 5, 2, '${gardening}')`)).rejects.toThrow();
     await expect(bad(`${base} VALUES ('DB-THREE', 'gift_card', 'percent', 5, current_date + 5, 1, '${gardening}')`)).rejects.toThrow();
     await expect(bad(`${base} VALUES ('DB-FOUR', 'promo', 'amount', 500, current_date + 5, 1, '${gardening}')`)).rejects.toThrow();
   });
@@ -180,11 +186,12 @@ describe('a customer uses a gift card on Review & pay', () => {
       kind: 'amount',
       value: 2500,
       discountCents: 2500,
+      balanceCents: 2500,
       categoryName: 'Gardening',
     });
-    // A card worth more than the job only gives the job price: the rest is not kept.
+    // A card worth more than the job gives the job price; the rest stays on it (D144).
     await createCard({ code: 'GIFT-BIG', value: 20_000 });
-    expect((await check('GIFT-BIG')).json().promo.discountCents).toBe(JOB);
+    expect((await check('GIFT-BIG')).json().promo).toMatchObject({ discountCents: JOB, balanceCents: 20_000 });
   });
 
   it('refuses a card for another trade, on check and on booking, and books nothing', async () => {
@@ -211,19 +218,48 @@ describe('a customer uses a gift card on Review & pay', () => {
     });
     expect([...t.fake.intents.values()][0]).toMatchObject({ amountCents: JOB + FEE - 2500, status: 'held' });
     const list = (await call(t, 'GET', '/admin/settings/promo-codes', { cookie: admin })).json().promoCodes;
-    expect(list[0]).toMatchObject({ type: 'gift_card', used: 1, status: 'used_up' });
-    // Sara used it; Tom is told it is used up.
+    expect(list[0]).toMatchObject({ type: 'gift_card', used: 1, balanceCents: 0, status: 'used_up' });
+    // Nothing is left: Sara and Tom are both told it is used up.
     const tom = await signIn(t, '+4915100000002', 'customer', 'Tom');
     expect(errorOf(await check('GIFT-GRDN', tom))).toBe('promo_used_up');
     expect(errorOf(await book(tom, 'GIFT-GRDN'))).toBe('promo_used_up');
-    expect(errorOf(await check('GIFT-GRDN'))).toBe('promo_already_used');
+    expect(errorOf(await check('GIFT-GRDN'))).toBe('promo_used_up');
   });
 
-  it('never lets two customers booking at once both use it', async () => {
+  it("keeps what a booking does not use for the next bookings, anyone's, until nothing is left (D144)", async () => {
+    await createCard({ code: 'GIFT-KEEP', value: 10_000 });
+    const first = (await book(customer, 'GIFT-KEEP')).json().booking;
+    expect(first).toMatchObject({ promoDiscountCents: JOB, totalCents: FEE });
+    const listed = async () => (await call(t, 'GET', '/admin/settings/promo-codes', { cookie: admin })).json().promoCodes[0];
+    expect(await listed()).toMatchObject({ used: 1, balanceCents: 10_000 - JOB, status: 'active' });
+    // The same customer may use the rest, and so may someone they gave the code to.
+    expect((await check('GIFT-KEEP')).json().promo).toMatchObject({ discountCents: JOB, balanceCents: 10_000 - JOB });
+    const tom = await signIn(t, '+4915100000002', 'customer', 'Tom');
+    expect((await book(tom, 'GIFT-KEEP')).json().booking).toMatchObject({ promoDiscountCents: JOB });
+    // €9.00 is left: the next booking takes only that, and then the card is used up.
+    const rest = 10_000 - 2 * JOB;
+    expect((await book(customer, 'GIFT-KEEP')).json().booking).toMatchObject({ promoDiscountCents: rest, totalCents: JOB + FEE - rest });
+    expect(await listed()).toMatchObject({ used: 3, balanceCents: 0, status: 'used_up' });
+    expect(errorOf(await check('GIFT-KEEP', tom))).toBe('promo_used_up');
+  });
+
+  it('never lets two customers booking at once spend the same part of it', async () => {
     await createCard({ code: 'GIFT-RACE' });
     const tom = await signIn(t, '+4915100000002', 'customer', 'Tom');
-    const [first, second] = await Promise.all([book(customer, 'GIFT-RACE'), book(tom, 'GIFT-RACE')]);
-    expect([first.statusCode, second.statusCode].sort()).toEqual([201, 409]);
+    const [one, two] = (await freeSlots(tom)).slice(0, 2) as [string, string];
+    const results = await Promise.all([book(customer, 'GIFT-RACE', one), book(tom, 'GIFT-RACE', two)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.map((r) => (r.statusCode === 409 ? errorOf(r) : 'booked')).sort()).toEqual(['booked', 'promo_used_up']);
+    // A card that covers more than one job: together the two bookings take exactly its amount.
+    await createCard({ code: 'GIFT-RACE-2', value: 6000 });
+    const lea = await signIn(t, '+4915100000003', 'customer', 'Lea');
+    const noah = await signIn(t, '+4915100000004', 'customer', 'Noah');
+    // Two different times, so only the card is shared.
+    const [later, latest] = (await freeSlots(lea)).slice(1, 3) as [string, string];
+    const both = await Promise.all([book(lea, 'GIFT-RACE-2', later), book(noah, 'GIFT-RACE-2', latest)]);
+    expect(both.map((r) => r.statusCode)).toEqual([201, 201]);
+    const taken = both.map((r) => r.json().booking.promoDiscountCents as number).sort((a, b) => a - b);
+    expect(taken).toEqual([6000 - JOB, JOB]);
   });
 
   it('gives the card back when the booking is cancelled with nothing charged', async () => {
@@ -234,7 +270,7 @@ describe('a customer uses a gift card on Review & pay', () => {
     expect((await call(t, 'POST', `/bookings/${id}/cancel`, { cookie: customer })).statusCode).toBe(200);
     expect((await check('GIFT-BACK', tom)).statusCode).toBe(200);
     const list = (await call(t, 'GET', '/admin/settings/promo-codes', { cookie: admin })).json().promoCodes;
-    expect(list[0]).toMatchObject({ used: 0, status: 'active' });
+    expect(list[0]).toMatchObject({ used: 0, balanceCents: 2500, status: 'active' });
   });
 
   it('lets referral credit come off after the card (D140)', async () => {

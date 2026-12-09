@@ -323,7 +323,7 @@ describe("the buyer's gift cards", () => {
     });
     const offer = (await call(t, 'GET', '/pro/offers', { cookie: pro })).json().offers[0] as { earningsCents: number };
     expect(offer.earningsCents).toBe(PRO_SHARE);
-    expect((await list()).map((row) => row.status)).toEqual(['used']);
+    expect((await list()).map((row) => [row.status, row.balanceCents])).toEqual([['used', 0]]);
     // Used up for everyone, and refused for another trade.
     expect(errorOf(await book(sara, card.code))).toBe('promo_used_up');
     const other = (await buy({ categoryId: market.plumbing })).json().giftCard;
@@ -341,6 +341,7 @@ describe("the buyer's gift cards", () => {
         code: card.code,
         trade: 'Gardening',
         amountCents: 2500,
+        balanceCents: 2500,
         status: 'not_used',
         recipientName: 'Mum',
         paidAt: expect.any(Date),
@@ -387,7 +388,26 @@ describe('the team refunds a bought gift card', () => {
     expect(errorOf(turnOn)).toBe('gift_card_not_paid');
   });
 
-  it('refuses a card someone used, and a code the team made', async () => {
+  it('gives back only what is left on a card a booking used part of (D144)', async () => {
+    await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
+    const card = (await buy({ amountCents: 10_000 })).json().giftCard;
+    expect((await book(sara, card.code)).json().booking).toMatchObject({ promoDiscountCents: JOB });
+    expect(await list()).toEqual([expect.objectContaining({ status: 'partly_used', balanceCents: 10_000 - JOB })]);
+    const promoId = await promoIdOf(card.id);
+    const listed = (await call(t, 'GET', '/admin/settings/promo-codes', { cookie: admin })).json().promoCodes;
+    expect(listed[0]).toMatchObject({ balanceCents: 10_000 - JOB, refundable: true });
+
+    expect((await refund(promoId)).statusCode).toBe(200);
+    const paid = (await t.pool.query<{ id: string }>('SELECT payment_intent_id AS id FROM gift_card_purchases')).rows[0]?.id ?? '';
+    expect(t.fake.intents.get(paid)).toMatchObject({ refundedCents: 10_000 - JOB });
+    expect(await list()).toEqual([expect.objectContaining({ status: 'refunded', balanceCents: 0 })]);
+    const log = (await call(t, 'GET', '/admin/activity', { cookie: admin })).json().activity as { action: string; details: object }[];
+    expect(log[0]).toMatchObject({ action: 'gift_card_refunded', details: { amount: 10_000 - JOB, cardAmount: 10_000 } });
+    // The booking that used part of it keeps its discount.
+    expect((await t.pool.query('SELECT promo_discount_cents AS cents FROM bookings')).rows[0]).toEqual({ cents: JOB });
+  });
+
+  it('refuses a card with nothing left, and a code the team made', async () => {
     await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     const card = (await buy()).json().giftCard;
     expect((await book(sara, card.code)).statusCode).toBe(201);

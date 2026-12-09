@@ -2818,7 +2818,7 @@
       "valueGift": "Amount in euros",
       "codeOptional": "Code (optional)",
       "codeOptionalHint": "Leave empty to get a code like GIFT-ABCD-EFGH.",
-      "giftRules": "A gift card takes its amount off one one-off booking in its trade, once: the first customer to use it uses it up. Any part of the amount a booking cannot take is not kept. MISK pays it: pros earn their share of the full price. A booking cancelled with nothing charged gives the card back.",
+      "giftRules": "A gift card pays for one-off bookings in its trade until its amount is spent: each booking takes what it can, the rest stays on the card for the next booking, whoever uses the code. MISK pays it: pros earn their share of the full price. A booking cancelled with nothing charged gives its part back.",
       "createGift": "Create gift card",
       "bought": "Bought by {{name}}, paid {{date}}",
       "refund": "Refund",
@@ -2827,7 +2827,8 @@
       "refundText": "{{amount}} goes back to the card {{name}} paid with, and the code stops working. This cannot be undone.",
       "refundConfirm": "Refund {{amount}}",
       "refunding": "Refunding…",
-      "refunded": "Gift card {{code}} refunded."
+      "refunded": "Gift card {{code}} refunded.",
+      "leftOf": "{{left}} left of {{amount}}"
     }
   },
   "signUp": {
@@ -4496,11 +4497,12 @@
     "title": "Gift card",
     "line": "Gift card {{code}}",
     "removeLabel": "Remove gift card {{code}}",
-    "applied": "Gift card of {{amount}} for {{trade}}: {{used}} off this booking. Any part of the card this booking cannot take is not kept."
+    "applied": "{{left}} left on this gift card for {{trade}}: {{used}} off this booking, {{after}} stays on the card for your next bookings.",
+    "appliedAll": "{{left}} left on this gift card for {{trade}}: {{used}} off this booking, which uses up the card."
   },
   "giftCards": {
     "title": "Gift cards",
-    "intro": "Give help at home. The code takes its amount off one booking in the service you choose.",
+    "intro": "Give help at home. The code pays for bookings in the service you choose until its amount is spent.",
     "buyTitle": "Buy a gift card",
     "trade": "Service",
     "amount": "Amount",
@@ -4537,7 +4539,7 @@
     "shareTitle": "A MISK gift card",
     "shareText": "A MISK gift card for {{trade}}, worth {{amount}}. Enter the code {{code}} under Promo code on Review & pay. Last day: {{date}}.",
     "lastDay": "Last day: {{date}}",
-    "howTo": "How to use it: book {{trade}} in the MISK app and enter the code under Promo code on Review & pay. It works once.",
+    "howTo": "How to use it: book {{trade}} in the MISK app and enter the code under Promo code on Review & pay. What a booking does not use stays on the card for the next one.",
     "buyAnother": "Buy another",
     "yours": "Your gift cards",
     "none": "You have not bought a gift card yet.",
@@ -4547,6 +4549,7 @@
       "pending": "Waiting for payment",
       "unpaid": "Not paid",
       "unused": "Not used",
+      "partly_used": "Partly used",
       "used": "Used",
       "expired": "Expired",
       "off": "Turned off",
@@ -4565,6 +4568,7 @@
       "refundedOn": "Refunded on {{date}}",
       "total": "Total paid",
       "noFee": "No service fee."
-    }
+    },
+    "left": "{{amount}} left on the card"
   }
 }

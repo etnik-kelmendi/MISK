@@ -5,7 +5,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction, type Queryable } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
 import type { EmailSender } from '../notifications/email.js';
-import { BOOKING_USES } from '../promo/promo-codes.js';
+import { spentSql } from '../promo/promo-codes.js';
 
 /**
  * "Download my data" (D100): a signed-in customer or pro asks for a copy of their own data, which is emailed to their
@@ -133,10 +133,12 @@ export async function buildUserData(db: Queryable, userId: string, timezone = 'U
   const giftCardsBought = (
     await db.query(
       `SELECT p.code, c.name AS trade, g.amount_cents AS "amountCents",
+      CASE WHEN g.status = 'refunded' THEN 0 ELSE GREATEST(0, g.amount_cents - ${spentSql('p.id')}) END AS "balanceCents",
       CASE WHEN g.status = 'refunded' THEN 'refunded'
-        WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) THEN 'used'
+        WHEN ${spentSql('p.id')} >= g.amount_cents THEN 'used'
         WHEN p.expires_on < (now() AT TIME ZONE $2)::date THEN 'expired'
-        WHEN g.status IN ('pending', 'failed') THEN 'waiting_for_payment' ELSE 'not_used' END AS status,
+        WHEN g.status IN ('pending', 'failed') THEN 'waiting_for_payment'
+        WHEN ${spentSql('p.id')} > 0 THEN 'partly_used' ELSE 'not_used' END AS status,
       g.recipient_name AS "recipientName", g.paid_at AS "paidAt", to_char(p.expires_on, 'YYYY-MM-DD') AS "lastDay"
     FROM gift_card_purchases g JOIN promo_codes p ON p.id = g.promo_code_id JOIN categories c ON c.id = g.category_id
     WHERE g.buyer_id = $1 AND g.status <> 'expired' ORDER BY g.created_at DESC LIMIT ${SECTION_LIMIT}`,

@@ -15,6 +15,7 @@ function card(overrides: Partial<GiftCard> = {}): GiftCard {
     categoryId: 'cat-garden',
     categoryName: 'Gardening',
     amountCents: 5000,
+    balanceCents: 5000,
     recipientName: 'Mum',
     message: null,
     status: 'unused',
@@ -175,8 +176,9 @@ describe('Gift cards (D142)', () => {
   it('lists the cards bought with their status, and a receipt for a paid one', async () => {
     const api = setUp([
       card({ id: 'g3', code: null, status: 'pending', recipientName: null, amountCents: 2500, expiresOn: null, paidAt: null }),
-      card({ id: 'g2', code: 'GIFT-USED-CARD', status: 'used', recipientName: 'Dad' }),
+      card({ id: 'g2', code: 'GIFT-USED-CARD', status: 'used', balanceCents: 0, recipientName: 'Dad' }),
       card({ id: 'g1', status: 'unused' }),
+      card({ id: 'g5', code: 'GIFT-HALF-USED', status: 'partly_used', balanceCents: 1250, recipientName: null }),
       card({ id: 'g0', code: 'GIFT-OLD0-CARD', status: 'expired', categoryName: 'Cleaning' }),
     ]);
     api.on('GET /gift-cards/g1/receipt', {
@@ -200,6 +202,8 @@ describe('Gift cards (D142)', () => {
       expect.stringMatching(/^Code once paid.*Gardening · €25.*Waiting for payment$/),
       expect.stringMatching(/^GIFT-USED-CARD.*For Dad.*Used/),
       expect.stringMatching(/^GIFT-ABCD-EFGH.*For Mum.*Last day: 8 Dec 2029.*Not used/),
+      // Part of it was used (D144): what is left, and its last day.
+      expect.stringMatching(/^GIFT-HALF-USED.*€12.50 left on the card.*Last day: 8 Dec 2029.*Partly used/),
       expect.stringMatching(/^GIFT-OLD0-CARD.*Cleaning.*Expired/),
     ]);
     expect(within(rows[0] as HTMLElement).queryByRole('button', { name: /Receipt/ })).not.toBeInTheDocument();

@@ -2818,7 +2818,7 @@
       "valueGift": "Shuma në euro",
       "codeOptional": "Kodi (opsional)",
       "codeOptionalHint": "Lëre bosh për të marrë një kod si GIFT-ABCD-EFGH.",
-      "giftRules": "Një kartë dhuratë e heq shumën e saj një herë nga një rezervim i vetëm në shërbimin e saj: klienti i parë që e përdor e shter. Pjesa që një rezervim nuk mund ta marrë nuk ruhet. E paguan MISK: profesionistët marrin pjesën e tyre nga çmimi i plotë. Një rezervim i anuluar pa pagesë e kthen kartën.",
+      "giftRules": "Një kartë dhuratë paguan rezervime të njëhershme në zanatin e saj derisa të harxhohet shuma: çdo rezervim merr sa mundet, pjesa tjetër mbetet në kartë për rezervimin e ardhshëm, kushdo që e përdor kodin. MISK e paguan: profesionistët fitojnë pjesën e tyre nga çmimi i plotë. Një rezervim i anuluar pa tarifim e kthen pjesën e vet.",
       "createGift": "Krijo kartën dhuratë",
       "bought": "Blerë nga {{name}}, paguar më {{date}}",
       "refund": "Rimburso",
@@ -2827,7 +2827,8 @@
       "refundText": "{{amount}} kthehen në kartën me të cilën pagoi {{name}}, dhe kodi nuk vlen më. Kjo nuk mund të zhbëhet.",
       "refundConfirm": "Rimburso {{amount}}",
       "refunding": "Duke rimbursuar…",
-      "refunded": "Karta dhuratë {{code}} u rimbursua."
+      "refunded": "Karta dhuratë {{code}} u rimbursua.",
+      "leftOf": "{{left}} të mbetura nga {{amount}}"
     }
   },
   "signUp": {
@@ -4496,11 +4497,12 @@
     "title": "Kartë dhuratë",
     "line": "Karta dhuratë {{code}}",
     "removeLabel": "Hiq kartën dhuratë {{code}}",
-    "applied": "Kartë dhuratë prej {{amount}} për {{trade}}: {{used}} zbritje për këtë rezervim. Pjesa që ky rezervim nuk mund ta marrë nuk ruhet."
+    "applied": "Kanë mbetur {{left}} në këtë kartë dhuratë për {{trade}}: {{used}} zbriten nga ky rezervim, {{after}} mbeten në kartë për rezervimet e tua të ardhshme.",
+    "appliedAll": "Kanë mbetur {{left}} në këtë kartë dhuratë për {{trade}}: {{used}} zbriten nga ky rezervim, me të cilin karta harxhohet."
   },
   "giftCards": {
     "title": "Kartat dhuratë",
-    "intro": "Dhuro ndihmë në shtëpi. Kodi e zbret shumën e tij nga një rezervim në shërbimin që zgjedh.",
+    "intro": "Dhuro ndihmë në shtëpi. Kodi paguan rezervime në shërbimin që zgjedh derisa të harxhohet shuma.",
     "buyTitle": "Bli një kartë dhuratë",
     "trade": "Shërbimi",
     "amount": "Shuma",
@@ -4537,7 +4539,7 @@
     "shareTitle": "Një kartë dhuratë MISK",
     "shareText": "Një kartë dhuratë MISK për {{trade}}, me vlerë {{amount}}. Shkruaj kodin {{code}} te Kodi promocional në „Rishiko dhe paguaj“. Dita e fundit: {{date}}.",
     "lastDay": "Dita e fundit: {{date}}",
-    "howTo": "Si përdoret: rezervo {{trade}} në aplikacionin MISK dhe shkruaj kodin te Kodi promocional në „Rishiko dhe paguaj“. Vlen një herë.",
+    "howTo": "Si përdoret: rezervo {{trade}} në aplikacionin MISK dhe shkruaj kodin te „Kodi promocional“ te „Rishiko dhe paguaj“. Ajo që një rezervim nuk e përdor mbetet në kartë për tjetrin.",
     "buyAnother": "Bli një tjetër",
     "yours": "Kartat e tua dhuratë",
     "none": "Ende nuk ke blerë asnjë kartë dhuratë.",
@@ -4547,6 +4549,7 @@
       "pending": "Pret pagesën",
       "unpaid": "E papaguar",
       "unused": "E papërdorur",
+      "partly_used": "Përdorur pjesërisht",
       "used": "E përdorur",
       "expired": "E skaduar",
       "off": "E çaktivizuar",
@@ -4565,6 +4568,7 @@
       "refundedOn": "Rimbursuar më {{date}}",
       "total": "Totali i paguar",
       "noFee": "Pa tarifë shërbimi."
-    }
+    },
+    "left": "Kanë mbetur {{amount}} në kartë"
   }
 }

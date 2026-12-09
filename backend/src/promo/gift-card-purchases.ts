@@ -10,15 +10,7 @@ import { uuidParams } from '../http.js';
 import { messages } from '../notifications/messages.js';
 import { enqueue } from '../notifications/outbox.js';
 import { logActivity } from '../settings/activity.js';
-import {
-  adminPromos,
-  BOOKING_USES,
-  generateGiftCode,
-  GIFT_CODE_TRIES,
-  MAX_GIFT_CENTS,
-  MAX_GIFT_YEARS,
-  MIN_GIFT_CENTS,
-} from './promo-codes.js';
+import { adminPromos, generateGiftCode, GIFT_CODE_TRIES, MAX_GIFT_CENTS, MAX_GIFT_YEARS, MIN_GIFT_CENTS, spentSql } from './promo-codes.js';
 
 /**
  * Customers buy gift cards in the app (D142). The card is a gift card promo code (D141), made turned off together with
@@ -57,9 +49,10 @@ export function cleanText(input: string | undefined, max: number, lineBreaks: bo
 
 /**
  * What the buyer sees of a card: 'pending' while the payment is under way, 'unpaid' when it never was (the card does
- * not exist), then 'unused', 'used', 'expired' (its last day passed), 'off' (the team turned it off) or 'refunded'.
+ * not exist), then 'unused', 'partly_used' (something is left, D144), 'used' (nothing is left), 'expired' (its last
+ * day passed), 'off' (the team turned it off) or 'refunded'.
  */
-export type GiftCardStatus = 'pending' | 'unpaid' | 'unused' | 'used' | 'expired' | 'off' | 'refunded';
+export type GiftCardStatus = 'pending' | 'unpaid' | 'unused' | 'partly_used' | 'used' | 'expired' | 'off' | 'refunded';
 
 interface PurchaseRow {
   id: string;
@@ -76,17 +69,18 @@ interface PurchaseRow {
   refundedAt: string | null;
   active: boolean;
   expired: boolean;
-  used: number;
+  /** What bookings took off the card (D144). */
+  spentCents: number;
 }
 
 function statusOf(row: PurchaseRow): GiftCardStatus {
   if (row.purchaseStatus === 'pending' || row.purchaseStatus === 'failed') return 'pending';
   if (row.purchaseStatus === 'expired') return 'unpaid';
   if (row.purchaseStatus === 'refunded') return 'refunded';
-  if (row.used > 0) return 'used';
+  if (row.spentCents >= row.amountCents) return 'used';
   if (row.expired) return 'expired';
   if (!row.active) return 'off';
-  return 'unused';
+  return row.spentCents > 0 ? 'partly_used' : 'unused';
 }
 
 /** A purchase as the buyer sees it; the code only once it is paid, as before that it is not a card. */
@@ -98,6 +92,8 @@ function view(row: PurchaseRow) {
     categoryId: row.categoryId,
     categoryName: row.categoryName,
     amountCents: row.amountCents,
+    // What is left on the card for bookings (D144); nothing once it was refunded.
+    balanceCents: paid && row.purchaseStatus !== 'refunded' ? Math.max(0, row.amountCents - row.spentCents) : 0,
     recipientName: row.recipientName,
     message: row.message,
     status: statusOf(row),
@@ -116,7 +112,7 @@ async function purchasesOf(db: Queryable, buyerId: string, timezone: string, id?
        g.recipient_name AS "recipientName", g.message, g.status AS "purchaseStatus",
        to_char(p.expires_on, 'YYYY-MM-DD') AS "expiresOn", g.created_at AS "createdAt", g.paid_at AS "paidAt",
        g.refunded_at AS "refundedAt", p.active, p.expires_on < (now() AT TIME ZONE $2)::date AS expired,
-       (SELECT count(*)::int FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) AS used
+       ${spentSql('p.id')} AS "spentCents"
      FROM gift_card_purchases g JOIN promo_codes p ON p.id = g.promo_code_id JOIN categories c ON c.id = g.category_id
      WHERE g.buyer_id = $1 AND ${id ? 'g.id = $3' : "g.status <> 'expired'"}
      ORDER BY g.created_at DESC
@@ -488,13 +484,10 @@ export async function giftCardRoutes(app: FastifyInstance, ctx: AppContext) {
         // Only a card a customer bought can be refunded; a code the team made answers like an unknown one.
         if (!purchase) throw notFound('promo_not_found');
         if (purchase.status !== 'paid' || !purchase.payment_intent_id) throw conflict('gift_card_not_refundable');
-        const uses = onlyRow(
-          await client.query<{ used: number }>(
-            `SELECT count(*)::int AS used FROM bookings b WHERE b.promo_code_id = $1 AND ${BOOKING_USES}`,
-            [request.params.id],
-          ),
-        );
-        if (uses.used > 0) throw conflict('gift_card_used');
+        // What is left on the card goes back; a card with nothing left cannot be refunded (D144).
+        const spent = onlyRow(await client.query<{ cents: number }>(`SELECT ${spentSql('$1')} AS cents`, [request.params.id])).cents;
+        const refundCents = purchase.amount_cents - spent;
+        if (refundCents <= 0) throw conflict('gift_card_used');
         await client.query('UPDATE promo_codes SET active = false, updated_at = now() WHERE id = $1', [request.params.id]);
         await client.query(`UPDATE gift_card_purchases SET status = 'refunded', refunded_at = now(), refunded_by = $2 WHERE id = $1`, [
           purchase.id,
@@ -504,9 +497,9 @@ export async function giftCardRoutes(app: FastifyInstance, ctx: AppContext) {
           adminId,
           area: 'fees',
           action: 'gift_card_refunded',
-          details: { code: purchase.code, amount: purchase.amount_cents, trade: purchase.trade },
+          details: { code: purchase.code, amount: refundCents, cardAmount: purchase.amount_cents, trade: purchase.trade },
         });
-        await enqueue(client, purchase.buyer_id, 'account', messages.giftCardRefunded(purchase.code, purchase.amount_cents), {
+        await enqueue(client, purchase.buyer_id, 'account', messages.giftCardRefunded(purchase.code, refundCents), {
           channels: { push: true, sms: false, email: false },
           link: GIFT_CARDS_LINK,
         });
@@ -514,7 +507,7 @@ export async function giftCardRoutes(app: FastifyInstance, ctx: AppContext) {
         // a retry after a lost answer refund once.
         try {
           await gateway.refund(purchase.payment_intent_id, {
-            amountCents: purchase.amount_cents,
+            amountCents: refundCents,
             idempotencyKey: `gift-card-refund-${purchase.id}`,
           });
         } catch (error) {

@@ -2491,20 +2491,53 @@ describe('Review & pay (D73)', () => {
   it('applies a gift card in the same field: its trade, the amount and the lower total (D141)', async () => {
     const api = setUp({});
     api.on('POST /promo-codes/check', {
-      body: { promo: { code: 'GIFT-ABCD-EFGH', type: 'gift_card', kind: 'amount', value: 2500, discountCents: 2500, categoryName: 'Gardening' } },
+      body: {
+        promo: {
+          code: 'GIFT-ABCD-EFGH',
+          type: 'gift_card',
+          kind: 'amount',
+          value: 2500,
+          discountCents: 2500,
+          balanceCents: 2500,
+          categoryName: 'Gardening',
+        },
+      },
     });
     await toReview();
     await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'gift-abcd-efgh{Enter}');
     const applied = await screen.findByRole('region', { name: 'Promo code' });
     expect(applied).toHaveTextContent('GIFT-ABCD-EFGH');
     expect(applied).toHaveTextContent('Gift card');
-    expect(applied).toHaveTextContent('Gift card of €25 for Gardening: €25 off this booking.');
-    expect(applied).toHaveTextContent('Any part of the card this booking cannot take is not kept.');
+    expect(applied).toHaveTextContent('€25 left on this gift card for Gardening: €25 off this booking, which uses up the card.');
     const price = screen.getByRole('region', { name: 'Price' });
     expect(within(price).getByText('Gift card GIFT-ABCD-EFGH').nextSibling).toHaveTextContent('−€25');
     expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€23.40');
     await user().click(screen.getByRole('button', { name: 'Book & pay €23.40' }));
     await waitFor(() => expect(api.bodies['POST /bookings']).toMatchObject({ promoCode: 'GIFT-ABCD-EFGH' }));
+  });
+
+  it('says what stays on a gift card worth more than the job (D144)', async () => {
+    const api = setUp({});
+    api.on('POST /promo-codes/check', {
+      body: {
+        promo: {
+          code: 'GIFT-BIG0-CARD',
+          type: 'gift_card',
+          kind: 'amount',
+          value: 10_000,
+          discountCents: 4550,
+          balanceCents: 7000,
+          categoryName: 'Gardening',
+        },
+      },
+    });
+    await toReview();
+    await user().type(screen.getByRole('textbox', { name: 'Promo code' }), 'GIFT-BIG0-CARD{Enter}');
+    const applied = await screen.findByRole('region', { name: 'Promo code' });
+    expect(applied).toHaveTextContent(
+      '€70 left on this gift card for Gardening: €45.50 off this booking, €24.50 stays on the card for your next bookings.',
+    );
+    expect(screen.getByRole('button', { name: 'Book & pay €2.90' })).toBeInTheDocument();
   });
 
   it('says a gift card is for another service, on the check and when booking (D141)', async () => {

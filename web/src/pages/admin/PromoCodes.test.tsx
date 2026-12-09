@@ -152,7 +152,7 @@ describe('Settings, Promo codes (D139)', () => {
     expect(within(form).queryByRole('textbox', { name: 'Usage limit' })).not.toBeInTheDocument();
     expect(within(form).queryByRole('radio', { name: '€ off' })).not.toBeInTheDocument();
     expect(within(form).getByLabelText('Last day')).not.toHaveValue('');
-    expect(within(form).getByText(/Any part of the amount a booking cannot take is not kept/)).toBeInTheDocument();
+    expect(within(form).getByText(/the rest stays on the card for the next booking/)).toBeInTheDocument();
 
     await user().click(within(form).getByRole('button', { name: 'Create gift card' }));
     expect(api.calls).not.toContain('POST /admin/settings/promo-codes');
@@ -189,8 +189,9 @@ describe('Settings, Promo codes (D139)', () => {
         kind: 'amount',
         value: 2500,
         usageLimit: 1,
-        used: 0,
-        discountGivenCents: 0,
+        used: 1,
+        balanceCents: 1000,
+        discountGivenCents: 1500,
         categoryId: 'cat-g',
         categoryName: 'Gardening',
       }),
@@ -202,7 +203,9 @@ describe('Settings, Promo codes (D139)', () => {
     expect(within(rows[0] as HTMLElement).getByText('Gift card')).toHaveClass('badge');
     expect(rows[0]).toHaveTextContent('Gardening');
     expect(rows[0]).toHaveTextContent('€25 off');
-    expect(rows[0]).toHaveTextContent('0 of 1');
+    // What is left of it, not a number of uses (D144).
+    expect(rows[0]).toHaveTextContent('€10 left of €25');
+    expect(rows[0]).not.toHaveTextContent('1 of 1');
     // A promo code has no badge.
     expect(within(rows[1] as HTMLElement).queryByText('Gift card')).not.toBeInTheDocument();
   });

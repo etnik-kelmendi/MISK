@@ -55,6 +55,8 @@ export interface PromoCode {
   type: CodeType;
   /** The trade a gift card is for; null for a promo code. */
   categoryId: string | null;
+  /** What is left on a gift card (D144): its amount less what bookings took; null for a promo code. */
+  balanceCents: number | null;
 }
 
 /** "summer-10 " → "SUMMER-10": codes are matched without regard to case or surrounding spaces. */
@@ -74,10 +76,16 @@ export function generateGiftCode(): string {
 
 /**
  * The discount a code gives on a job: a percentage of the job price rounded to the cent, or a fixed amount, never more
- * than the job price and never so much that less than €0.50 is left to pay with the service fee.
+ * than the job price and never so much that less than €0.50 is left to pay with the service fee. A gift card gives at
+ * most what is left on it (D144); the rest stays on the card for the next booking.
  */
-export function discountFor(promo: Pick<PromoCode, 'kind' | 'value'>, jobCents: number, feeCents: number): number {
-  const raw = promo.kind === 'percent' ? Math.round((jobCents * promo.value) / 100) : promo.value;
+export function discountFor(
+  promo: Pick<PromoCode, 'kind' | 'value'> & { balanceCents?: number | null },
+  jobCents: number,
+  feeCents: number,
+): number {
+  const full = promo.kind === 'percent' ? Math.round((jobCents * promo.value) / 100) : promo.value;
+  const raw = promo.balanceCents === null || promo.balanceCents === undefined ? full : Math.min(full, promo.balanceCents);
   const most = Math.min(jobCents, jobCents + feeCents - MIN_CHARGE_CENTS);
   return Math.max(0, Math.min(raw, most));
 }
@@ -88,12 +96,16 @@ export function discountFor(promo: Pick<PromoCode, 'kind' | 'value'>, jobCents: 
  */
 export const BOOKING_USES = `NOT (b.status = 'cancelled' AND b.payment_status <> 'captured')`;
 
+/** What the bookings that count took off a code (D144): for a gift card, the part of its amount already spent. */
+export const spentSql = (promoId: string) =>
+  `(SELECT COALESCE(sum(b.promo_discount_cents), 0)::int FROM bookings b WHERE b.promo_code_id = ${promoId} AND ${BOOKING_USES})`;
+
 const PROMO_COLUMNS = `p.id, p.code, p.discount_kind AS kind, p.discount_value AS value, to_char(p.expires_on, 'YYYY-MM-DD') AS "expiresOn",
   p.usage_limit AS "usageLimit", p.active, p.kind AS type, p.category_id AS "categoryId"`;
 
 /**
  * The code a customer may use now, or the reason they may not. Inside a transaction it locks the code first, so two
- * customers booking at once cannot both take its last use.
+ * customers booking at once cannot both take its last use, nor both spend the same part of a gift card (D144).
  */
 export async function usablePromo(
   db: Queryable,
@@ -114,14 +126,22 @@ export async function usablePromo(
   if (promo.type === 'gift_card' && input.categoryId !== undefined && promo.categoryId !== input.categoryId) {
     throw conflict('promo_wrong_trade');
   }
-  const uses = await db.query<{ total: number; mine: number }>(
-    `SELECT count(*)::int AS total, count(*) FILTER (WHERE b.customer_id = $2)::int AS mine
-     FROM bookings b WHERE b.promo_code_id = $1 AND ${BOOKING_USES}`,
-    [promo.id, input.customerId],
-  );
-  const { total, mine } = onlyRow(uses);
-  if (mine > 0) throw conflict('promo_already_used');
-  if (total >= promo.usageLimit) throw conflict('promo_used_up');
+  let balanceCents: number | null = null;
+  if (promo.type === 'gift_card') {
+    // A gift card pays for bookings, anyone's, until its amount is spent (D144).
+    const spent = onlyRow(await db.query<{ cents: number }>(`SELECT ${spentSql('$1')} AS cents`, [promo.id])).cents;
+    balanceCents = Math.max(0, promo.value - spent);
+    if (balanceCents === 0) throw conflict('promo_used_up');
+  } else {
+    const uses = await db.query<{ total: number; mine: number }>(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE b.customer_id = $2)::int AS mine
+       FROM bookings b WHERE b.promo_code_id = $1 AND ${BOOKING_USES}`,
+      [promo.id, input.customerId],
+    );
+    const { total, mine } = onlyRow(uses);
+    if (mine > 0) throw conflict('promo_already_used');
+    if (total >= promo.usageLimit) throw conflict('promo_used_up');
+  }
   return {
     id: promo.id,
     code: promo.code,
@@ -132,6 +152,7 @@ export async function usablePromo(
     active: promo.active,
     type: promo.type,
     categoryId: promo.categoryId,
+    balanceCents,
   };
 }
 
@@ -144,8 +165,10 @@ async function countCheck(db: Queryable, customerId: string): Promise<void> {
 /** 'refunded': a gift card a customer bought whose money the team gave back (D142). */
 export type PromoStatus = 'active' | 'off' | 'expired' | 'used_up' | 'refunded';
 
-interface AdminPromoRow extends PromoCode {
+interface AdminPromoRow extends Omit<PromoCode, 'balanceCents'> {
   used: number;
+  /** What bookings that count took off the code. */
+  spentCents: number;
   expired: boolean;
   discountGivenCents: number;
   createdAt: string;
@@ -158,11 +181,14 @@ interface AdminPromoRow extends PromoCode {
   paidAt: string | null;
 }
 
-function statusOf(row: Pick<AdminPromoRow, 'active' | 'expired' | 'used' | 'usageLimit' | 'purchaseStatus'>): PromoStatus {
+function statusOf(
+  row: Pick<AdminPromoRow, 'active' | 'expired' | 'used' | 'usageLimit' | 'purchaseStatus' | 'type' | 'value' | 'spentCents'>,
+): PromoStatus {
   if (row.purchaseStatus === 'refunded') return 'refunded';
   if (!row.active) return 'off';
   if (row.expired) return 'expired';
-  if (row.used >= row.usageLimit) return 'used_up';
+  // A gift card is used up once nothing is left on it (D144); a promo code once its uses are taken.
+  if (row.type === 'gift_card' ? row.spentCents >= row.value : row.used >= row.usageLimit) return 'used_up';
   return 'active';
 }
 
@@ -175,6 +201,7 @@ export async function adminPromos(db: Queryable, timezone: string, id?: string) 
     `SELECT ${PROMO_COLUMNS}, p.created_at AS "createdAt",
        p.expires_on < (now() AT TIME ZONE $1)::date AS expired,
        (SELECT count(*)::int FROM bookings b WHERE b.promo_code_id = p.id AND ${BOOKING_USES}) AS used,
+       ${spentSql('p.id')} AS "spentCents",
        (SELECT COALESCE(sum(b.promo_discount_cents), 0)::int FROM bookings b
          WHERE b.promo_code_id = p.id AND b.payment_status = 'captured') AS "discountGivenCents",
        COALESCE(NULLIF(concat_ws(' ', u.first_name, u.last_name), ''), u.email, u.username) AS "createdBy",
@@ -186,13 +213,18 @@ export async function adminPromos(db: Queryable, timezone: string, id?: string) 
      ORDER BY p.created_at DESC, p.code`,
     id ? [timezone, id] : [timezone],
   );
-  return rows.rows.map(({ expired, ...row }) => ({
-    ...row,
-    status: statusOf({ ...row, expired }),
-    bought: row.purchaseStatus !== null,
-    // Only a bought card nobody has used can be refunded (D142).
-    refundable: row.purchaseStatus === 'paid' && row.used === 0,
-  }));
+  return rows.rows.map(({ expired, spentCents, ...row }) => {
+    // What is left on a gift card (D144); a refunded card has nothing left.
+    const balanceCents = row.type === 'gift_card' && row.purchaseStatus !== 'refunded' ? Math.max(0, row.value - spentCents) : null;
+    return {
+      ...row,
+      balanceCents,
+      status: statusOf({ ...row, expired, spentCents }),
+      bought: row.purchaseStatus !== null,
+      // A bought card can be refunded while something is left on it: that part goes back (D142, D144).
+      refundable: row.purchaseStatus === 'paid' && (balanceCents ?? 0) > 0,
+    };
+  });
 }
 
 interface CheckBody {
@@ -273,6 +305,8 @@ export async function promoCodeRoutes(app: FastifyInstance, ctx: AppContext) {
           kind: promo.kind,
           value: promo.value,
           discountCents: discountFor(promo, jobCents, fee),
+          // What is left on a gift card before this booking (D144); null for a promo code.
+          balanceCents: promo.balanceCents,
           // The trade a gift card is for, so Review & pay can name it.
           categoryName: promo.type === 'gift_card' ? (list[0]?.categoryName ?? null) : null,
         },

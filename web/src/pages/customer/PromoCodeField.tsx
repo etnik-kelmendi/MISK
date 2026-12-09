@@ -58,6 +58,9 @@ export function PromoCodeField({
 
   if (applied) {
     const gift = applied.type === 'gift_card';
+    // What is on the card now, and what stays on it after this booking (D144).
+    const balance = applied.balanceCents ?? applied.value;
+    const after = Math.max(0, balance - applied.discountCents);
     return (
       <section className="card promo-applied" aria-label={t('promo.title')}>
         <p className="row">
@@ -67,10 +70,11 @@ export function PromoCodeField({
             {gift && <span className="badge g">{t('giftCard.title')}</span>}
             <span className="small muted block">
               {gift
-                ? t('giftCard.applied', {
-                    amount: euro(applied.value),
+                ? t(after > 0 ? 'giftCard.applied' : 'giftCard.appliedAll', {
+                    left: euro(balance),
                     trade: applied.categoryName ?? '',
                     used: euro(applied.discountCents),
+                    after: euro(after),
                   })
                 : applied.kind === 'percent'
                   ? t('promo.percentOff', { pct: applied.value, amount: euro(applied.discountCents) })

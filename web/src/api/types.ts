@@ -341,6 +341,8 @@ export interface PromoCheck {
   /** Percent, or cents for a fixed amount. */
   value: number;
   discountCents: number;
+  /** What is left on a gift card before this booking (D144); null for a promo code. */
+  balanceCents?: number | null;
   /** The trade a gift card is for. */
   categoryName?: string | null;
 }
@@ -363,6 +365,8 @@ export interface AdminPromoCode {
   usageLimit: number;
   /** Bookings that used it, except those cancelled with nothing charged. */
   used: number;
+  /** What is left on a gift card (D144); null for a promo code. */
+  balanceCents?: number | null;
   /** What it took off bookings that were charged. */
   discountGivenCents: number;
   active: boolean;
@@ -380,7 +384,8 @@ export interface AdminPromoCode {
  * A gift card the customer bought (D142): 'pending' while the payment is under way, 'unpaid' when it never was, then
  * 'unused', 'used', 'expired' (its last day passed), 'off' (MISK turned it off) or 'refunded'.
  */
-export type GiftCardStatus = 'pending' | 'unpaid' | 'unused' | 'used' | 'expired' | 'off' | 'refunded';
+/** 'partly_used': bookings took part of it and the rest is still on it (D144). */
+export type GiftCardStatus = 'pending' | 'unpaid' | 'unused' | 'partly_used' | 'used' | 'expired' | 'off' | 'refunded';
 
 export interface GiftCard {
   id: string;
@@ -389,6 +394,8 @@ export interface GiftCard {
   categoryId: string;
   categoryName: string;
   amountCents: number;
+  /** What is left on it for bookings (D144). */
+  balanceCents: number;
   recipientName: string | null;
   message: string | null;
   status: GiftCardStatus;

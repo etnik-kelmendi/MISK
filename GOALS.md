@@ -198,6 +198,23 @@ flowchart TD
     Dis -. "hidden until the next completed booking" .-> Calc
 ```
 
+## Gift card balance (D144)
+
+Goal: a gift card keeps what a booking does not use, so a €100 card pays for several jobs.
+
+Success criteria: each booking takes at most what is left (and the usual limits); the rest is shown and stays on the
+card for anyone with the code; two bookings at once never spend the same euros; a cancellation with nothing charged
+gives its part back; the team refunds only what is left; Review & pay, Settings and the buyer's list show the balance.
+
+```mermaid
+flowchart LR
+    A["Card €100"] -->|"booking 1 takes €45.50"| B["€54.50 left"]
+    B -->|"booking 2 takes €45.50"| C["€9 left"]
+    C -->|"booking 3 takes €9"| D["Used up"]
+    B -.->|"booking 1 cancelled, nothing charged"| A
+    C -.->|"team refund"| R["€9 back to the buyer, card off"]
+```
+
 ## Goals and dependencies
 
 ```mermaid

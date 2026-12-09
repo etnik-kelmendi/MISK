@@ -2818,7 +2818,7 @@
       "valueGift": "Betrag in Euro",
       "codeOptional": "Code (optional)",
       "codeOptionalHint": "Leer lassen, um einen Code wie GIFT-ABCD-EFGH zu erhalten.",
-      "giftRules": "Ein Geschenkgutschein zieht seinen Betrag einmal von einer einzelnen Buchung in seinem Gewerk ab: Wer ihn als Erstes einlöst, verbraucht ihn. Was eine Buchung nicht aufnehmen kann, verfällt. MISK trägt den Betrag: Profis erhalten ihren Anteil am vollen Preis. Eine Buchung, die ohne Belastung storniert wird, gibt den Gutschein zurück.",
+      "giftRules": "Ein Geschenkgutschein bezahlt einmalige Buchungen in seinem Gewerk, bis sein Betrag aufgebraucht ist: Jede Buchung nimmt, was sie kann, der Rest bleibt für die nächste Buchung auf dem Gutschein, egal wer den Code nutzt. MISK zahlt ihn: Profis verdienen ihren Anteil am vollen Preis. Eine Buchung, die ohne Belastung storniert wird, gibt ihren Teil zurück.",
       "createGift": "Geschenkgutschein erstellen",
       "bought": "Gekauft von {{name}}, bezahlt am {{date}}",
       "refund": "Erstatten",
@@ -2827,7 +2827,8 @@
       "refundText": "{{amount}} gehen zurück auf die Karte, mit der {{name}} bezahlt hat, und der Code gilt nicht mehr. Das kann nicht rückgängig gemacht werden.",
       "refundConfirm": "{{amount}} erstatten",
       "refunding": "Wird erstattet…",
-      "refunded": "Geschenkgutschein {{code}} erstattet."
+      "refunded": "Geschenkgutschein {{code}} erstattet.",
+      "leftOf": "{{left}} von {{amount}} übrig"
     }
   },
   "signUp": {
@@ -4496,11 +4497,12 @@
     "title": "Geschenkgutschein",
     "line": "Geschenkgutschein {{code}}",
     "removeLabel": "Geschenkgutschein {{code}} entfernen",
-    "applied": "Geschenkgutschein über {{amount}} für {{trade}}: {{used}} Abzug bei dieser Buchung. Was diese Buchung nicht aufnehmen kann, verfällt."
+    "applied": "Noch {{left}} auf diesem Geschenkgutschein für {{trade}}: {{used}} werden von dieser Buchung abgezogen, {{after}} bleiben für deine nächsten Buchungen auf dem Gutschein.",
+    "appliedAll": "Noch {{left}} auf diesem Geschenkgutschein für {{trade}}: {{used}} werden von dieser Buchung abgezogen, damit ist der Gutschein aufgebraucht."
   },
   "giftCards": {
     "title": "Geschenkgutscheine",
-    "intro": "Verschenke Hilfe zu Hause. Der Code zieht seinen Betrag von einer Buchung in dem Service ab, den du wählst.",
+    "intro": "Schenke Hilfe zu Hause. Der Code bezahlt Buchungen im gewählten Bereich, bis sein Betrag aufgebraucht ist.",
     "buyTitle": "Geschenkgutschein kaufen",
     "trade": "Service",
     "amount": "Betrag",
@@ -4537,7 +4539,7 @@
     "shareTitle": "Ein MISK-Geschenkgutschein",
     "shareText": "Ein MISK-Geschenkgutschein für {{trade}} über {{amount}}. Gib den Code {{code}} bei „Prüfen & bezahlen“ unter Gutscheincode ein. Letzter Tag: {{date}}.",
     "lastDay": "Letzter Tag: {{date}}",
-    "howTo": "So wird er eingelöst: {{trade}} in der MISK-App buchen und den Code bei „Prüfen & bezahlen“ unter Gutscheincode eingeben. Er gilt einmal.",
+    "howTo": "So wird er eingelöst: {{trade}} in der MISK-App buchen und den Code bei „Prüfen & bezahlen“ unter Gutscheincode eingeben. Was eine Buchung nicht braucht, bleibt für die nächste auf dem Gutschein.",
     "buyAnother": "Noch einen kaufen",
     "yours": "Deine Geschenkgutscheine",
     "none": "Du hast noch keinen Geschenkgutschein gekauft.",
@@ -4547,6 +4549,7 @@
       "pending": "Wartet auf Zahlung",
       "unpaid": "Nicht bezahlt",
       "unused": "Nicht genutzt",
+      "partly_used": "Teilweise genutzt",
       "used": "Genutzt",
       "expired": "Abgelaufen",
       "off": "Ausgeschaltet",
@@ -4565,6 +4568,7 @@
       "refundedOn": "Erstattet am {{date}}",
       "total": "Bezahlt",
       "noFee": "Keine Servicegebühr."
-    }
+    },
+    "left": "Noch {{amount}} auf dem Gutschein"
   }
 }

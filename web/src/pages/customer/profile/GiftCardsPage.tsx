@@ -41,6 +41,7 @@ const STATUS_BADGE: Record<GiftCardStatus, string> = {
   pending: 'a',
   unpaid: 'grey',
   unused: 'g',
+  partly_used: 'g',
   used: 'grey',
   expired: 'grey',
   off: 'grey',
@@ -516,7 +517,8 @@ function CardList({ cards, onReceipt }: { cards: GiftCard[]; onReceipt: (id: str
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            {card.expiresOn && card.status === 'unused' && (
+            {card.status === 'partly_used' && <p className="small">{t('giftCards.left', { amount: euro(card.balanceCents) })}</p>}
+            {card.expiresOn && (card.status === 'unused' || card.status === 'partly_used') && (
               <p className="tiny muted">{t('giftCards.lastDay', { date: longDate(card.expiresOn, timezone) })}</p>
             )}
           </div>

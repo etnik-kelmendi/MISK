@@ -355,7 +355,10 @@ function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: (code: 
       <td>{discountText(code, t)}</td>
       <td>{longDate(code.expiresOn, timezone)}</td>
       <td>
-        {t('admin.promo.usedOf', { used: code.used, limit: code.usageLimit })}
+        {/* A gift card is spent until nothing is left (D144); a promo code has a number of uses. */}
+        {code.type === 'gift_card' && code.balanceCents !== null && code.balanceCents !== undefined
+          ? t('admin.promo.leftOf', { left: euro(code.balanceCents), amount: euro(code.value) })
+          : t('admin.promo.usedOf', { used: code.used, limit: code.usageLimit })}
         {code.discountGivenCents > 0 && (
           <span className="tiny muted block">{t('admin.promo.given', { amount: euro(code.discountGivenCents) })}</span>
         )}
