@@ -132,6 +132,9 @@ export async function loadReports(pool: Pool, timezone: string, months: number, 
          SELECT bs.name, CASE WHEN sum(bs.price_cents) OVER () = 0 THEN 1.0 / count(*) OVER ()
                               ELSE bs.price_cents::numeric / sum(bs.price_cents) OVER () END AS share
          FROM booking_services bs WHERE bs.booking_id = d.id
+         UNION ALL
+         -- A single-service booking may have no service rows (as job-tasks.ts allows): it is its own service.
+         SELECT b.service_name, 1.0 WHERE NOT EXISTS (SELECT 1 FROM booking_services x WHERE x.booking_id = d.id)
        ) s
        GROUP BY s.name, cat.name ORDER BY gross DESC, s.name LIMIT ${LISTED_ROWS}`,
       range,

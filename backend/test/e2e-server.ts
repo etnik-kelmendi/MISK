@@ -42,6 +42,9 @@ const config = loadConfig({
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+  // Sign in with Google or Apple (D147), so the preview can show the buttons; the Apple page is the preview's own.
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID,
 });
 const smtp = config.smtp ? createSmtpSender(config.smtp) : null;
 const pool = new pg.Pool({ connectionString: config.databaseUrl });

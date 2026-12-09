@@ -47,6 +47,8 @@ async function job(input: {
   discountCents?: number;
   payoutCents?: number;
   status?: 'completed' | 'cancelled';
+  /** Like bookings from before packages (and the demo data): no booking_services rows. */
+  noServiceRows?: boolean;
 }): Promise<string> {
   const price = input.services.reduce((sum, s) => sum + s.priceCents, 0);
   const first = input.services[0];
@@ -69,7 +71,7 @@ async function job(input: {
     ],
   );
   const id = booking.rows[0]?.id ?? '';
-  for (const [position, service] of input.services.entries()) {
+  for (const [position, service] of input.noServiceRows ? [] : input.services.entries()) {
     await t.pool.query(
       `INSERT INTO booking_services (booking_id, position, service_id, name, price_cents, duration_minutes)
        SELECT $1, $2, s.id, s.name, $3, s.duration_minutes FROM services s WHERE s.id = $4`,
@@ -139,6 +141,22 @@ describe('GET /admin/overview/reports', () => {
       { service: 'Lawn mowing', trade: 'Gardening', jobs: 2, grossCents: 6979, miskCents: 1239 },
       { service: 'Leak repair', trade: 'Plumbing', jobs: 1, grossCents: 6190, miskCents: 1352 },
       { service: 'Hedge trimming', trade: 'Gardening', jobs: 1, grossCents: 4101, miskCents: 411 },
+    ]);
+  });
+
+  it('counts a booking without service rows under its own service', async () => {
+    const { proId } = await approvedPro(t, '+4915100000099', { trades: [market.plumbing] });
+    await job({
+      customerId: await customer(),
+      proId,
+      daysAgo: 2,
+      services: [{ id: market.leak, priceCents: 5900 }],
+      payoutCents: 4838,
+      noServiceRows: true,
+    });
+    const admin = await signInAdmin(t);
+    expect((await reports(admin)).services).toEqual([
+      { service: 'Leak repair', trade: 'Plumbing', jobs: 1, grossCents: 6190, miskCents: 1352 },
     ]);
   });
 
