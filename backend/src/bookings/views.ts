@@ -2,6 +2,7 @@ import { proShareCents } from '../catalogue/pricing.js';
 import type { Queryable } from '../db.js';
 import { nextPayoutDate, type PayoutInterval } from '../payments/payouts.js';
 import { marketToday } from '../pros/checks.js';
+import { ISSUE_OPEN } from '../support/issues.js';
 import { FREE_CANCEL_LATE_MINUTES, loadArrival } from './arrival.js';
 import { loadCustomerProfile } from './customer-profile.js';
 import { loadTasks } from './job-tasks.js';
@@ -168,7 +169,15 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     // The job's checklist (D86).
     loadTasks(db, bookingId),
     // Problems the pro reported on site (D86), newest first.
-    db.query<{ id: string; proId: string; proName: string | null; reason: string; details: string | null; createdAt: Date; resolvedAt: Date | null }>(
+    db.query<{
+      id: string;
+      proId: string;
+      proName: string | null;
+      reason: string;
+      details: string | null;
+      createdAt: Date;
+      resolvedAt: Date | null;
+    }>(
       `SELECT i.id, i.pro_id AS "proId", u.first_name AS "proName", i.reason, i.details, i.created_at AS "createdAt",
          i.resolved_at AS "resolvedAt"
        FROM booking_issues i JOIN users u ON u.id = i.pro_id WHERE i.booking_id = $1 ORDER BY i.created_at DESC`,
@@ -180,8 +189,10 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
       [bookingId],
     ),
     // The reported-issue conversations of this booking (D126): each person opens their own from the booking.
-    db.query<{ id: string; userId: string }>(
-      `SELECT id, user_id AS "userId" FROM support_conversations WHERE booking_id = $1 AND kind = 'issue'`,
+    // The team sees them all, open ones first and then the newest (D151).
+    db.query<{ id: string; userId: string; reporter: 'customer' | 'pro'; open: boolean }>(
+      `SELECT c.id, c.user_id AS "userId", c.reporter, ${ISSUE_OPEN} AS open FROM support_conversations c
+       WHERE c.booking_id = $1 AND c.kind = 'issue' ORDER BY (${ISSUE_OPEN}) DESC, c.last_message_at DESC, c.id`,
       [bookingId],
     ),
   ]);
@@ -239,16 +250,18 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     // Who funds a line is between the pro and MISK; the customer sees only what they pay.
     extras:
       viewer === 'customer'
-        ? extras.rows.filter((extra) => extra.fundedBy === 'customer').map((extra) => ({
-            id: extra.id,
-            description: extra.description,
-            priceCents: extra.priceCents,
-            durationMinutes: extra.durationMinutes,
-            status: extra.status,
-            createdAt: extra.createdAt,
-            kind: extra.kind,
-            waitingMinutes: extra.waitingMinutes,
-          }))
+        ? extras.rows
+            .filter((extra) => extra.fundedBy === 'customer')
+            .map((extra) => ({
+              id: extra.id,
+              description: extra.description,
+              priceCents: extra.priceCents,
+              durationMinutes: extra.durationMinutes,
+              status: extra.status,
+              createdAt: extra.createdAt,
+              kind: extra.kind,
+              waitingMinutes: extra.waitingMinutes,
+            }))
         : extras.rows,
     rating: rating.rows[0] ?? null,
     tasks,
@@ -282,8 +295,7 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     const payoutOn = releasedAt ? nextPayoutDate(interval, marketToday(timezone, releasedAt)) : null;
     const issueOpen = openIssue && ['accepted', 'on_the_way', 'working'].includes(b.status) ? openIssue : null;
     const leaveAt = issueOpen && ['accepted', 'on_the_way'].includes(b.status) ? leaveAllowedAt(issueOpen) : null;
-    const ratingWindowOpen =
-      b.completedAt !== null && b.completedAt.getTime() > Date.now() - CUSTOMER_RATING_DAYS * 24 * 3600 * 1000;
+    const ratingWindowOpen = b.completedAt !== null && b.completedAt.getTime() > Date.now() - CUSTOMER_RATING_DAYS * 24 * 3600 * 1000;
     return {
       ...base,
       customer: {
@@ -441,5 +453,11 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     // Changes made from Support, Reported issues (D126), shown read-only with the booking.
     refundedCents: b.refundedCents,
     paymentOnHold: b.paymentOnHold,
+    // Where the team goes to the reported problem (D151): every issue conversation of the booking.
+    issueConversations: issueChats.rows.map((chat) => ({
+      id: chat.id,
+      reportedBy: chat.reporter,
+      open: chat.open,
+    })),
   };
 }

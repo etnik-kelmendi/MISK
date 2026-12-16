@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import type { AppContext } from '../context.js';
+import { badRequest } from '../errors.js';
 
 /**
  * Revenue and cohort reports for the control panel (D145). They sit under the Overview (/admin/overview/reports), so
@@ -11,6 +12,8 @@ import type { AppContext } from '../context.js';
  */
 export const REPORT_MONTHS = ['1', '3', '6', '12'] as const;
 export type ReportMonths = (typeof REPORT_MONTHS)[number];
+/** A custom range may cover at most this many days, both ends included (D149). */
+export const MAX_RANGE_DAYS = 731;
 /** Pros listed under "Time to first job", newest approval first; the median counts all of them. */
 export const LISTED_NEW_PROS = 50;
 /** Areas and services listed, highest revenue first; the totals count all of them. */
@@ -86,15 +89,76 @@ const money = (row: { jobs: number; gross: string | number; misk: string | numbe
   miskCents: Number(row.misk),
 });
 
-export async function loadReports(pool: Pool, timezone: string, months: number, now: Date = new Date()) {
-  const until = now;
-  const window = await pool.query<{ since: Date; firstMonth: string; thisMonth: string }>(
-    `SELECT $1::timestamptz - make_interval(months => $2) AS since,
-       to_char(date_trunc('month', $1::timestamptz AT TIME ZONE $3) - make_interval(months => $2 - 1), 'YYYY-MM') AS "firstMonth",
-       to_char($1::timestamptz AT TIME ZONE $3, 'YYYY-MM') AS "thisMonth"`,
-    [until, months, timezone],
+/** The time window every report uses: finished between `since` and `until`, cohorts from `firstMonth` to `lastMonth`. */
+export interface ReportPeriod {
+  since: Date;
+  until: Date;
+  /** YYYY-MM in the market time zone. */
+  firstMonth: string;
+  lastMonth: string;
+  /** The preset behind the period, or null for a custom range. */
+  months: number | null;
+  /** The custom range's first and last day (YYYY-MM-DD, both included), or null for a preset. */
+  from: string | null;
+  to: string | null;
+}
+
+export interface ReportQuery {
+  months?: ReportMonths;
+  from?: string;
+  to?: string;
+}
+
+/** True for a real calendar date written YYYY-MM-DD ("2026-02-30" is not one). */
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+/** Whole days from one calendar date to a later one. */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Works out the period of a request (D149). `months` counts back from `now`. A custom range is whole days in the market
+ * time zone: it starts at the beginning of `from` and ends at the beginning of the day after `to` (done in SQL, so the
+ * clock changes are right). It needs both ends, not together with `months`, `from` <= `to`, no day after today, and at
+ * most MAX_RANGE_DAYS days.
+ */
+export async function resolvePeriod(pool: Pool, timezone: string, query: ReportQuery, now: Date = new Date()): Promise<ReportPeriod> {
+  const { months, from, to } = query;
+  if (from === undefined && to === undefined) {
+    const monthCount = Number(months ?? '3');
+    const window = await pool.query<{ since: Date; firstMonth: string; lastMonth: string }>(
+      `SELECT $1::timestamptz - make_interval(months => $2) AS since,
+         to_char(date_trunc('month', $1::timestamptz AT TIME ZONE $3) - make_interval(months => $2 - 1), 'YYYY-MM') AS "firstMonth",
+         to_char($1::timestamptz AT TIME ZONE $3, 'YYYY-MM') AS "lastMonth"`,
+      [now, monthCount, timezone],
+    );
+    const row = window.rows[0] as { since: Date; firstMonth: string; lastMonth: string };
+    return { ...row, until: now, months: monthCount, from: null, to: null };
+  }
+  if (months !== undefined || from === undefined || to === undefined || !isCalendarDate(from) || !isCalendarDate(to)) {
+    throw badRequest('invalid_report_range');
+  }
+  const today = await pool.query<{ today: string }>(`SELECT to_char($1::timestamptz AT TIME ZONE $2, 'YYYY-MM-DD') AS today`, [
+    now,
+    timezone,
+  ]);
+  if (from > to || to > (today.rows[0] as { today: string }).today || daysBetween(from, to) + 1 > MAX_RANGE_DAYS) {
+    throw badRequest('invalid_report_range');
+  }
+  const window = await pool.query<{ since: Date; until: Date }>(
+    `SELECT $1::date::timestamp AT TIME ZONE $3 AS since, ($2::date + 1)::timestamp AT TIME ZONE $3 AS until`,
+    [from, to, timezone],
   );
-  const { since, firstMonth, thisMonth } = window.rows[0] as { since: Date; firstMonth: string; thisMonth: string };
+  const row = window.rows[0] as { since: Date; until: Date };
+  return { ...row, firstMonth: from.slice(0, 7), lastMonth: to.slice(0, 7), months: null, from, to };
+}
+
+export async function loadReports(pool: Pool, timezone: string, period: ReportPeriod) {
+  const { since, until, firstMonth, lastMonth } = period;
   const range = [since, until];
 
   const [totals, customers, areas, services, cohorts, pros] = await Promise.all([
@@ -184,10 +248,10 @@ export async function loadReports(pool: Pool, timezone: string, months: number, 
     if (row.month === row.cohort) sizes.set(row.cohort, row.customers);
     counts.set(`${row.cohort}|${row.month}`, row.customers);
   }
-  const cohortRows: CohortRow[] = monthRange(firstMonth, thisMonth).map((month) => ({
+  const cohortRows: CohortRow[] = monthRange(firstMonth, lastMonth).map((month) => ({
     month,
     customers: sizes.get(month) ?? 0,
-    active: monthRange(month, thisMonth).map((later) => counts.get(`${month}|${later}`) ?? 0),
+    active: monthRange(month, lastMonth).map((later) => counts.get(`${month}|${later}`) ?? 0),
   }));
 
   const newPros: NewPro[] = pros.rows.map((row) => ({
@@ -201,7 +265,9 @@ export async function loadReports(pool: Pool, timezone: string, months: number, 
   const withJob = newPros.filter((pro) => pro.days !== null).map((pro) => pro.days as number);
 
   return {
-    months,
+    months: period.months,
+    from: period.from,
+    to: period.to,
     since: since.toISOString(),
     until: until.toISOString(),
     timezone,
@@ -226,7 +292,7 @@ export async function loadReports(pool: Pool, timezone: string, months: number, 
 
 export async function reportRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards } = ctx;
-  app.get<{ Querystring: { months?: ReportMonths } }>(
+  app.get<{ Querystring: ReportQuery }>(
     '/admin/overview/reports',
     {
       preHandler: guards.admin,
@@ -234,10 +300,15 @@ export async function reportRoutes(app: FastifyInstance, ctx: AppContext) {
         querystring: {
           type: 'object',
           additionalProperties: false,
-          properties: { months: { type: 'string', enum: REPORT_MONTHS } },
+          // from and to are checked as real dates in resolvePeriod, so a bad one answers invalid_report_range like the other rules.
+          properties: {
+            months: { type: 'string', enum: REPORT_MONTHS },
+            from: { type: 'string', maxLength: 10 },
+            to: { type: 'string', maxLength: 10 },
+          },
         },
       },
     },
-    async (request) => loadReports(pool, ctx.config.timezone, Number(request.query.months ?? '3')),
+    async (request) => loadReports(pool, ctx.config.timezone, await resolvePeriod(pool, ctx.config.timezone, request.query)),
   );
 }

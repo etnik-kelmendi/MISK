@@ -8,6 +8,11 @@ function isErrorKey(code: string): code is ErrorKey {
   return Object.hasOwn(en.errors, code);
 }
 
+/** The translation key for an error code the API sent in a body (a bulk row, D145): known codes, otherwise a general message. */
+export function errorCodeKey(code: string | undefined): ErrorKey {
+  return code && isErrorKey(code) ? code : 'generic';
+}
+
 /** The translation key for a failed action: the API's code when known, otherwise a general message. */
 export function errorKey(error: unknown): ErrorKey {
   if (error instanceof ApiError && error.code && isErrorKey(error.code)) {

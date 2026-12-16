@@ -157,14 +157,15 @@ function Applications({ applications, reload }: { applications: NonNullable<Over
   );
 }
 
-function LiveBookings({ bookings, timezone }: { bookings: LiveBooking[]; timezone: string }) {
+/** The bookings starting closest to now, under the Overview (named "Recent bookings" since D150). */
+function RecentBookings({ bookings, timezone }: { bookings: LiveBooking[]; timezone: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const open = (item: LiveBooking) => void navigate(`/admin/bookings?open=${item.kind === 'booking' ? 'b' : 'v'}:${item.id}`);
   return (
-    <section className="panel scroll-x" aria-labelledby="live-heading">
+    <section className="panel scroll-x" aria-labelledby="recent-heading">
       <div className="row between">
-        <h2 id="live-heading">{t('admin.overview.liveTitle')}</h2>
+        <h2 id="recent-heading">{t('admin.overview.recentTitle')}</h2>
         <Link className="small b" to="/admin/bookings">
           {t('admin.overview.allBookings')}
         </Link>
@@ -328,7 +329,7 @@ export function OverviewPage() {
                   {(live) => (live.applications ? <Applications applications={live.applications} reload={reloadLive} /> : null)}
                 </ResourceState>
               </div>
-              {liveState.status === 'ready' && <LiveBookings bookings={liveState.data.bookings} timezone={data.timezone} />}
+              {liveState.status === 'ready' && <RecentBookings bookings={liveState.data.bookings} timezone={data.timezone} />}
             </>
           );
         }}

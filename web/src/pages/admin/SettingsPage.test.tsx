@@ -17,6 +17,10 @@ const settings: PlatformSettings = {
   waitingCapMinutes: 30,
   bookingHorizonDays: 60,
   referralCreditCents: 1000,
+  vatRateBp: 1900,
+  invoiceIssuerName: null,
+  invoiceIssuerAddress: null,
+  vatNumber: null,
 };
 
 function adminApi() {

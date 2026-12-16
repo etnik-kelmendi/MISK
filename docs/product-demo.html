@@ -1071,7 +1071,7 @@ function sAdmin(){
         ${apps.map(a=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line-2)">${avatar(a[0],a[3],36)}<div style="flex:1"><div class="b small">${a[1]}</div><div class="tiny muted">${a[2]} · 3/3 documents</div></div>${a[4]&&S.approved?`<span class="badge g">${ic("check")} Approved</span>`:`<button class="abtn ${a[4]?"":"ghost"}" ${a[4]?'data-a="approve"':""}>${a[4]?"Approve":"Review"}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="panel" style="margin-top:14px;overflow-x:auto"><h4>Live bookings <span class="small muted" style="font-weight:600">Reassign · Refund · Resolve</span></h4>
+    <div class="panel" style="margin-top:14px;overflow-x:auto"><h4>Recent bookings <span class="small muted" style="font-weight:600">Reassign · Refund · Resolve</span></h4>
       <table class="t"><thead><tr><th>When</th><th>Service</th><th>Customer / place</th><th>Pro</th><th>Status</th><th>Value</th></tr></thead><tbody>
       ${bookings.map(b=>`<tr class="${b[6]?"hl":""}"><td>${b[0]}</td><td><b>${b[1]}</b>${b[6]?' <span class="badge g">from this demo</span>':""}</td><td>${esc(b[2])}</td><td>${b[3]}</td><td><span class="badge ${stc[b[4]]??""}">${b[4]}</span></td><td>${b[5]}</td></tr>`).join("")}
       </tbody></table></div>`;

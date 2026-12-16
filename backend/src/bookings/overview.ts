@@ -11,7 +11,7 @@ export type Period = (typeof PERIODS)[number];
 /** Weeks in the chart: a longer period shows a longer history (D38). */
 export const CHART_WEEKS: Record<Period, number> = { '1': 4, '7': 8, '30': 13 };
 
-/** Bookings in the "Live bookings" table, the ones starting closest to now. */
+/** Bookings in the "Recent bookings" table (D150), the ones starting closest to now. */
 export const LIVE_ROWS = 8;
 /** Applications listed on the overview; the rest are under Providers. */
 export const LISTED_APPLICATIONS = 5;

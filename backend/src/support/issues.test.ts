@@ -148,7 +148,13 @@ describe('a reported problem', () => {
     });
     // "Chat with us" stays apart; the tab counts tell them apart too.
     expect((await get('/admin/support/conversations')).json().conversations).toEqual([]);
-    expect((await get('/admin/support/unread')).json()).toMatchObject({ unread: 1, unreadGeneral: 0, unreadIssues: 1, openGeneral: 0, openIssues: 1 });
+    expect((await get('/admin/support/unread')).json()).toMatchObject({
+      unread: 1,
+      unreadGeneral: 0,
+      unreadIssues: 1,
+      openGeneral: 0,
+      openIssues: 1,
+    });
 
     const opened = (await get(conversationPath(id))).json();
     const [first] = opened.messages as Message[];
@@ -169,7 +175,8 @@ describe('a reported problem', () => {
         paymentStatus: 'held',
         totalCents: 4840,
         customerName: 'Sara',
-        customerId: (await t.pool.query<{ customer_id: string }>('SELECT customer_id FROM bookings WHERE id = $1', [bookingId])).rows[0]?.customer_id,
+        customerId: (await t.pool.query<{ customer_id: string }>('SELECT customer_id FROM bookings WHERE id = $1', [bookingId])).rows[0]
+          ?.customer_id,
       },
       actions: ['refund', 'hold', 'revisit', 'resolve'],
       canHandleMoney: true,
@@ -442,6 +449,44 @@ describe('the team in a reported issue', () => {
     expect((await adminLog(bookingId)).map((row) => row.action)).toEqual(expect.arrayContaining(['problem_resolved', 'problem_reopened']));
     const inbox = await t.pool.query<{ body: string }>("SELECT body FROM inbox WHERE kind = 'support_reply' ORDER BY created_at");
     expect(inbox.rows.map((row) => row.body)).toEqual([expect.stringContaining('as resolved'), expect.stringContaining('reopened')]);
+  });
+
+  it('gives the admin booking its issue conversations, open ones first, for the link in the booking (D151)', async () => {
+    const { bookingId, pro } = await assignedJob();
+    const adminBooking = async () => (await get(`/admin/bookings/${bookingId}`)).json().booking;
+    expect((await adminBooking()).issueConversations).toEqual([]);
+
+    // The pro reports on site, then finishes; the customer reports afterwards.
+    for (const status of ['on_the_way', 'working']) {
+      expect((await post(`/pro/jobs/${bookingId}/status`, { status }, pro.cookie)).statusCode).toBe(200);
+    }
+    expect((await post(`/pro/jobs/${bookingId}/issue`, { reason: 'no_access' }, pro.cookie)).statusCode).toBe(201);
+    const proChat = (await get('/admin/support/conversations?kind=issue')).json().conversations[0].id as string;
+    expect((await adminBooking()).issueConversations).toEqual([{ id: proChat, reportedBy: 'pro', open: true }]);
+
+    await upload(t, `/pro/jobs/${bookingId}/photos`, pro.cookie, FILES.png);
+    expect((await post(`/pro/jobs/${bookingId}/complete`, undefined, pro.cookie)).statusCode).toBe(200);
+    expect((await post(`/bookings/${bookingId}/problem`, { note: 'Not trimmed' }, customer)).statusCode).toBe(200);
+    const customerChat = (
+      await t.pool.query<{ id: string }>("SELECT id FROM support_conversations WHERE kind = 'issue' AND id <> $1", [proChat])
+    ).rows[0]?.id;
+    const both = (await adminBooking()).issueConversations;
+    expect(both).toHaveLength(2);
+    expect(both).toEqual(
+      expect.arrayContaining([
+        { id: proChat, reportedBy: 'pro', open: true },
+        { id: customerChat, reportedBy: 'customer', open: true },
+      ]),
+    );
+
+    // Resolving the customer's problem sends it after the one still open; the other views are unchanged.
+    expect((await act(customerChat as string, 'resolve')).statusCode).toBe(200);
+    expect((await adminBooking()).issueConversations).toEqual([
+      { id: proChat, reportedBy: 'pro', open: true },
+      { id: customerChat, reportedBy: 'customer', open: false },
+    ]);
+    expect((await get(`/bookings/${bookingId}`, customer)).json().booking.issueConversations).toBeUndefined();
+    expect((await get(`/pro/jobs/${bookingId}`, pro.cookie)).json().job.issueConversations).toBeUndefined();
   });
 
   it('keeps refunds of a reported booking in Support, not in Bookings', async () => {

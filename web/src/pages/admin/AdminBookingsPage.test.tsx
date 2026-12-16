@@ -96,8 +96,8 @@ function detail(overrides: Partial<AdminBooking> = {}): AdminBooking {
 
 const SECOND = row({ id: '22222222-2222-4222-8222-222222222222', number: 'B-1043', pro: 'Daniel', status: 'accepted', tab: 'upcoming' });
 
-function setUp(bookings: AdminBookingListItem[] = [row(), SECOND]) {
-  const api = fakeApi(users.admin);
+function setUp(bookings: AdminBookingListItem[] = [row(), SECOND], as = users.admin) {
+  const api = fakeApi(as);
   api.on('GET /admin/bookings', { body: { bookings, counts, truncated: false } });
   api.on('GET /admin/catalogue', {
     body: {
@@ -759,6 +759,68 @@ describe('admin booking side panel', () => {
     const tabs = screen.getByRole('navigation', { name: 'Support sections' });
     expect(within(tabs).getByRole('link', { name: /^Reported issues/ })).toHaveClass('on');
     expect(screen.queryByRole('dialog', { name: 'B-1042' })).not.toBeInTheDocument();
+  });
+
+  describe('button to the reported problem (D151)', () => {
+    const OPEN_ID = '99999999-9999-4999-8999-999999999999';
+    const OTHER_ID = '88888888-8888-4888-8888-888888888888';
+
+    async function openBooking(issueConversations: AdminBooking['issueConversations'], as = users.admin) {
+      const api = setUp(undefined, as);
+      api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking: detail(issueConversations ? { issueConversations } : {}) } });
+      renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
+      return screen.findByRole('dialog', { name: 'B-1042' });
+    }
+
+    it('links an open problem to its conversation, with the alert icon', async () => {
+      const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'customer', open: true }]);
+      const link = within(dialog).getByRole('link', { name: 'Go to the problem of B-1042' });
+      expect(link).toHaveAttribute('href', `/admin/support/issues/${OPEN_ID}`);
+      expect(link).toHaveClass('abtn');
+      expect(link).not.toHaveClass('secondary');
+      expect(link.querySelector('svg')).not.toBeNull();
+    });
+
+    it('offers a resolved problem in the secondary style', async () => {
+      const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'pro', open: false }]);
+      const link = within(dialog).getByRole('link', { name: 'View the resolved problem of B-1042' });
+      expect(link).toHaveAttribute('href', `/admin/support/issues/${OPEN_ID}`);
+      expect(link).toHaveClass('abtn', 'secondary');
+    });
+
+    it('names who reported each of two problems', async () => {
+      const dialog = await openBooking([
+        { id: OPEN_ID, reportedBy: 'pro', open: true },
+        { id: OTHER_ID, reportedBy: 'customer', open: false },
+      ]);
+      expect(within(dialog).getByRole('link', { name: "Go to the pro's problem of B-1042" })).toHaveAttribute(
+        'href',
+        `/admin/support/issues/${OPEN_ID}`,
+      );
+      expect(within(dialog).getByRole('link', { name: "View the customer's resolved problem of B-1042" })).toHaveAttribute(
+        'href',
+        `/admin/support/issues/${OTHER_ID}`,
+      );
+    });
+
+    it.each([
+      ['an empty list', []],
+      ['no list', undefined],
+    ])('shows no button with %s', async (_name, conversations) => {
+      const dialog = await openBooking(conversations);
+      expect(within(dialog).getByText('Lawn mowing')).toBeInTheDocument();
+      expect(within(dialog).queryByRole('link', { name: /problem of B-1042/ })).not.toBeInTheDocument();
+    });
+
+    it('shows no button to a team role that cannot open Support', async () => {
+      const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'customer', open: true }], {
+        ...users.admin,
+        adminRole: 'finance',
+        areas: ['overview', 'bookings', 'fees'],
+      });
+      expect(within(dialog).getByText('Lawn mowing')).toBeInTheDocument();
+      expect(within(dialog).queryByRole('link', { name: /problem of B-1042/ })).not.toBeInTheDocument();
+    });
   });
 });
 

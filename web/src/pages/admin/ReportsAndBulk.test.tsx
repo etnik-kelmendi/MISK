@@ -38,6 +38,8 @@ function row(id: string, number: string, overrides: Partial<AdminBookingListItem
 
 const report: Reports = {
   months: 3,
+  from: null,
+  to: null,
   since: '2026-09-09T10:00:00.000Z',
   until: '2026-12-09T10:00:00.000Z',
   timezone: 'Europe/Berlin',
@@ -124,6 +126,94 @@ describe('Reports (D145)', () => {
 
     await user().click(screen.getByRole('button', { name: '12 months' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true'));
+  });
+});
+
+describe('Reports custom range (D149)', () => {
+  function setUp() {
+    const api = fakeApi(users.admin);
+    api.on('GET /admin/overview/reports', ({ url }) => {
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      return {
+        body:
+          from && to
+            ? { ...report, months: null, from, to, since: '2026-10-31T23:00:00.000Z', until: '2025-12-15T23:00:00.000Z' }
+            : { ...report, months: Number(url.searchParams.get('months')), from: null, to: null },
+      };
+    });
+    return api;
+  }
+  const requests = () =>
+    (globalThis.fetch as unknown as { mock: { calls: [string][] } }).mock.calls
+      .map(([input]) => new URL(input))
+      .filter((url) => url.pathname === '/admin/overview/reports')
+      .map((url) => url.search);
+
+  it('applies two days: asks for the range, shows it and presses no preset', async () => {
+    setUp();
+    renderAt('/admin/reports');
+    await screen.findByText('67%');
+    await user().type(screen.getByLabelText('From'), '2025-11-01');
+    await user().type(screen.getByLabelText('To'), '2025-12-15');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('1 Nov 2025 – 15 Dec 2025')).toBeInTheDocument();
+    expect(requests().at(-1)).toBe('?from=2025-11-01&to=2025-12-15');
+    for (const name of ['Last month', '3 months', '6 months', '12 months']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+    }
+    expect(screen.getByLabelText('From')).toHaveValue('2025-11-01');
+    expect(screen.getByLabelText('To')).toHaveAttribute('min', '2025-11-01');
+  });
+
+  it('reads the range from the address and goes back to months when a preset is chosen', async () => {
+    setUp();
+    renderAt('/admin/reports?from=2025-11-01&to=2025-12-15');
+    expect(await screen.findByText('1 Nov 2025 – 15 Dec 2025')).toBeInTheDocument();
+    expect(requests()).toEqual(['?from=2025-11-01&to=2025-12-15']);
+    expect(screen.getByLabelText('From')).toHaveValue('2025-11-01');
+    await user().click(screen.getByRole('button', { name: '6 months' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '6 months' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(requests().at(-1)).toBe('?months=6');
+    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(screen.queryByText('1 Nov 2025 – 15 Dec 2025')).toBeNull();
+  });
+
+  it('ignores a range in the address that is not real and uses the months', async () => {
+    setUp();
+    renderAt('/admin/reports?from=2025-12-15&to=2025-11-01');
+    await screen.findByText('67%');
+    expect(requests()).toEqual(['?months=3']);
+  });
+
+  it('says what is wrong with a range before asking the API', async () => {
+    setUp();
+    renderAt('/admin/reports');
+    await screen.findByText('67%');
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Pick both a first and a last day.');
+    expect(from).toHaveAttribute('aria-invalid', 'true');
+    expect(from).toHaveAttribute('aria-describedby', alert.id);
+    expect(to).toHaveAttribute('aria-describedby', alert.id);
+
+    await user().type(from, '2025-12-15');
+    await user().type(to, '2025-11-01');
+    await user().click(screen.getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('The first day cannot be after the last day.');
+    expect(requests()).toEqual(['?months=3']);
+  });
+
+  it('shows the usual load error, with the fields still there, when the API refuses the range', async () => {
+    const api = setUp();
+    api.on('GET /admin/overview/reports', ({ url }) =>
+      url.searchParams.get('from') ? { status: 400, body: { error: 'invalid_report_range' } } : { body: report },
+    );
+    renderAt('/admin/reports?from=2025-11-01&to=2025-12-15');
+    expect(await screen.findByText('This could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveValue('2025-11-01');
   });
 });
 

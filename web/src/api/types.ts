@@ -637,6 +637,8 @@ export interface AdminBooking extends BookingBase, Money {
   refundedCents?: number;
   paymentOnHold?: boolean;
   revisits?: { startsAt: string; note: string | null }[];
+  /** Every reported-problem conversation of the booking in Support, open ones first (D151). */
+  issueConversations?: { id: string; reportedBy: 'customer' | 'pro'; open: boolean }[];
 }
 
 export interface AdminIssue {
@@ -1807,7 +1809,11 @@ export interface ReportMoney {
 }
 
 export interface Reports {
-  months: number;
+  /** The preset in months, or null for a custom range (D149). */
+  months: number | null;
+  /** A custom range's first and last day (YYYY-MM-DD, both included), or null for a preset. */
+  from: string | null;
+  to: string | null;
   since: string;
   until: string;
   timezone: string;

@@ -1,16 +1,38 @@
-import { useCallback } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useApi } from '../../api/ApiContext';
+import { useMarket } from '../../api/MarketContext';
 import { REPORT_MONTHS, type ReportMonths, type Reports } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { ResourceState } from '../../components/ResourceState';
-import { euro, longDate } from '../../lib/format';
+import { dayKey, euro, longDate } from '../../lib/format';
 import { displayLocale } from '../../lib/locale';
 
 export const DEFAULT_MONTHS: ReportMonths = '3';
 
 const isMonths = (value: string | null): value is ReportMonths => REPORT_MONTHS.some((m) => m === value);
+
+/** A custom range may cover at most this many days, both ends included (D149); the API enforces the same. */
+export const MAX_RANGE_DAYS = 731;
+
+/** True for a real calendar date written YYYY-MM-DD ("2026-02-30" is not one). */
+export function isDay(value: string | null): value is string {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+export type RangeError = 'rangeIncomplete' | 'rangeOrder' | 'rangeFuture' | 'rangeTooLong';
+
+/** What is wrong with a custom range (both days included, none after `today`), or null when it is fine. */
+export function rangeError(from: string, to: string, today: string): RangeError | null {
+  if (!isDay(from) || !isDay(to)) return 'rangeIncomplete';
+  if (from > to) return 'rangeOrder';
+  if (to > today) return 'rangeFuture';
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  return days > MAX_RANGE_DAYS ? 'rangeTooLong' : null;
+}
 
 /** "Nov 2026" for a YYYY-MM month. */
 export function monthName(month: string): string {
@@ -134,18 +156,82 @@ function Cohorts({ cohorts }: { cohorts: Reports['cohorts'] }) {
   );
 }
 
+/** The "Custom range" fields: two days and Apply, checked here before anything is requested (D149). */
+function RangeForm({ from, to, today, onApply }: { from: string; to: string; today: string; onApply: (from: string, to: string) => void }) {
+  const { t } = useTranslation();
+  const [start, setStart] = useState(from);
+  const [end, setEnd] = useState(to);
+  const [error, setError] = useState<RangeError | null>(null);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const problem = rangeError(start, end, today);
+    setError(problem);
+    if (!problem) onApply(start, end);
+  }
+
+  return (
+    <form className="row gap8 wrap filters report-range" onSubmit={submit} aria-label={t('admin.reports.customRange')} noValidate>
+      <div className="af">
+        <label htmlFor="report-from">{t('admin.reports.from')}</label>
+        <input
+          id="report-from"
+          type="date"
+          value={start}
+          max={today}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'report-range-error' : undefined}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </div>
+      <div className="af">
+        <label htmlFor="report-to">{t('admin.reports.to')}</label>
+        <input
+          id="report-to"
+          type="date"
+          value={end}
+          min={start || undefined}
+          max={today}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'report-range-error' : undefined}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </div>
+      <button type="submit" className="abtn">
+        {t('admin.reports.apply')}
+      </button>
+      {error && (
+        <p id="report-range-error" className="error-text report-range-error" role="alert">
+          {t(`admin.reports.${error}`)}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /** Revenue and cohort reports (D145): repeat customers, revenue per area and service, and new pros' first jobs. */
 export function ReportsPage() {
   const { t } = useTranslation();
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const param = params.get('months');
+  const { timezone } = useMarket();
+  const today = dayKey(new Date().toISOString(), timezone);
+  // A custom range in the URL (D149) wins over the presets while it passes the same checks as the form.
+  const fromParam = params.get('from') ?? '';
+  const toParam = params.get('to') ?? '';
+  const customRange = rangeError(fromParam, toParam, today) === null ? { from: fromParam, to: toParam } : null;
   const months: ReportMonths = isMonths(param) ? param : DEFAULT_MONTHS;
-  const load = useCallback(() => api.get<Reports>(`/admin/overview/reports?months=${months}`), [api, months]);
+  const query = customRange ? `from=${customRange.from}&to=${customRange.to}` : `months=${months}`;
+  const load = useCallback(() => api.get<Reports>(`/admin/overview/reports?${query}`), [api, query]);
   const { state, reload } = useResource(load);
 
   function choose(next: ReportMonths) {
     setParams(next === DEFAULT_MONTHS ? {} : { months: next }, { replace: true });
+  }
+
+  function apply(from: string, to: string) {
+    setParams({ from, to }, { replace: true });
   }
 
   return (
@@ -160,18 +246,37 @@ export function ReportsPage() {
         </div>
         <div className="seg" role="group" aria-label={t('admin.reports.period')}>
           {REPORT_MONTHS.map((m) => (
-            <button key={m} type="button" className={m === months ? 'on' : ''} aria-pressed={m === months} onClick={() => choose(m)}>
+            <button
+              key={m}
+              type="button"
+              className={!customRange && m === months ? 'on' : ''}
+              aria-pressed={!customRange && m === months}
+              onClick={() => choose(m)}
+            >
               {t('admin.reports.months', { count: Number(m) })}
             </button>
           ))}
         </div>
       </div>
+      <RangeForm
+        key={`${customRange?.from ?? ''}|${customRange?.to ?? ''}`}
+        from={customRange?.from ?? ''}
+        to={customRange?.to ?? ''}
+        today={today}
+        onApply={apply}
+      />
       <ResourceState state={state} reload={reload}>
         {(data) => {
           const c = data.customers;
           const p = data.newPros;
+          // The window the numbers cover: the chosen days, or the preset's first and last instant.
+          const period = t('admin.reports.periodText', {
+            from: longDate(data.from ?? data.since, data.timezone),
+            to: longDate(data.to ?? data.until, data.timezone),
+          });
           return (
             <>
+              <p className="small report-period">{period}</p>
               <div className="kpis">
                 <div className="kpi">
                   <p className="kl">{t('admin.reports.revenue')}</p>
@@ -195,7 +300,7 @@ export function ReportsPage() {
                 </div>
               </div>
               <div className="agrid">
-                <section className="panel" aria-labelledby="areas-heading">
+                <section className="panel scroll-x" aria-labelledby="areas-heading">
                   <h2 id="areas-heading">{t('admin.reports.perArea')}</h2>
                   <MoneyTable
                     caption={t('admin.reports.perArea')}
@@ -203,7 +308,7 @@ export function ReportsPage() {
                     rows={data.areas.map((a) => ({ ...a, key: a.postcode, name: a.name ? `${a.postcode} ${a.name}` : a.postcode }))}
                   />
                 </section>
-                <section className="panel" aria-labelledby="services-heading">
+                <section className="panel scroll-x" aria-labelledby="services-heading">
                   <h2 id="services-heading">{t('admin.reports.perService')}</h2>
                   <MoneyTable
                     caption={t('admin.reports.perService')}

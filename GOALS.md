@@ -282,6 +282,26 @@ Goal: the customer sees how many minutes away the pro is.
 
 Success criteria: shown only with a live position, never negative, "Arriving now" once due.
 
+## Reports by date, Recent bookings, a booking's way to its problem (D149–D151)
+
+Goals: (1) the team picks any first and last day for Reports, not only 1, 3, 6 or 12 months; (2) the Overview's
+"Live bookings" is called "Recent bookings"; (3) a booking with a reported problem has a button that opens it.
+
+Success criteria: a job finished on the last day counts and one finished the next day does not (market time zone);
+a missing, reversed, future or longer-than-two-years range is refused with `invalid_report_range` by the API and
+explained beside the fields before anything is requested; a preset clears the range and the range clears the preset;
+the button is there only when the booking has a reported-problem conversation and the member may open Support, says
+whether the problem is open or resolved and, with two reports, whose it is; tsc, eslint, the changed API and web tests
+and the whole web suite pass on Node 24.
+
+```mermaid
+flowchart LR
+    R["Reports page: presets or From–To + Apply"] -->|"?months= or ?from=&to="| API["GET /admin/overview/reports"]
+    API --> P["resolvePeriod: market-day bounds, checks"] --> L["loadReports(period)"]
+    P -->|"bad range"| E["400 invalid_report_range"]
+    B["Booking drawer"] -->|"issueConversations[] (admin view)"| PL["Go to the problem"] --> S["Support, Reported issues /:id"]
+```
+
 ## Goals and dependencies
 
 ```mermaid

@@ -2,6 +2,9 @@ import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApi } from '../../api/ApiContext';
+import { canOpen } from '../../auth/AreaGuard';
+import { useUser } from '../../auth/AuthContext';
+import { ISSUES_PATH } from '../../support/SupportInboxContext';
 import { ApiError } from '../../api/client';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useMarket } from '../../api/MarketContext';
@@ -92,6 +95,36 @@ function Progress({ step }: { step: number }) {
   );
 }
 
+/**
+ * The way from a booking to its reported problem in Support (D151): one button per conversation, the open ones first.
+ * Team roles that cannot open Support get none, and a booking without a problem has none.
+ */
+function ProblemLinks({ booking }: { booking: AdminBooking }) {
+  const { t } = useTranslation();
+  const user = useUser();
+  const chats = booking.issueConversations ?? [];
+  if (chats.length === 0 || !canOpen(user, 'support')) return null;
+  return (
+    <div className="row gap8 wrap">
+      {chats.map((chat) => {
+        // With two reports the button names who made it.
+        const who = chats.length < 2 ? '' : chat.reportedBy === 'pro' ? 'Pro' : 'Customer';
+        const label = t(`admin.booking.problemLink.${chat.open ? 'open' : 'resolved'}${who}`);
+        return (
+          <Link
+            key={chat.id}
+            className={chat.open ? 'abtn' : 'abtn secondary'}
+            to={`${ISSUES_PATH}/${encodeURIComponent(chat.id)}`}
+            aria-label={t('admin.booking.problemLink.aria', { label, number: booking.number })}
+          >
+            {chat.open && <Icon name="alert" />} {label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 function MoneyRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <>
@@ -172,7 +205,9 @@ function LogLine({ entry }: { entry: AdminAction }) {
           reason: t(`issue.reasons.${(entry.details.reason ?? 'other') as IssueReason}`),
         });
       case 'issue_resolved':
-        return t('admin.booking.logAction.issue_resolved', { reason: t(`issue.reasons.${(entry.details.reason ?? 'other') as IssueReason}`) });
+        return t('admin.booking.logAction.issue_resolved', {
+          reason: t(`issue.reasons.${(entry.details.reason ?? 'other') as IssueReason}`),
+        });
       // On site (D94).
       case 'no_show':
         return t('admin.booking.logAction.no_show', {
@@ -559,6 +594,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           })}
         </p>
       )}
+      <ProblemLinks booking={booking} />
 
       <dl className="kv">
         <dt>{t('admin.booking.when')}</dt>
@@ -569,11 +605,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
         </dd>
         <dt>{t('admin.booking.customer')}</dt>
         <dd>
-          {booking.customerProfile ? (
-            <CustomerLink profile={booking.customerProfile} />
-          ) : (
-            booking.customer.firstName
-          )}
+          {booking.customerProfile ? <CustomerLink profile={booking.customerProfile} /> : booking.customer.firstName}
           {/* Phone, email and history are in the customer profile below; without one, the phone is shown here. */}
           {!booking.customerProfile && booking.customer.phone && (
             <>
@@ -617,7 +649,10 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           <MoneyRow label={t('admin.booking.price')} value={euro(booking.priceCents)} />
           {/* MISK pays a promo code's discount (D139): it is off the total and MISK's part, never the pro's. */}
           {booking.promoCode && (booking.promoDiscountCents ?? 0) > 0 && (
-            <MoneyRow label={t(booking.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: booking.promoCode })} value={`−${euro(booking.promoDiscountCents ?? 0)}`} />
+            <MoneyRow
+              label={t(booking.promoKind === 'gift_card' ? 'giftCard.line' : 'promo.line', { code: booking.promoCode })}
+              value={`−${euro(booking.promoDiscountCents ?? 0)}`}
+            />
           )}
           {/* Referral credit (D140), paid by MISK the same way. */}
           {(booking.creditCents ?? 0) > 0 && <MoneyRow label={t('referral.creditLine')} value={`−${euro(booking.creditCents ?? 0)}`} />}
@@ -749,7 +784,10 @@ function AssignStandIn({ visit, onAssigned }: { visit: AdminVisit; onAssigned: (
                 <div>
                   <div className="b">{c.firstName}</div>
                   <div className="small muted">
-                    {t('admin.booking.assign.line', { km: c.distanceKm, rating: c.ratingAverage === null ? '–' : c.ratingAverage.toFixed(1) })}
+                    {t('admin.booking.assign.line', {
+                      km: c.distanceKm,
+                      rating: c.ratingAverage === null ? '–' : c.ratingAverage.toFixed(1),
+                    })}
                   </div>
                 </div>
                 <button
@@ -786,7 +824,12 @@ function AssignStandIn({ visit, onAssigned }: { visit: AdminVisit; onAssigned: (
             <dt>{t('admin.booking.assign.factPro')}</dt>
             <dd>{pending.firstName}</dd>
             <dt>{t('admin.booking.assign.factNearby')}</dt>
-            <dd>{t('admin.booking.assign.line', { km: pending.distanceKm, rating: pending.ratingAverage === null ? '–' : pending.ratingAverage.toFixed(1) })}</dd>
+            <dd>
+              {t('admin.booking.assign.line', {
+                km: pending.distanceKm,
+                rating: pending.ratingAverage === null ? '–' : pending.ratingAverage.toFixed(1),
+              })}
+            </dd>
             <dt>{t('admin.booking.standIn.factVisit')}</dt>
             <dd>{visit.planName}</dd>
             <dt>{t('admin.booking.when')}</dt>
@@ -848,7 +891,9 @@ function VisitDetails({ visit, onAssigned }: { visit: AdminVisit; onAssigned: ()
         <dt>{t('admin.booking.pro')}</dt>
         <dd>
           <Link to={`/admin/providers/${visit.pro.id}`}>{visit.pro.firstName}</Link>
-          {visit.standInFor && <span className="small muted"> · {t('admin.booking.standIn.standingInFor', { name: visit.standInFor.firstName ?? '' })}</span>}
+          {visit.standInFor && (
+            <span className="small muted"> · {t('admin.booking.standIn.standingInFor', { name: visit.standInFor.firstName ?? '' })}</span>
+          )}
           {visit.pro.phone && (
             <>
               {' · '}

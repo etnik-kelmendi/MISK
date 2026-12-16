@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useApi } from '../../api/ApiContext';
 import type { BulkOutcome } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ErrorText } from '../../components/ErrorText';
+import { ErrorText, errorCodeKey } from '../../components/ErrorText';
 import { useAction } from '../../lib/useAction';
 
 /** At most this many rows at once, the same as the API (D145). */
@@ -31,7 +31,7 @@ export function BulkResult({ outcome, nameOf }: { outcome: BulkOutcome; nameOf: 
       {skipped.length > 0 && (
         <ul className="small">
           {skipped.map((r) => (
-            <li key={r.id}>{t('admin.bulk.skipped', { name: nameOf(r.id), reason: t(`errors.${r.error ?? 'request_failed'}`) })}</li>
+            <li key={r.id}>{t('admin.bulk.skipped', { name: nameOf(r.id), reason: t(`errors.${errorCodeKey(r.error)}`) })}</li>
           ))}
         </ul>
       )}

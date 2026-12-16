@@ -92,6 +92,25 @@ async function reports(cookie: string, months = '3') {
   return response.json();
 }
 
+/** The calendar day `daysAgo` days ago in the market time zone, YYYY-MM-DD (negative for days ahead). */
+async function dayAgo(daysAgo: number): Promise<string> {
+  const found = await t.pool.query<{ day: string }>(`SELECT to_char((now() AT TIME ZONE $1)::date - $2::int, 'YYYY-MM-DD') AS day`, [
+    t.config.timezone,
+    daysAgo,
+  ]);
+  return found.rows[0]?.day ?? '';
+}
+
+/** Makes a finished booking's completion time `time` on `day`, by the market's clocks. */
+async function finishedAt(bookingId: string, day: string, time: string) {
+  await t.pool.query(`UPDATE bookings SET completed_at = ($2 || ' ' || $3)::timestamp AT TIME ZONE $4 WHERE id = $1`, [
+    bookingId,
+    day,
+    time,
+    t.config.timezone,
+  ]);
+}
+
 describe('reports helpers', () => {
   it('finds the median, and counts months across a new year', () => {
     expect(median([])).toBeNull();
@@ -232,5 +251,88 @@ describe('GET /admin/overview/reports', () => {
     expect(empty.newPros).toEqual({ approved: 0, withFirstJob: 0, medianDays: null, pros: [] });
     const sara = await signIn(t, '+4915100000001', 'customer');
     expect((await call(t, 'GET', '/admin/overview/reports', { cookie: sara })).statusCode).toBe(403);
+  });
+});
+
+describe('GET /admin/overview/reports with a custom range (D149)', () => {
+  const range = (cookie: string, query: string) => call(t, 'GET', `/admin/overview/reports?${query}`, { cookie });
+
+  it('counts whole days in the market time zone, the first and the last included', async () => {
+    const { proId } = await approvedPro(t, '+4915100000099', { trades: [market.gardening] });
+    const mow = [{ id: market.mowing, priceCents: 3500 }];
+    const from = await dayAgo(40);
+    const to = await dayAgo(30);
+    const jobs = {
+      first: await job({ customerId: await customer(), proId, daysAgo: 1, services: mow }),
+      last: await job({ customerId: await customer(), proId, daysAgo: 1, services: mow }),
+      before: await job({ customerId: await customer(), proId, daysAgo: 1, services: mow }),
+      after: await job({ customerId: await customer(), proId, daysAgo: 1, services: mow }),
+      inside: await job({ customerId: await customer(), proId, daysAgo: 1, services: mow }),
+    };
+    await finishedAt(jobs.first, from, '00:05');
+    await finishedAt(jobs.last, to, '23:55');
+    await finishedAt(jobs.inside, await dayAgo(35), '12:00');
+    await finishedAt(jobs.before, await dayAgo(41), '23:55');
+    await finishedAt(jobs.after, await dayAgo(29), '00:05');
+
+    const admin = await signInAdmin(t);
+    const response = await range(admin, `from=${from}&to=${to}`);
+    expect(response.statusCode).toBe(200);
+    const report = response.json();
+    expect(report).toMatchObject({ months: null, from, to, timezone: t.config.timezone, totals: { jobs: 3, grossCents: 3 * 3790 } });
+    expect(report.customers).toMatchObject({ active: 3, new: 3 });
+    // The window is the start of `from` to the start of the day after `to`, by the market's clocks.
+    const edges = await t.pool.query<{ since: Date; until: Date }>(
+      `SELECT $1::date::timestamp AT TIME ZONE $3 AS since, ($2::date + 1)::timestamp AT TIME ZONE $3 AS until`,
+      [from, to, t.config.timezone],
+    );
+    expect(report.since).toBe(edges.rows[0]?.since.toISOString());
+    expect(report.until).toBe(edges.rows[0]?.until.toISOString());
+    // The cohorts run from the month of `from` to the month of `to`, and no further.
+    expect(report.cohorts.map((c: { month: string }) => c.month)).toEqual(monthRange(from.slice(0, 7), to.slice(0, 7)));
+    // A cohort is a whole month: the customer who first finished the day before `from` is in it when that day is in the same month.
+    const size = report.cohorts.reduce((sum: number, c: { customers: number }) => sum + c.customers, 0);
+    expect(size).toBe((await dayAgo(41)).slice(0, 7) === from.slice(0, 7) ? 4 : 3);
+
+    // One day is a range too, and the same day twice is the boundary itself.
+    const single = (await range(admin, `from=${to}&to=${to}`)).json();
+    expect(single.totals.jobs).toBe(1);
+    expect(single.cohorts).toHaveLength(1);
+  });
+
+  it('keeps the preset answer unchanged and says so', async () => {
+    const admin = await signInAdmin(t);
+    expect(await reports(admin, '6')).toMatchObject({ months: 6, from: null, to: null });
+    expect((await call(t, 'GET', '/admin/overview/reports', { cookie: admin })).json()).toMatchObject({ months: 3, from: null, to: null });
+  });
+
+  it('takes a range of up to 731 days and today as its last day', async () => {
+    const admin = await signInAdmin(t);
+    const today = await dayAgo(0);
+    expect((await range(admin, `from=${await dayAgo(730)}&to=${today}`)).statusCode).toBe(200);
+    expect((await range(admin, `from=${today}&to=${today}`)).statusCode).toBe(200);
+  });
+
+  it('refuses a range that is incomplete, backwards, in the future, too long or mixed with months', async () => {
+    const admin = await signInAdmin(t);
+    const today = await dayAgo(0);
+    const bad = [
+      `from=${await dayAgo(5)}`,
+      `to=${today}`,
+      `from=${await dayAgo(3)}&to=${await dayAgo(5)}`,
+      `from=${await dayAgo(5)}&to=${await dayAgo(-1)}`,
+      `from=${await dayAgo(731)}&to=${today}`,
+      `from=${await dayAgo(5)}&to=${today}&months=3`,
+      `from=2026-02-30&to=${today}`,
+      `from=2026-01-01&to=abc`,
+      `from=abc&to=abc`,
+      `from=&to=${today}`,
+    ];
+    for (const query of bad) {
+      const response = await range(admin, query);
+      expect([query, response.statusCode, response.json()]).toEqual([query, 400, { error: 'invalid_report_range' }]);
+    }
+    const sara = await signIn(t, '+4915100000001', 'customer');
+    expect((await range(sara, `from=${today}&to=${today}`)).statusCode).toBe(403);
   });
 });

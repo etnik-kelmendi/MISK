@@ -197,11 +197,11 @@ describe('Overview', () => {
     api.on('GET /admin/overview', { body: overview(7) });
     api.on('GET /admin/overview/live', { body: live({ applications: null }) });
     renderAt('/admin');
-    await screen.findByRole('heading', { name: 'Live bookings' });
+    await screen.findByRole('heading', { name: 'Recent bookings' });
     expect(screen.queryByRole('heading', { name: 'Pro applications' })).not.toBeInTheDocument();
   });
 
-  it('lists live bookings with Plan instead of a price for plan visits, and opens one under Bookings', async () => {
+  it('lists recent bookings with Plan instead of a price for plan visits, and opens one under Bookings', async () => {
     const api = setUp();
     api.on('GET /admin/bookings', {
       body: { bookings: [], counts: { all: 0, needs_action: 0, live: 0, upcoming: 0, done: 0 }, truncated: false },
