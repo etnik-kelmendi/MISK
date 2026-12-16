@@ -19,6 +19,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { dateTime, dayName, euro, zonedParts, zonedToIso } from '../../lib/format';
 import { useAction } from '../../lib/useAction';
 import { usePolling } from '../../lib/usePolling';
+import { AddDiscount } from './AddDiscount';
 import { CustomerProfileCard } from './CustomerProfileCard';
 import type { CustomerProfile } from '../../api/types';
 
@@ -184,6 +185,12 @@ function LogLine({ entry }: { entry: AdminAction }) {
         return entry.details.wasCharged
           ? t('admin.booking.logAction.refunded', { amount })
           : t('admin.booking.logAction.refundedHold', { amount });
+      // A discount the team added (D153): charged that much less, or given back to the card.
+      case 'discounted':
+        return t(
+          entry.details.appliedTo === 'refund' ? 'admin.booking.logAction.discountedRefund' : 'admin.booking.logAction.discountedCharge',
+          { amount: entry.details.kind === 'percent' ? `${amount} (${entry.details.value ?? 0}%)` : amount },
+        );
       // From Support, Reported issues (D126).
       case 'revisit_arranged':
         return t('admin.booking.logAction.revisit_arranged', {
@@ -234,11 +241,16 @@ function LogLine({ entry }: { entry: AdminAction }) {
       {(entry.action === 'pro_cancelled' || entry.action === 'issue_reported') && entry.details.note && (
         <div className="small log-note">{t('admin.booking.proNote', { note: entry.details.note })}</div>
       )}
-      {(entry.action === 'refunded' || entry.action === 'payment_held') && entry.details.reason && (
+      {(entry.action === 'refunded' || entry.action === 'payment_held' || entry.action === 'discounted') && entry.details.reason && (
         <div className="small log-note">{t('admin.booking.logReason', { reason: entry.details.reason })}</div>
       )}
       {entry.action === 'revisit_arranged' && entry.details.note && (
         <div className="small log-note">{t('admin.booking.proNote', { note: entry.details.note })}</div>
+      )}
+      {entry.action === 'discounted' && (
+        <div className="small log-note muted">
+          {entry.details.sentToCustomer ? t('admin.booking.discount.toldCustomer') : t('admin.booking.discount.notTold')}
+        </div>
       )}
       {entry.action === 'cancelled' && entry.details.note && (
         <div className="small log-note">
@@ -656,6 +668,10 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           )}
           {/* Referral credit (D140), paid by MISK the same way. */}
           {(booking.creditCents ?? 0) > 0 && <MoneyRow label={t('referral.creditLine')} value={`−${euro(booking.creditCents ?? 0)}`} />}
+          {/* The team's discounts (D153), together; each one is in the activity log. MISK pays them too. */}
+          {(booking.adminDiscountCents ?? 0) > 0 && (
+            <MoneyRow label={t('admin.booking.discount.line')} value={`−${euro(booking.adminDiscountCents ?? 0)}`} />
+          )}
           <MoneyRow label={t('admin.booking.fee')} value={euro(booking.feeCents)} />
           {booking.extrasCents > 0 && <MoneyRow label={t('admin.booking.extras')} value={euro(booking.extrasCents)} />}
           <MoneyRow label={t('admin.booking.total')} value={euro(booking.totalCents)} strong />
@@ -673,6 +689,7 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
       )}
       {RESCHEDULABLE.has(booking.status) && <MoveBooking key={booking.id} booking={booking} onChanged={onChanged} />}
       <MoneyActions booking={booking} onChanged={onChanged} />
+      <AddDiscount key={`discount-${booking.id}`} booking={booking} onChanged={onChanged} />
 
       <PhotoGrid ids={booking.photos.filter((p) => p.kind !== 'problem').map((p) => p.id)} label={t('admin.booking.photos')} />
 

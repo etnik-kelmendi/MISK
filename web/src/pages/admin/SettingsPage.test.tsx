@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { ActivityEntry, NotificationSettings, PlatformSettings, TeamMember, Zone } from '../../api/types';
 import { fakeApi, renderAt, users } from '../../test/harness';
 
+vi.mock('./settings/ZoneMapView', () => import('../../test/zoneMapMock'));
+
 const user = () => userEvent.setup();
 
 const settings: PlatformSettings = {
@@ -112,7 +114,9 @@ describe('settings: fees and payments', () => {
 
   it('shows the MISK and pro share on the commission slider and saves it', async () => {
     const api = adminApi();
-    api.on('PATCH /admin/settings', ({ body }) => ({ body: { settings: { ...settings, commissionPct: 25, proSharePct: 75, ...(body as object) } } }));
+    api.on('PATCH /admin/settings', ({ body }) => ({
+      body: { settings: { ...settings, commissionPct: 25, proSharePct: 75, ...(body as object) } },
+    }));
     renderAt('/admin/settings');
     const slider = await screen.findByRole('slider', { name: 'MISK commission: 18%' });
     expect(slider).toHaveAttribute('min', '10');
@@ -136,11 +140,11 @@ describe('settings: fees and payments', () => {
     expect(api.bodies['PATCH /admin/settings']).toEqual({ payoutInterval: 'biweekly' });
     expect(await screen.findByText(/Next payout: 20 Nov 2026/)).toBeInTheDocument();
     const flow = screen.getByRole('list', { name: 'When customers are charged' });
-    expect(within(flow).getAllByRole('listitem').map((step) => step.querySelector('b')?.textContent)).toEqual([
-      'Job marked done',
-      '24 hours to review',
-      'Payment goes through',
-    ]);
+    expect(
+      within(flow)
+        .getAllByRole('listitem')
+        .map((step) => step.querySelector('b')?.textContent),
+    ).toEqual(['Job marked done', '24 hours to review', 'Payment goes through']);
     expect(screen.getByText(/the payment is put on hold/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bookings → Needs action' })).toHaveAttribute('href', '/admin/bookings?tab=needs_action');
     expect(screen.getByText(/Up to 24 hours before the visit. After that the customer pays the full price/)).toBeInTheDocument();
@@ -159,10 +163,10 @@ describe('settings: service area', () => {
   it('draws live zones green and waitlist zones yellow, with their numbers', async () => {
     const api = adminApi();
     api.on('GET /admin/zones', { body: { zones, elsewhere: [{ postcode: '99999', waiting: 3 }] } });
-    const { container } = renderAt('/admin/settings/area');
-    expect(await screen.findByRole('img', { name: 'Map of service zones' })).toBeInTheDocument();
-    expect(container.querySelectorAll('.zone.live')).toHaveLength(1);
-    expect(container.querySelectorAll('.zone.waiting')).toHaveLength(1);
+    renderAt('/admin/settings/area');
+    expect(await screen.findByRole('region', { name: /Map of service zones/ })).toBeInTheDocument();
+    expect(screen.getByTestId('marker-10115')).toHaveAttribute('data-live', 'true');
+    expect(screen.getByTestId('marker-10178')).toHaveAttribute('data-live', 'false');
     expect(screen.getByText('4 pros · 12.5 bookings a week')).toBeInTheDocument();
     expect(screen.getByText('7 waiting · 2 pros nearby')).toBeInTheDocument();
     expect(screen.getByText('99999: 3 waiting')).toBeInTheDocument();
@@ -301,7 +305,9 @@ describe('settings: notifications', () => {
     const api = adminApi();
     api.on('GET /admin/notifications', { body: data });
     api.on('GET /push/key', { body: { publicKey: null } });
-    api.on('POST /admin/notifications/booking_confirmed/test', { body: { sent: { sms: false, email: true, push: 0 }, missing: ['phone', 'push'] } });
+    api.on('POST /admin/notifications/booking_confirmed/test', {
+      body: { sent: { sms: false, email: true, push: 0 }, missing: ['phone', 'push'] },
+    });
     api.on('PATCH /admin/me/phone', { body: { phone: '+4915123456789' } });
     renderAt('/admin/settings/notifications');
     await user().click(await screen.findByRole('button', { name: 'Send me a test of Booking confirmed' }));
@@ -340,7 +346,9 @@ describe('settings: notifications', () => {
     expect(api.bodies['POST /admin/notifications/job_offer/test-email']).toEqual({ email: 'tester@example.com' });
     expect(await screen.findByText(/Test email queued to tester@example.com/)).toBeInTheDocument();
     // The page asks again on its own and then says it went out.
-    expect(await screen.findByText(/Test email sent to tester@example.com\. Check the inbox and the spam folder/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Test email sent to tester@example.com\. Check the inbox and the spam folder/, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it('says honestly when the test email could not be sent', async () => {
@@ -418,7 +426,18 @@ describe('settings: team and access', () => {
     api.on('GET /admin/team', { body: { admins: [] } });
     api.on('GET /admin/team/members', {
       body: {
-        members: [member({}), member({ id: 'u-sam', username: 'sam@misk.app', email: 'sam@misk.app', firstName: 'Sam', lastName: null, role: 'support', lastActive: null })],
+        members: [
+          member({}),
+          member({
+            id: 'u-sam',
+            username: 'sam@misk.app',
+            email: 'sam@misk.app',
+            firstName: 'Sam',
+            lastName: null,
+            role: 'support',
+            lastActive: null,
+          }),
+        ],
         access,
       },
     });
@@ -431,7 +450,12 @@ describe('settings: team and access', () => {
     api.on('PATCH /admin/team/u-sam/role', { body: { member: member({ id: 'u-sam', role: 'finance' }) } });
     renderAt('/admin/settings/team');
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent).slice(0, 4)).toEqual(['Name', 'Role', 'Can access', 'Last active']);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent)
+        .slice(0, 4),
+    ).toEqual(['Name', 'Role', 'Can access', 'Last active']);
     const sam = within(table).getByText('Sam').closest('tr') as HTMLElement;
     expect(sam).toHaveTextContent('Overview, Bookings, Providers');
     expect(sam).toHaveTextContent('Never');
@@ -491,12 +515,21 @@ describe('settings: team and access', () => {
 
   it('creates a shareable invitation link for a role, copies it, and lists it until it is used or withdrawn', async () => {
     const api = teamApi();
-    const open = { id: 'inv-1', role: 'operations', createdAt: '2026-11-12T10:00:00.000Z', expiresAt: '2026-11-19T10:00:00.000Z', createdBy: 'Elion Thaqi' };
+    const open = {
+      id: 'inv-1',
+      role: 'operations',
+      createdAt: '2026-11-12T10:00:00.000Z',
+      expiresAt: '2026-11-19T10:00:00.000Z',
+      createdBy: 'Elion Thaqi',
+    };
     let invites: (typeof open)[] = [];
     api.on('GET /admin/team/invites', () => ({ body: { invites } }));
     api.on('POST /admin/team/invites', () => {
       invites = [open];
-      return { status: 201, body: { invite: open, link: 'http://localhost:5174/admin/join#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG' } };
+      return {
+        status: 201,
+        body: { invite: open, link: 'http://localhost:5174/admin/join#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG' },
+      };
     });
     api.on('DELETE /admin/team/invites/inv-1', () => {
       invites = [];
@@ -631,7 +664,11 @@ describe('settings: team and access', () => {
           { ...line('settings-a', 'invite_approved', 'Nora Berisha'), details: { name: 'Nora Berisha', role: 'support' } },
           { ...line('settings-b', 'invite_approved_by_link', 'Ina Krasniqi'), details: { name: 'Ina Krasniqi', role: 'finance' } },
           { ...line('settings-c', 'invite_declined', 'Dren Morina'), details: { name: 'Dren Morina', role: 'admin' } },
-          { ...line('settings-d', 'test_email_sent', ''), area: 'notifications', details: { message: 'job_offer', email: 'tester@example.com' } },
+          {
+            ...line('settings-d', 'test_email_sent', ''),
+            area: 'notifications',
+            details: { message: 'job_offer', email: 'tester@example.com' },
+          },
         ],
       },
     });

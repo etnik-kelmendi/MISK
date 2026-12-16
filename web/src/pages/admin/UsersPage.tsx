@@ -15,6 +15,8 @@ type UserType = 'customer' | 'pro';
 type UserStatus = 'active' | 'suspended' | 'deleted';
 const TYPES = ['all', 'customer', 'pro'] as const;
 const STATUSES = ['all', 'active', 'suspended', 'deleted'] as const;
+/** The first one is the default, so it stays out of the URL and the request (D152). */
+const SORTS = ['name', 'name_desc', 'newest'] as const;
 const SEARCH_DELAY_MS = 250;
 /** Must match USERS_PAGE_SIZE in the API. */
 const PAGE_SIZE = 50;
@@ -117,14 +119,19 @@ function TypeBadges({ types }: { types: UserType[] }) {
 function useWays() {
   const { t, i18n } = useTranslation();
   return (channels: Channel[], inApp: boolean) => {
-    const parts = [...(inApp ? [t('admin.users.delivery.inApp')] : []), ...channels.map((channel) => t(`admin.users.delivery.channel.${channel}`))];
+    const parts = [
+      ...(inApp ? [t('admin.users.delivery.inApp')] : []),
+      ...channels.map((channel) => t(`admin.users.delivery.channel.${channel}`)),
+    ];
     return new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(parts);
   };
 }
 
 function StatusBadge({ status }: { status: UserStatus }) {
   const { t } = useTranslation();
-  return <span className={`badge ${status === 'active' ? 'g' : status === 'suspended' ? 'a' : 'r'}`}>{t(`admin.users.status.${status}`)}</span>;
+  return (
+    <span className={`badge ${status === 'active' ? 'g' : status === 'suspended' ? 'a' : 'r'}`}>{t(`admin.users.status.${status}`)}</span>
+  );
 }
 
 /** A confirmation that needs a reason: Suspend and Delete. */
@@ -281,7 +288,9 @@ function ActionLine({ entry }: { entry: UserAction }) {
       {extra && <div className="small log-note">{extra}</div>}
       {d.message && <div className="small log-note">{t('admin.users.log.toldThem', { message: d.message })}</div>}
       {d.channels && (
-        <div className="small muted">{t('admin.users.log.sentBy', { ways: ways(d.channels, entry.action !== 'deleted' && entry.action !== 'closed_own_account') })}</div>
+        <div className="small muted">
+          {t('admin.users.log.sentBy', { ways: ways(d.channels, entry.action !== 'deleted' && entry.action !== 'closed_own_account') })}
+        </div>
       )}
       <div className="small muted">
         {ownChange
@@ -338,15 +347,25 @@ function UserDetails({ user, onChanged }: { user: UserDetail; onChanged: (user: 
       )}
       {user.status === 'suspended' && user.suspendedReason && (
         <div className="note warn-note">
-          <p>{t('admin.users.suspendedNote', { date: user.suspendedAt ? longDate(user.suspendedAt, timezone) : '', reason: user.suspendedReason })}</p>
+          <p>
+            {t('admin.users.suspendedNote', {
+              date: user.suspendedAt ? longDate(user.suspendedAt, timezone) : '',
+              reason: user.suspendedReason,
+            })}
+          </p>
           <p className="small">
-            {user.suspendedMessage ? t('admin.users.suspendedMessage', { message: user.suspendedMessage }) : t('admin.users.suspendedNoMessage')}
+            {user.suspendedMessage
+              ? t('admin.users.suspendedMessage', { message: user.suspendedMessage })
+              : t('admin.users.suspendedNoMessage')}
           </p>
         </div>
       )}
       {deleted && (
         <p className="note warn-note">
-          {t('admin.users.deletedNote', { date: user.deletedAt ? longDate(user.deletedAt, timezone) : '', reason: user.deletedReason ?? '' })}
+          {t('admin.users.deletedNote', {
+            date: user.deletedAt ? longDate(user.deletedAt, timezone) : '',
+            reason: user.deletedReason ?? '',
+          })}
         </p>
       )}
 
@@ -390,7 +409,9 @@ function UserDetails({ user, onChanged }: { user: UserDetail; onChanged: (user: 
               <li key={doc.kind} className="row between gap8">
                 <span>
                   <span className="b">{t(`admin.pros.panel.check.${doc.kind}`)}</span>
-                  {doc.expiresOn && <span className="small muted"> · {t('admin.users.until', { date: longDate(doc.expiresOn, timezone) })}</span>}
+                  {doc.expiresOn && (
+                    <span className="small muted"> · {t('admin.users.until', { date: longDate(doc.expiresOn, timezone) })}</span>
+                  )}
                 </span>
                 <span className={`badge ${doc.ok ? 'g' : 'r'}`}>{doc.ok ? t('admin.pros.panel.ok') : t('admin.pros.panel.openCheck')}</span>
               </li>
@@ -481,6 +502,8 @@ export function UsersPage() {
   const type = isOneOf(TYPES, typeParam) ? typeParam : 'all';
   const statusParam = params.get('status');
   const status = isOneOf(STATUSES, statusParam) ? statusParam : 'all';
+  const sortParam = params.get('sort');
+  const sort = isOneOf(SORTS, sortParam) ? sortParam : SORTS[0];
   const open = params.get('open');
   const [typed, setTyped] = useState(q);
   const [more, setMore] = useState<UserRow[]>([]);
@@ -516,10 +539,11 @@ export function UsersPage() {
       if (q) search.set('q', q);
       if (type !== 'all') search.set('type', type);
       if (status !== 'all') search.set('status', status);
+      if (sort !== SORTS[0]) search.set('sort', sort);
       if (offset) search.set('offset', String(offset));
       return api.get<{ users: UserRow[]; matching: number; total: number }>(`/admin/users?${search.toString()}`);
     },
-    [api, q, type, status],
+    [api, q, type, status, sort],
   );
   const load = useCallback(() => {
     setMore([]);
@@ -529,12 +553,22 @@ export function UsersPage() {
 
   return (
     <>
-      <h1>{t('admin.users.title')}</h1>
-      <p className="muted small">{t('admin.users.intro')}</p>
+      <div className="page-head">
+        <div className="page-title">
+          <h1>{t('admin.users.title')}</h1>
+          <p className="page-sub">{t('admin.users.intro')}</p>
+        </div>
+      </div>
       <div className="row gap8 wrap filters">
         <div className="af grow">
           <label htmlFor="users-search">{t('admin.users.search')}</label>
-          <input id="users-search" type="search" value={typed} placeholder={t('admin.users.searchPlaceholder')} onChange={(e) => setTyped(e.target.value)} />
+          <input
+            id="users-search"
+            type="search"
+            value={typed}
+            placeholder={t('admin.users.searchPlaceholder')}
+            onChange={(e) => setTyped(e.target.value)}
+          />
         </div>
         <div className="af">
           <label htmlFor="users-type">{t('admin.users.typeFilter')}</label>
@@ -552,6 +586,16 @@ export function UsersPage() {
             {STATUSES.map((value) => (
               <option key={value} value={value}>
                 {t(`admin.users.statusOption.${value}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="af">
+          <label htmlFor="users-sort">{t('admin.users.sortLabel')}</label>
+          <select id="users-sort" value={sort} onChange={(e) => change({ sort: e.target.value === SORTS[0] ? '' : e.target.value })}>
+            {SORTS.map((value) => (
+              <option key={value} value={value}>
+                {t(`admin.users.sortOption.${value}`)}
               </option>
             ))}
           </select>

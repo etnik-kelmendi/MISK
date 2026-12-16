@@ -17,6 +17,11 @@ interface RawEnv {
   VITE_PRIVACY_URL?: string;
 }
 
+/** The site of a build mode; also marks the page (`<html data-site>`) so the control panel's own styles apply (D155). */
+export function siteOf(env: Pick<RawEnv, 'MODE'>): Site {
+  return env.MODE === 'admin' ? 'admin' : 'app';
+}
+
 function httpUrl(name: string, value: string): string {
   let url: URL;
   try {
@@ -41,7 +46,7 @@ export function loadConfig(env: RawEnv): AppConfig {
     throw new Error('VITE_API_BASE_URL is required');
   }
   return {
-    site: env.MODE === 'admin' ? 'admin' : 'app',
+    site: siteOf(env),
     apiBaseUrl: httpUrl('VITE_API_BASE_URL', api).replace(/\/+$/, ''),
     termsUrl: optionalUrl('VITE_TERMS_URL', env.VITE_TERMS_URL),
     privacyUrl: optionalUrl('VITE_PRIVACY_URL', env.VITE_PRIVACY_URL),

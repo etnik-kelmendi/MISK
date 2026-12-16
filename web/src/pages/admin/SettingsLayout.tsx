@@ -36,10 +36,10 @@ export function SettingsLayout() {
     <SaveStatusProvider>
       {(label) => (
         <>
-          <div className="settings-head">
-            <div>
+          <div className="page-head settings-head">
+            <div className="page-title">
               <h1>{t('admin.settings.title')}</h1>
-              <p className="small muted">{t('admin.settings.subtitle')}</p>
+              <p className="page-sub">{t('admin.settings.subtitle')}</p>
             </div>
             {label}
           </div>

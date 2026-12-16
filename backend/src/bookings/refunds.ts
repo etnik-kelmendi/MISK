@@ -16,6 +16,7 @@ interface RefundRow {
   payment_status: string;
   job_cents: number;
   refunded_cents: number;
+  discount_cents: number;
   extras_cents: number;
 }
 
@@ -36,6 +37,7 @@ export async function refundBooking(
   const found = await pool.query<RefundRow>(
     // What the customer paid for the job: a promo code (D139) and credit (D140) were never taken, so never given back.
     `SELECT b.status, b.payment_intent_id, b.payment_status, (b.price_cents + b.fee_cents - b.discount_cents)::int AS job_cents, b.refunded_cents,
+       b.discount_cents,
        COALESCE((SELECT sum(e.price_cents) FROM extra_requests e
          WHERE e.booking_id = b.id AND e.payment_status IN ('held', 'captured')), 0)::int AS extras_cents
      FROM bookings b WHERE b.id = $1`,
@@ -59,11 +61,12 @@ export async function refundBooking(
   if (amountCents < 1 || amountCents > jobLeft) {
     throw conflict('refund_too_large');
   }
-  // Claimed first: a second refund, or a change of the payment meanwhile, finds nothing to claim.
+  // Claimed first: a second refund, a discount from the team (D153) or a change of the payment meanwhile finds nothing to
+  // claim, so the amounts read above still hold.
   const claimed = await pool.query(
     `UPDATE bookings SET refunded_cents = refunded_cents + $2, updated_at = now()
-     WHERE id = $1 AND payment_status = $3 AND refunded_cents = $4`,
-    [bookingId, amountCents, booking.payment_status, booking.refunded_cents],
+     WHERE id = $1 AND payment_status = $3 AND refunded_cents = $4 AND discount_cents = $5`,
+    [bookingId, amountCents, booking.payment_status, booking.refunded_cents, booking.discount_cents],
   );
   if (!claimed.rowCount) {
     throw conflict('not_refundable');

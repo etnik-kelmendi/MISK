@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AdminBookingListItem, AdminListAlert } from '../../api/types';
 import { Icon } from '../../components/Icon';
-import { dateTime } from '../../lib/format';
+import { dateTime, euro } from '../../lib/format';
 import { ISSUES_PATH } from '../../support/SupportInboxContext';
 
 /** Most alert lines a card shows; the rest become "+N more". */
@@ -22,7 +22,9 @@ function alertText(t: TFunction, alert: AdminListAlert): string {
   const params = alert.params ?? {};
   switch (alert.key) {
     case 'issue':
-      return t('admin.bookings.alert.issue', { reason: t(`issue.reasons.${String(params.reason)}`, { defaultValue: String(params.reason) }) });
+      return t('admin.bookings.alert.issue', {
+        reason: t(`issue.reasons.${String(params.reason)}`, { defaultValue: String(params.reason) }),
+      });
     case 'problemWithReason':
       return t('admin.bookings.alert.problemWithReason', { reason: String(params.reason ?? '') });
     case 'searching':
@@ -64,9 +66,10 @@ export function IssueMarker({
 }
 
 /**
- * One compact board card (D96): number, service, the problems in red and the warnings in orange,
- * and at the bottom the date and time with the pro's initials. The whole card opens the booking; a reported problem
- * shows as a red strip under it that opens its conversation in Support (D126).
+ * One compact board card (D96, D156): number, trade and price; the service; the customer and the postcode; the
+ * problems in red and the warnings in orange; and at the bottom the date and time with the pro's initials. A card with
+ * a problem or a warning has a thin edge in that colour. The whole card opens the booking; a reported problem shows
+ * as a red strip under it that opens its conversation in Support (D126).
  */
 export function BoardCard({
   item,
@@ -87,20 +90,41 @@ export function BoardCard({
   // The label names the booking; the warnings and the pro are its description, so screen readers hear them too.
   const id = useId();
   const alertsId = `${id}-alerts`;
+  const tradeId = `${id}-trade`;
+  const whoId = `${id}-who`;
+  const priceId = `${id}-price`;
   const proId = `${id}-pro`;
+  const who = [item.customer, item.postcode].filter(Boolean).join(' · ');
+  const describedBy = [alerts.length > 0 ? alertsId : '', tradeId, who ? whoId : '', priceId, proId].filter(Boolean).join(' ');
+  // The edge shows the worst signal on the booking, including a reported problem shown on the strip below.
+  const signals = item.alerts ?? [];
+  const tone = signals.some((alert) => alert.level === 'problem') ? 'problem' : signals.length > 0 ? 'warning' : '';
   const proLabel = item.pro ? t('admin.bookings.card.pro', { name: item.pro }) : t('admin.bookings.card.noPro');
   const marker = issueAlerts.map((alert) => alertText(t, alert)).join(' · ');
   return (
-    <div className={`kcard-wrap ${item.issueConversationId ? 'with-issue' : ''}`}>
+    <div className={['kcard-wrap', item.issueConversationId ? 'with-issue' : '', tone].filter(Boolean).join(' ')}>
       <button
         type="button"
         className="kcard"
         aria-label={t('admin.bookings.card.name', { number: item.number, service: item.service, when: when.replace(', ', ' ') })}
-        aria-describedby={alerts.length > 0 ? `${alertsId} ${proId}` : proId}
+        aria-describedby={describedBy}
         onClick={(event) => onOpen(item, event.currentTarget)}
       >
-        <span className="kno">{item.number}</span>
+        <span className="ktop">
+          <span className="kno">{item.number}</span>
+          <span id={tradeId} className="ktrade">
+            {item.trade}
+          </span>
+          <span id={priceId} className="kprice">
+            {euro(item.valueCents)}
+          </span>
+        </span>
         <span className="ksvc">{item.service}</span>
+        {who && (
+          <span id={whoId} className="kwho">
+            {who}
+          </span>
+        )}
         {alerts.length > 0 && (
           <span id={alertsId} className="kalerts">
             {shown.map((alert) => {
@@ -120,7 +144,10 @@ export function BoardCard({
           </span>
         )}
         <span className="kfoot">
-          <span className="kwhen">{when.replace(', ', ' · ')}</span>
+          <span className="kwhen">
+            <Icon name="clock" />
+            {when.replace(', ', ' · ')}
+          </span>
           {item.pro ? (
             <span id={proId} className="kav" role="img" aria-label={proLabel} title={proLabel}>
               {item.proInitials || item.pro.slice(0, 2).toUpperCase()}

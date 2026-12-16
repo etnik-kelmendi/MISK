@@ -298,7 +298,7 @@ export function AdminProsPage() {
 
   return (
     <>
-      <div className="row between wrap gap8">
+      <div className="page-head">
         <h1>{t('admin.pros.title')}</h1>
         <InviteButton url={data?.inviteUrl ?? null} />
       </div>
@@ -313,7 +313,7 @@ export function AdminProsPage() {
         ))}
       </section>
 
-      <div className="seg wrap" role="group" aria-label={t('admin.pros.tabsLabel')}>
+      <div className="seg wrap filter-tabs" role="group" aria-label={t('admin.pros.tabsLabel')}>
         {PRO_TABS.map((key) => (
           <button
             key={key}

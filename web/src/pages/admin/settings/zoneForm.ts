@@ -33,6 +33,13 @@ export interface KnownZone {
   lng: number;
 }
 
+export const EMPTY_ZONE_INPUT: ZoneInput = { code: '', name: '', lat: '', lng: '' };
+
+/** The form's fields for an existing zone, to edit it (D154). */
+export function zoneToInput(zone: { code: string; name: string; lat: number; lng: number }): ZoneInput {
+  return { code: zone.code, name: zone.name, lat: String(zone.lat), lng: String(zone.lng) };
+}
+
 /** The number in a coordinate field, or null when it is not a plain decimal number. */
 export function parseCoordinate(text: string): number | null {
   const trimmed = text.trim();

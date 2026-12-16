@@ -6,6 +6,7 @@ import { ISSUE_OPEN } from '../support/issues.js';
 import { FREE_CANCEL_LATE_MINUTES, loadArrival } from './arrival.js';
 import { loadCustomerProfile } from './customer-profile.js';
 import { loadTasks } from './job-tasks.js';
+import { discountLimit } from './discounts.js';
 import { CHARGE_DELAY_HOURS, CUSTOMER_RESCHEDULABLE, FREE_CANCEL_HOURS, noShowAmounts } from './lifecycle.js';
 import { leaveAllowedAt, NO_SHOW_WAIT_MINUTES } from './on-site.js';
 
@@ -65,8 +66,12 @@ interface BookingRow {
   promoDiscountCents: number;
   /** Referral credit used on this booking (D140). */
   creditCents: number;
-  /** Promo code and credit together: what comes off the customer's total. */
+  /** The team's discounts (D153), paid by MISK like a promo code. */
+  adminDiscountCents: number;
+  /** Promo code, credit and the team's discounts together: what comes off the customer's total. */
   discountCents: number;
+  /** The booking's VAT invoice was issued (D146), so it can no longer get a discount (D153). */
+  invoiced: boolean;
 }
 
 export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "categoryName",
@@ -84,7 +89,8 @@ export const BOOKING_COLUMNS = `b.id, 'B-' || b.number AS number, cat.name AS "c
   b.refunded_cents AS "refundedCents", b.payment_hold_at IS NOT NULL AS "paymentOnHold",
   b.promo_code AS "promoCode", (SELECT p.kind FROM promo_codes p WHERE p.id = b.promo_code_id) AS "promoKind",
   b.promo_discount_cents AS "promoDiscountCents", b.credit_cents AS "creditCents",
-  b.discount_cents AS "discountCents"`;
+  b.admin_discount_cents AS "adminDiscountCents", b.discount_cents AS "discountCents",
+  EXISTS (SELECT 1 FROM invoices inv WHERE inv.booking_id = b.id AND inv.kind = 'invoice') AS invoiced`;
 
 export const BOOKING_FROM = `bookings b JOIN users cu ON cu.id = b.customer_id LEFT JOIN users pu ON pu.id = b.pro_id
   LEFT JOIN users ppu ON ppu.id = b.preferred_pro_id
@@ -350,6 +356,8 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     promoKind: b.promoKind,
     promoDiscountCents: b.promoDiscountCents,
     creditCents: b.creditCents,
+    // Discounts the team added (D153), off the job price like a promo code; MISK pays them.
+    adminDiscountCents: b.adminDiscountCents,
     extrasCents: approvedExtras,
     totalCents: noShow ? noShow.chargeCents : b.priceCents + b.feeCents - b.discountCents + approvedExtras,
     paymentStatus: b.paymentStatus,
@@ -453,6 +461,16 @@ export async function loadBooking(db: Queryable, bookingId: string, viewer: View
     // Changes made from Support, Reported issues (D126), shown read-only with the booking.
     refundedCents: b.refundedCents,
     paymentOnHold: b.paymentOnHold,
+    // How much more the team can take off now and how it reaches the customer (D153); null when no discount can be added.
+    discountLimit: discountLimit({
+      status: b.status,
+      paymentStatus: b.paymentStatus,
+      priceCents: b.priceCents,
+      feeCents: b.feeCents,
+      discountCents: b.discountCents,
+      refundedCents: b.refundedCents,
+      invoiced: b.invoiced,
+    }),
     // Where the team goes to the reported problem (D151): every issue conversation of the booking.
     issueConversations: issueChats.rows.map((chat) => ({
       id: chat.id,

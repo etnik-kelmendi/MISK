@@ -213,10 +213,12 @@ export async function settleLateCancellation(deps: BookingDeps, bookingId: strin
     price_cents: number;
     fee_cents: number;
     discount_cents: number;
+    admin_discount_cents: number;
     pro_share_pct: number;
     service_name: string;
   }>(
-    `SELECT pro_id, customer_id, payment_intent_id, payment_status, price_cents, fee_cents, discount_cents, pro_share_pct, service_name
+    `SELECT pro_id, customer_id, payment_intent_id, payment_status, price_cents, fee_cents, discount_cents, admin_discount_cents,
+       pro_share_pct, service_name
      FROM bookings WHERE id = $1 AND status = 'cancelled' AND late_cancel AND pro_id IS NOT NULL AND payment_hold_at IS NULL`,
     [bookingId],
   );
@@ -225,7 +227,11 @@ export async function settleLateCancellation(deps: BookingDeps, bookingId: strin
     return;
   }
   if (booking.payment_status === 'held') {
-    const { chargeId } = await deps.gateway.capture(booking.payment_intent_id);
+    // A discount the team added after the hold was placed (D153) is taken off: only the lower amount is captured.
+    const { chargeId } = await deps.gateway.capture(
+      booking.payment_intent_id,
+      booking.admin_discount_cents > 0 ? booking.price_cents + booking.fee_cents - booking.discount_cents : undefined,
+    );
     const share = proShareCents(booking.price_cents, booking.pro_share_pct);
     await withTransaction(deps.pool, async (client) => {
       await client.query("UPDATE bookings SET payment_status = 'captured' WHERE id = $1", [bookingId]);
@@ -329,8 +335,33 @@ interface Charge {
   intentId: string;
   table: 'bookings' | 'extra_requests';
   shareCents: number;
-  /** Less than the hold after a partial refund from a reported issue (D126); the rest of the hold is released. */
+  /**
+   * Less than the hold after a partial refund from a reported issue (D126) or a discount from the team (D153); the rest
+   * of the hold is released.
+   */
   amountCents?: number;
+}
+
+interface JobChargeRow {
+  price_cents: number;
+  fee_cents: number;
+  discount_cents: number;
+  admin_discount_cents: number;
+  refunded_cents: number;
+  pro_share_pct: number;
+}
+
+/** What a finished job's hold is charged, and what the pro gets of it. */
+export function jobCharge(booking: JobChargeRow): Pick<Charge, 'shareCents' | 'amountCents'> {
+  const share = proShareCents(booking.price_cents, booking.pro_share_pct);
+  // A partial refund before the charge (D126) and the team's discount (D153) are taken off what is charged.
+  const charged = booking.price_cents + booking.fee_cents - booking.discount_cents - booking.refunded_cents;
+  // MISK pays a promo code (D139), credit (D140) and the team's discount (D153): never off the pro's share. After a
+  // partial refund the pro never gets more than is taken for the job, the team's discount counted as MISK's.
+  const shareCents = booking.refunded_cents > 0 ? Math.min(share, charged + booking.admin_discount_cents) : share;
+  // Less than the hold: only that much is taken and the rest of the hold released.
+  const lower = booking.refunded_cents > 0 || booking.admin_discount_cents > 0;
+  return { shareCents, ...(lower ? { amountCents: charged } : {}) };
 }
 
 /**
@@ -347,15 +378,10 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
     status: string;
     payment_intent_id: string;
     payment_status: string;
-    price_cents: number;
-    fee_cents: number;
-    discount_cents: number;
-    refunded_cents: number;
     pro_share_pct: number;
     stripe_account_id: string | null;
   }>(
-    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.price_cents, b.fee_cents, b.discount_cents, b.refunded_cents, b.pro_share_pct,
-       p.stripe_account_id
+    `SELECT b.pro_id, b.status, b.payment_intent_id, b.payment_status, b.pro_share_pct, p.stripe_account_id
      FROM bookings b JOIN pro_profiles p ON p.user_id = b.pro_id WHERE b.id = $1`,
     [bookingId],
   );
@@ -370,16 +396,8 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
   );
   const toCapture: Charge[] = [];
   if (booking.payment_status === 'held') {
-    const share = proShareCents(booking.price_cents, booking.pro_share_pct);
-    // A partial refund before the charge (D126) is taken off what is charged; the pro never gets more than is taken.
-    // MISK pays a promo code (D139) and credit (D140): they are off what is charged, never off the pro's share.
-    const charged = booking.price_cents + booking.fee_cents - booking.discount_cents - booking.refunded_cents;
-    toCapture.push({
-      intentId: booking.payment_intent_id,
-      table: 'bookings',
-      shareCents: booking.refunded_cents > 0 ? Math.min(share, charged) : share,
-      ...(booking.refunded_cents > 0 ? { amountCents: charged } : {}),
-    });
+    // The job's amounts are read again under the booking's lock just before the charge (below).
+    toCapture.push({ intentId: booking.payment_intent_id, table: 'bookings', shareCents: 0 });
   }
   for (const extra of extras.rows) {
     toCapture.push({
@@ -389,12 +407,22 @@ export async function settleBooking(deps: BookingDeps, bookingId: string): Promi
     });
   }
 
-  for (const charge of toCapture) {
-    const { chargeId } = await deps.gateway.capture(charge.intentId, charge.amountCents);
+  for (const toTake of toCapture) {
     await withTransaction(deps.pool, async (client) => {
-      await client.query(`UPDATE ${charge.table} SET payment_status = 'captured' WHERE payment_intent_id = $1`, [
-        charge.intentId,
-      ]);
+      let charge = toTake;
+      if (charge.table === 'bookings') {
+        // Locked while it is charged, so a discount (D153) or a refund added meanwhile waits and then finds the money
+        // taken (and refunds), instead of the charge taking an amount read before it.
+        const fresh = await client.query<JobChargeRow>(
+          `SELECT price_cents, fee_cents, discount_cents, admin_discount_cents, refunded_cents, pro_share_pct FROM bookings
+           WHERE id = $1 AND payment_intent_id = $2 AND payment_status = 'held' FOR UPDATE`,
+          [bookingId, charge.intentId],
+        );
+        if (!fresh.rows[0]) return;
+        charge = { intentId: charge.intentId, table: 'bookings', ...jobCharge(fresh.rows[0]) };
+      }
+      const { chargeId } = await deps.gateway.capture(charge.intentId, charge.amountCents);
+      await client.query(`UPDATE ${charge.table} SET payment_status = 'captured' WHERE payment_intent_id = $1`, [charge.intentId]);
       await client.query(
         `INSERT INTO payouts (booking_id, pro_id, payment_intent_id, charge_id, amount_cents)
          VALUES ($1, $2, $3, $4, $5) ON CONFLICT (payment_intent_id) DO NOTHING`,

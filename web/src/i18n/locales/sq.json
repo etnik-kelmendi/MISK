@@ -258,6 +258,9 @@
     "no_money_access": "Roli yt në ekip nuk mund të bëjë rimbursime ose të pezullojë pagesa. Pyet dikë nga Financat ose Operacionet.",
     "action_not_available": "Ky veprim nuk vlen më për problemin. Faqja tani tregon çfarë mund të bëhet.",
     "refund_too_large": "Kjo është më shumë sesa mund të rimbursohet ende për këtë rezervim.",
+    "discount_too_large": "Kjo zbritje është shumë e madhe: mund të hiqet vetëm nga çmimi i punës, dhe të paktën 0,50 € duhet të paguhen.",
+    "not_discountable": "Ky rezervim nuk mund të marrë zbritje tani: vetëm rezervimet e paguara që nuk janë anuluar ose rimbursuar plotësisht.",
+    "discount_after_invoice": "Fatura e këtij rezervimi është lëshuar tashmë, ndaj nuk mund të shtohet më zbritje. Përdor një rimbursim në vend të saj.",
     "reason_required": "Të lutem jep një arsye.",
     "revisit_time": "Zgjidh një orë brenda 60 ditëve të ardhshme.",
     "issue_in_support": "Ky rezervim ka një problem të raportuar: rimburso atë nga biseda e tij te Mbështetja, Problemet e raportuara.",
@@ -1271,7 +1274,9 @@
         "reviewHint": "Po ngarkohet ose ka një problem për t'u kontrolluar",
         "done": "Të kryera",
         "doneHint": "Të paguara, të rimbursuara ose të anuluara",
-        "empty": "Këtu s'ka asgjë"
+        "empty": "Këtu s'ka asgjë",
+        "needAction_one": "{{count}} kërkon veprim",
+        "needAction_other": "{{count}} kërkojnë veprim"
       },
       "visitStatus": {
         "planned": "Planifikuar",
@@ -1434,7 +1439,9 @@
         "problem_resolved": "Shënoi problemin e klientit si të zgjidhur",
         "problem_reopened": "Rihapi problemin e klientit",
         "issue_reopened": "Rihapi problemin e profesionistit: {{reason}}",
-        "refundedPart": "Rimbursoi {{amount}} nga pagesa"
+        "refundedPart": "Rimbursoi {{amount}} nga pagesa",
+        "discountedCharge": "Shtoi një zbritje prej {{amount}}: karta tarifohet aq më pak",
+        "discountedRefund": "Shtoi një zbritje prej {{amount}}: u rimbursua në kartën e klientit"
       },
       "history": "Historiku i statusit",
       "offers": "Ofertat për profesionistët",
@@ -1465,6 +1472,37 @@
         "logged": "Shënim: {{note}}",
         "sentToCustomer": "(dërguar klientit)",
         "teamOnly": "(e sheh vetëm ekipi)"
+      },
+      "discount": {
+        "open": "Shto zbritje",
+        "title": "Shto një zbritje",
+        "kind": "Zbritja si",
+        "kinds": {
+          "amount": "Shumë në €",
+          "percent": "% e çmimit të punës"
+        },
+        "valueAmount": "Shuma (€)",
+        "valuePercent": "Përqindja e çmimit të punës",
+        "max": "Nga ky rezervim mund të hiqen deri në {{max}}.",
+        "reason": "Arsyeja",
+        "reasonHint": "Ruhet në regjistrin e aktivitetit me emrin tënd; klienti nuk e sheh kurrë. Mbeten {{left}} karaktere.",
+        "tell": "Njofto klientin për zbritjen",
+        "preview": "Heq {{amount}}: totali i ri është {{total}}.",
+        "chargeNote": "Karta tarifohet {{amount}} më pak.",
+        "refundNote": "{{amount}} kthehen në kartën e klientit.",
+        "miskPays": "Zbritjen e paguan MISK: profesionisti merr ende pjesën e vet nga çmimi i plotë i punës.",
+        "confirm": "Shto zbritjen",
+        "confirmAmount": "Shto zbritje prej {{amount}}",
+        "line": "Zbritje MISK",
+        "toldCustomer": "Klienti u njoftua.",
+        "notTold": "Klienti nuk u njoftua.",
+        "problem": {
+          "valueMissing": "Shkruaj zbritjen.",
+          "valueInvalid": "Shkruaj një shumë në euro, p.sh. 5 ose 5,50.",
+          "percentInvalid": "Përqindja është numër i plotë nga 1 deri në 100.",
+          "tooLarge": "Nga ky rezervim mund të hiqen më së shumti {{max}}.",
+          "reasonMissing": "Jep një arsye për zbritjen."
+        }
       },
       "proReports": "Raportuar nga profesionisti",
       "issueBy": "{{name}} raportoi: {{reason}}",
@@ -1992,7 +2030,23 @@
         "daysShort": "ditë"
       },
       "area": {
-        "mapLabel": "Harta e zonave të shërbimit",
+        "mapLabel": "Harta e zonave të shërbimit. Lista pranë saj ka të njëjtat të dhëna.",
+        "markerLabel": "{{code}} {{name}}, {{state}}. Shtyp Enter për ta ndryshuar.",
+        "tooltipWaiting": "{{count}} në pritje",
+        "draftLabel": "Qendra e zonës. Tërhiqe për ta lëvizur.",
+        "search": "Kërko zona",
+        "searchPlaceholder": "Kodi postar ose emri i zonës",
+        "noMatch": "Asnjë zonë nuk përputhet me “{{query}}”.",
+        "emptyMapHint": "Harta fillon në Berlin. Përdor “Zgjidhe në hartë” te formulari më poshtë për të vendosur zonën e parë.",
+        "editHint": "Ndrysho zonën {{code}}",
+        "editTitle": "Ndrysho zonën {{code}}",
+        "editHintText": "Ndrysho emrin ose pikën qendrore. Kodi postar mbetet i njëjtë; për një kod tjetër postar shto një zonë të re.",
+        "saveButton": "Ruaj zonën",
+        "saved": "Zona {{code}} u ruajt.",
+        "cancelEdit": "Anulo",
+        "pickOnMap": "Zgjidhe në hartë",
+        "pickHint": "Kliko në hartë aty ku ndodhet qendra e këtij kodi postar. Pastaj mund ta tërheqësh shënuesin ose t’i shkruash apo t’i ngjitësh numrat.",
+        "picked": "Qendra u vendos te {{lat}}, {{lng}}.",
         "legendLive": "Aktive",
         "legendWaitlist": "Lista e pritjes",
         "zones": "Zona e shërbimit",
@@ -2534,6 +2588,12 @@
       "searchPlaceholder": "Emri, email ose numri i telefonit",
       "typeFilter": "Lloji",
       "statusFilter": "Statusi",
+      "sortLabel": "Renditja",
+      "sortOption": {
+        "name": "Emri A–Z",
+        "name_desc": "Emri Z–A",
+        "newest": "Më të rinjtë së pari"
+      },
       "typeOption": {
         "all": "Të gjithë",
         "customer": "Klientë",
@@ -3691,7 +3751,8 @@
       "fee": "Tarifa e shërbimit",
       "tip": "Bakshish",
       "discount": "Zbritje pakete (10%)",
-      "credit": "Kredi MISK"
+      "credit": "Kredi MISK",
+      "admin_discount": "Zbritje MISK"
     },
     "vat": "Çmimet përfshijnë TVSH-në.",
     "state": {

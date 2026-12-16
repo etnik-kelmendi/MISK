@@ -1341,6 +1341,41 @@ describe('a booking', () => {
     expect((await within(receipt).findByText('MISK credit')).nextSibling).toHaveTextContent('-€10');
   });
 
+  it("shows the MISK team's discount on the price and on the receipt (D153)", async () => {
+    const api = fakeApi(users.customer);
+    const done = { status: 'completed' as const, canCancel: false, adminDiscountCents: 455, totalCents: 4385 };
+    api.on('GET /bookings/b1', { body: { booking: booking(done) } });
+    api.on('GET /bookings/b1/receipt', {
+      body: {
+        receipt: {
+          number: 'R-1001',
+          bookingNumber: 'B-1001',
+          date: '2026-11-06T10:00:00.000Z',
+          serviceName: 'Lawn mowing',
+          proName: 'Daniel',
+          address: '12 Linden Street, 10115',
+          lines: [
+            { label: 'Lawn mowing, medium job', cents: 4550, kind: 'job' },
+            { label: 'MISK discount', cents: -455, kind: 'admin_discount' },
+            { label: 'Service fee', cents: 290, kind: 'fee' },
+          ],
+          promoCode: null,
+          totalCents: 4385,
+          state: 'paid',
+          chargeAt: null,
+          paymentMethod: null,
+        },
+      },
+    });
+    renderAt('/bookings/b1');
+    const price = await screen.findByRole('region', { name: 'Price' });
+    expect(within(price).getByText('MISK discount').nextSibling).toHaveTextContent('−€4.55');
+    expect(within(price).getByText('Total').nextSibling).toHaveTextContent('€43.85');
+    await user().click(screen.getByRole('button', { name: 'Receipt' }));
+    const receipt = await screen.findByRole('dialog', { name: 'Receipt' });
+    expect((await within(receipt).findByText('MISK discount')).nextSibling).toHaveTextContent('-€4.55');
+  });
+
   it('links to the rating once the job is done, and opens the receipt', async () => {
     const api = fakeApi(users.customer);
     api.on('GET /bookings/b1', { body: { booking: booking({ status: 'completed', canCancel: false, canRate: true }) } });

@@ -302,6 +302,36 @@ flowchart LR
     B["Booking drawer"] -->|"issueConversations[] (admin view)"| PL["Go to the problem"] --> S["Support, Reported issues /:id"]
 ```
 
+## Users by name, team discounts, the service-area map, the control panel redesign (D152–D156)
+
+Goals: (1) Users are listed by name A–Z; (2) the team can add a discount to a booking; (3) Service area shows a
+real map that is easy to read and use; (4) the control panel is redesigned, with (5) a better Board View.
+
+Success criteria: users sort A–Z with nameless people last, Z–A and newest first selectable and kept in the address,
+paging stable; a discount lowers what the card is charged while held, or refunds the difference once taken, never
+touches the pro's share, never goes below €0.50 paid, is refused after an invoice, cannot be applied twice and is
+logged; the map shows every zone readably (no overlapping labels), opens a zone's form from its dot, sets a centre
+by clicking, works at phone width and in dark mode; the redesign changes no behaviour, wording or accessible names,
+leaves the customer and pro app untouched, meets AA contrast in both themes and has no sideways page scroll at
+390 px; all API and web tests pass on Node 24, and the features are checked in a browser.
+
+```mermaid
+flowchart TD
+    subgraph W1["Wave 1 (parallel agents)"]
+        U["Sonnet: Users A–Z (D152)"]
+        D["Opus: booking discount (D153)"]
+        M["Sonnet: Leaflet map (D154)"]
+    end
+    W1 --> R1["Review, full API + web suites, browser 17/17"]
+    R1 -->|"map labels overlapped"| M
+    R1 --> W2["Wave 2, Opus: control panel system (D155) + Board View (D156)"]
+    W2 --> R2["Review screenshots, column fade, full web suite, browser 34/34"]
+    D -->|"POST /admin/bookings/:id/discount"| C{"payment"}
+    C -->|"held"| CH["capture less"]
+    C -->|"captured"| RF["partial refund"]
+    C -->|"invoice issued / unpaid / cancelled"| NO["refused"]
+```
+
 ## Goals and dependencies
 
 ```mermaid

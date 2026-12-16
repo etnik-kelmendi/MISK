@@ -258,6 +258,9 @@
     "no_money_access": "Deine Teamrolle kann keine Erstattungen oder Zahlungssperren vornehmen. Frag jemanden aus Finanzen oder Betrieb.",
     "action_not_available": "Diese Aktion passt nicht mehr zum Problem. Die Seite zeigt jetzt, was möglich ist.",
     "refund_too_large": "Das ist mehr, als für diese Buchung noch erstattet werden kann.",
+    "discount_too_large": "Dieser Rabatt ist zu hoch: Er kann nur vom Auftragspreis abgehen, und mindestens 0,50 € müssen bezahlt werden.",
+    "not_discountable": "Diese Buchung kann jetzt keinen Rabatt bekommen: nur bezahlte Buchungen, die weder storniert noch voll erstattet sind.",
+    "discount_after_invoice": "Die Rechnung dieser Buchung ist bereits ausgestellt, daher kann kein Rabatt mehr hinzugefügt werden. Nutze stattdessen eine Erstattung.",
     "reason_required": "Bitte gib einen Grund an.",
     "revisit_time": "Wähle eine Zeit in den nächsten 60 Tagen.",
     "issue_in_support": "Zu dieser Buchung wurde ein Problem gemeldet: Erstatte sie in ihrer Unterhaltung unter Support, Gemeldete Probleme.",
@@ -1271,7 +1274,9 @@
         "reviewHint": "Wird abgebucht oder ein Problem ist zu prüfen",
         "done": "Erledigt",
         "doneHint": "Bezahlt, erstattet oder storniert",
-        "empty": "Hier ist nichts"
+        "empty": "Hier ist nichts",
+        "needAction_one": "{{count}} mit Handlungsbedarf",
+        "needAction_other": "{{count}} mit Handlungsbedarf"
       },
       "visitStatus": {
         "planned": "Geplant",
@@ -1434,7 +1439,9 @@
         "problem_resolved": "Problem des Kunden als gelöst markiert",
         "problem_reopened": "Problem des Kunden wieder geöffnet",
         "issue_reopened": "Problem des Profis wieder geöffnet: {{reason}}",
-        "refundedPart": "{{amount}} der Zahlung erstattet"
+        "refundedPart": "{{amount}} der Zahlung erstattet",
+        "discountedCharge": "Rabatt von {{amount}} hinzugefügt: Die Karte wird um so viel weniger belastet",
+        "discountedRefund": "Rabatt von {{amount}} hinzugefügt: auf die Karte des Kunden erstattet"
       },
       "history": "Statusverlauf",
       "offers": "Angebote an Profis",
@@ -1465,6 +1472,37 @@
         "logged": "Notiz: {{note}}",
         "sentToCustomer": "(an den Kunden gesendet)",
         "teamOnly": "(nur das Team sieht das)"
+      },
+      "discount": {
+        "open": "Rabatt hinzufügen",
+        "title": "Rabatt hinzufügen",
+        "kind": "Rabatt als",
+        "kinds": {
+          "amount": "Betrag in €",
+          "percent": "% des Auftragspreises"
+        },
+        "valueAmount": "Betrag (€)",
+        "valuePercent": "Prozent des Auftragspreises",
+        "max": "Bei dieser Buchung können bis zu {{max}} abgezogen werden.",
+        "reason": "Grund",
+        "reasonHint": "Wird mit deinem Namen im Aktivitätsprotokoll gespeichert; der Kunde sieht ihn nie. Noch {{left}} Zeichen.",
+        "tell": "Den Kunden über den Rabatt informieren",
+        "preview": "Zieht {{amount}} ab: Der neue Gesamtbetrag ist {{total}}.",
+        "chargeNote": "Die Karte wird mit {{amount}} weniger belastet.",
+        "refundNote": "{{amount}} gehen auf die Karte des Kunden zurück.",
+        "miskPays": "MISK trägt den Rabatt: Der Profi bekommt weiterhin seinen Anteil am vollen Auftragspreis.",
+        "confirm": "Rabatt hinzufügen",
+        "confirmAmount": "Rabatt von {{amount}} hinzufügen",
+        "line": "MISK-Rabatt",
+        "toldCustomer": "Der Kunde wurde informiert.",
+        "notTold": "Der Kunde wurde nicht informiert.",
+        "problem": {
+          "valueMissing": "Gib den Rabatt ein.",
+          "valueInvalid": "Gib einen Betrag in Euro ein, z. B. 5 oder 5,50.",
+          "percentInvalid": "Ein Prozentsatz ist eine ganze Zahl von 1 bis 100.",
+          "tooLarge": "Bei dieser Buchung können höchstens {{max}} abgezogen werden.",
+          "reasonMissing": "Gib einen Grund für den Rabatt an."
+        }
       },
       "proReports": "Vom Profi gemeldet",
       "issueBy": "{{name}} hat gemeldet: {{reason}}",
@@ -1992,7 +2030,23 @@
         "daysShort": "Tage"
       },
       "area": {
-        "mapLabel": "Karte der Servicezonen",
+        "mapLabel": "Karte der Servicezonen. Die Liste daneben enthält dieselben Angaben.",
+        "markerLabel": "{{code}} {{name}}, {{state}}. Mit Enter bearbeiten.",
+        "tooltipWaiting": "{{count}} wartend",
+        "draftLabel": "Zentrum der Zone. Zum Verschieben ziehen.",
+        "search": "Zonen durchsuchen",
+        "searchPlaceholder": "Postleitzahl oder Gebietsname",
+        "noMatch": "Keine Zone passt zu „{{query}}“.",
+        "emptyMapHint": "Die Karte beginnt in Berlin. Nutze unten im Formular „Auf Karte wählen“, um deine erste Zone zu setzen.",
+        "editHint": "Zone {{code}} bearbeiten",
+        "editTitle": "Zone {{code}} bearbeiten",
+        "editHintText": "Ändere den Namen oder den Mittelpunkt. Die Postleitzahl bleibt gleich; für eine andere Postleitzahl legst du eine neue Zone an.",
+        "saveButton": "Zone speichern",
+        "saved": "Zone {{code}} gespeichert.",
+        "cancelEdit": "Abbrechen",
+        "pickOnMap": "Auf Karte wählen",
+        "pickHint": "Klicke auf die Karte, wo das Zentrum dieser Postleitzahl liegt. Danach kannst du die Markierung ziehen oder die Zahlen eintippen oder einfügen.",
+        "picked": "Zentrum gesetzt auf {{lat}}, {{lng}}.",
         "legendLive": "Live",
         "legendWaitlist": "Warteliste",
         "zones": "Servicegebiet",
@@ -2534,6 +2588,12 @@
       "searchPlaceholder": "Name, E-Mail oder Telefonnummer",
       "typeFilter": "Art",
       "statusFilter": "Status",
+      "sortLabel": "Sortierung",
+      "sortOption": {
+        "name": "Name A–Z",
+        "name_desc": "Name Z–A",
+        "newest": "Neueste zuerst"
+      },
       "typeOption": {
         "all": "Alle",
         "customer": "Kunden",
@@ -3691,7 +3751,8 @@
       "fee": "Servicegebühr",
       "tip": "Trinkgeld",
       "discount": "Paketrabatt (10 %)",
-      "credit": "MISK-Guthaben"
+      "credit": "MISK-Guthaben",
+      "admin_discount": "MISK-Rabatt"
     },
     "vat": "Preise inkl. MwSt.",
     "state": {

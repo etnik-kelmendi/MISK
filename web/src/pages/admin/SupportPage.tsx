@@ -935,7 +935,7 @@ export function SupportPage({ kind = 'general' }: { kind?: SupportKind }) {
   const issues = kind === 'issue';
 
   const heading = (
-    <div className="support-top">
+    <div className="page-head support-top">
       <h1>{t('admin.support.title')}</h1>
       <SupportTabs kind={kind} showConversations={showConversations} />
     </div>

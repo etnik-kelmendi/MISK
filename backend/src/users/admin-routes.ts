@@ -71,11 +71,25 @@ export function phoneSearchDigits(query: string): string[] {
   return [...candidates].filter((candidate) => candidate.length >= MIN_PHONE_SEARCH_DIGITS);
 }
 
+export type UsersSort = 'name' | 'name_desc' | 'newest';
+
+/** Case- and accent-insensitive sort key for a name part (no extension needed; "C" keeps it the same on every database). */
+const nameKey = (column: string) =>
+  `translate(lower(coalesce(${column}, '')), 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ', 'aaaaaaceeeeiiiinooooouuuuyy') COLLATE "C"`;
+const NAMELESS = `(coalesce("firstName", '') = '' AND coalesce("lastName", '') = '')`;
+/** People with no name go last either way, ordered by email then phone so the list stays stable (D152). */
+const NAMELESS_TAIL = `lower(email) COLLATE "C" NULLS LAST, phone NULLS LAST`;
+const USERS_ORDER: Record<UsersSort, string> = {
+  name: `${NAMELESS}, ${nameKey('"firstName"')}, ${nameKey('"lastName"')}, ${NAMELESS_TAIL}`,
+  name_desc: `${NAMELESS}, ${nameKey('"firstName"')} DESC, ${nameKey('"lastName"')} DESC, ${NAMELESS_TAIL}`,
+  newest: `"joinedAt" DESC`,
+};
+
 export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
   const { pool, guards, config } = ctx;
   const deps = (): BookingDeps => ({ pool, gateway: ctx.gateway, config, log: app.log });
 
-  app.get<{ Querystring: { q?: string; type?: 'all' | UserType; status?: 'all' | UserStatus; offset?: number } }>(
+  app.get<{ Querystring: { q?: string; type?: 'all' | UserType; status?: 'all' | UserStatus; sort?: UsersSort; offset?: string } }>(
     '/admin/users',
     {
       preHandler: guards.admin,
@@ -87,12 +101,15 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
             q: { type: 'string', maxLength: 100 },
             type: { type: 'string', enum: ['all', 'customer', 'pro'] },
             status: { type: 'string', enum: ['all', 'active', 'suspended', 'deleted'] },
-            offset: { type: 'integer', minimum: 0, maximum: 100_000 },
+            sort: { type: 'string', enum: ['name', 'name_desc', 'newest'] },
+            // Query strings are not coerced, so the number arrives as text.
+            offset: { type: 'string', pattern: '^[0-9]{1,5}$' },
           },
         },
       },
     },
     async (request) => {
+      const sort = request.query.sort ?? 'name';
       const q = request.query.q?.trim() ?? '';
       const type = request.query.type ?? 'all';
       const status = request.query.status ?? 'all';
@@ -107,7 +124,10 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
           AND ($4 = 'all' OR status = $4)`;
       const params = [q, phoneSearchDigits(q), type, status];
       const [rows, matching, total] = await Promise.all([
-        pool.query(`${filtered} ORDER BY "joinedAt" DESC, id LIMIT ${USERS_PAGE_SIZE} OFFSET $5`, [...params, request.query.offset ?? 0]),
+        pool.query(`${filtered} ORDER BY ${USERS_ORDER[sort]}, id LIMIT ${USERS_PAGE_SIZE} OFFSET $5`, [
+          ...params,
+          Number(request.query.offset ?? 0),
+        ]),
         pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM (${filtered}) f`, params),
         pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u WHERE u.role IS DISTINCT FROM 'admin'`),
       ]);
@@ -170,13 +190,25 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ...user, bookings: bookings.rows[0], activePlans: plans.rows, pro, actions: actions.rows };
   }
 
-  app.get<{ Params: { id: string } }>('/admin/users/:id', { preHandler: guards.admin, schema: { params: uuidParams } }, async (request) => ({
-    user: await detail(request.params.id),
-  }));
+  app.get<{ Params: { id: string } }>(
+    '/admin/users/:id',
+    { preHandler: guards.admin, schema: { params: uuidParams } },
+    async (request) => ({
+      user: await detail(request.params.id),
+    }),
+  );
 
   /** The account, when the team may still act on it: not an admin and not closed. */
   async function openAccount(db: Queryable, userId: string) {
-    const found = await db.query<{ role: string | null; phone: string | null; email: string | null; first_name: string | null; last_name: string | null; suspended: boolean; deleted: boolean }>(
+    const found = await db.query<{
+      role: string | null;
+      phone: string | null;
+      email: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      suspended: boolean;
+      deleted: boolean;
+    }>(
       `SELECT role, phone, email, first_name, last_name, suspended_at IS NOT NULL AS suspended, disabled_at IS NOT NULL AS deleted
        FROM users WHERE id = $1 AND role IS DISTINCT FROM 'admin' FOR UPDATE`,
       [userId],
@@ -191,7 +223,11 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
    * How a message went out, for the control panel (D87): always in the app, plus the channels it was queued
    * on; notSetUp lists those the server cannot send on yet (no SMS or mail service), so the team knows.
    */
-  const delivery = (channels: Channel[]) => ({ inApp: true, channels, notSetUp: channels.filter((channel) => !ctx.channelsReady[channel]) });
+  const delivery = (channels: Channel[]) => ({
+    inApp: true,
+    channels,
+    notSetUp: channels.filter((channel) => !ctx.channelsReady[channel]),
+  });
 
   // A message from the team: in the app, by push, by text when there is a phone and by email when there is an email.
   app.post<{ Params: { id: string }; Body: { text: string } }>(
@@ -306,7 +342,9 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
         const pro = await client.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [userId]);
         const proSuspended = pro.rows[0]?.status === 'suspended';
         if (!found.suspended && !proSuspended) throw conflict('not_suspended');
-        await client.query('UPDATE users SET suspended_at = NULL, suspended_reason = NULL, suspended_message = NULL WHERE id = $1', [userId]);
+        await client.query('UPDATE users SET suspended_at = NULL, suspended_reason = NULL, suspended_message = NULL WHERE id = $1', [
+          userId,
+        ]);
         if (found.suspended) {
           // The sessions kept while suspended end: the person signs in afresh (D87).
           await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
@@ -365,5 +403,10 @@ export async function usersAdminRoutes(app: FastifyInstance, ctx: AppContext) {
 
 /** The email version of a team message: the same text with a greeting and where to find it in the app. */
 function teamMessageEmail(text: string): string {
-  return ['Hello,', `The MISK team sent you this message:\n\n${text}`, 'You can also read it in the MISK app under Messages.', 'The MISK team'].join('\n\n');
+  return [
+    'Hello,',
+    `The MISK team sent you this message:\n\n${text}`,
+    'You can also read it in the MISK app under Messages.',
+    'The MISK team',
+  ].join('\n\n');
 }

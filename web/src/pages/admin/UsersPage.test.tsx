@@ -19,7 +19,14 @@ const row = (overrides: Partial<UserRow>): UserRow => ({
 });
 const SARA = row({});
 const delivery = (channels: Delivery['channels'], notSetUp: Delivery['channels'] = []): Delivery => ({ inApp: true, channels, notSetUp });
-const DANIEL = row({ id: 'u-daniel', firstName: 'Daniel', lastName: null, email: null, phone: '+4915100000101', types: ['customer', 'pro'] });
+const DANIEL = row({
+  id: 'u-daniel',
+  firstName: 'Daniel',
+  lastName: null,
+  email: null,
+  phone: '+4915100000101',
+  types: ['customer', 'pro'],
+});
 
 const detail = (overrides: Partial<UserDetail> = {}): UserDetail => ({
   ...SARA,
@@ -45,7 +52,9 @@ function adminApi() {
     const type = url.searchParams.get('type');
     const all = [SARA, DANIEL];
     const found = all.filter(
-      (u) => (!q || `${u.firstName} ${u.lastName ?? ''} ${u.email ?? ''}`.toLowerCase().includes(q.toLowerCase())) && (!type || u.types.includes(type as 'pro')),
+      (u) =>
+        (!q || `${u.firstName} ${u.lastName ?? ''} ${u.email ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
+        (!type || u.types.includes(type as 'pro')),
     );
     return { body: { users: found, matching: found.length, total: 312 } };
   });
@@ -59,15 +68,11 @@ describe('the Users page (D65)', () => {
     const menu = await screen.findByRole('navigation', { name: 'Control panel' });
     await user().click(within(menu).getByRole('link', { name: 'Users' }));
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Name',
-      'Email',
-      'Phone number',
-      'Type',
-      'Status',
-      'Joined',
-      'Last active',
-    ]);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Email', 'Phone number', 'Type', 'Status', 'Joined', 'Last active']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent('Sara Meier');
     expect(rows[0]).toHaveTextContent('sara@example.com');
@@ -95,6 +100,48 @@ describe('the Users page (D65)', () => {
       'Suspended',
       'Deleted',
     ]);
+  });
+
+  describe('sorting (D152)', () => {
+    /** The query string of every list request, in order. */
+    function listQueries() {
+      const api = fakeApi(users.admin);
+      const queries: string[] = [];
+      api.on('GET /admin/badges', { body: { applications: 0 } });
+      api.on('GET /admin/users', ({ url }) => {
+        queries.push(url.search);
+        return { body: { users: [SARA, DANIEL], matching: 2, total: 2 } };
+      });
+      return queries;
+    }
+
+    it('lists by name A to Z without sending a sort', async () => {
+      const queries = listQueries();
+      renderAt('/admin/users');
+      await screen.findByRole('table');
+      const select = screen.getByLabelText('Sort') as HTMLSelectElement;
+      expect(select.selectedOptions[0]?.text).toBe('Name A–Z');
+      expect([...select.options].map((o) => o.text)).toEqual(['Name A–Z', 'Name Z–A', 'Newest first']);
+      expect(queries[0]).toBe('');
+    });
+
+    it('asks for newest first when chosen, and back to the default without a sort', async () => {
+      const queries = listQueries();
+      renderAt('/admin/users');
+      await screen.findByRole('table');
+      await user().selectOptions(screen.getByLabelText('Sort'), 'Newest first');
+      await waitFor(() => expect(queries.at(-1)).toBe('?sort=newest'));
+      await user().selectOptions(screen.getByLabelText('Sort'), 'Name A–Z');
+      await waitFor(() => expect(queries.at(-1)).toBe(''));
+    });
+
+    it('opens with the sort from the address', async () => {
+      const queries = listQueries();
+      renderAt('/admin/users?sort=name_desc');
+      await screen.findByRole('table');
+      expect((screen.getByLabelText('Sort') as HTMLSelectElement).selectedOptions[0]?.text).toBe('Name Z–A');
+      expect(queries[0]).toBe('?sort=name_desc');
+    });
   });
 
   it('opens a user with their details, bookings, plans and, for a pro, rating and documents', async () => {
@@ -131,7 +178,15 @@ describe('the Users page (D65)', () => {
     api.on('POST /admin/users/u-sara/message', {
       body: {
         user: detail({
-          actions: [{ id: '1', action: 'messaged', details: { text: 'Hi', channels: ['sms', 'email'] }, createdAt: '2026-11-16T10:00:00.000Z', adminName: 'admin' }],
+          actions: [
+            {
+              id: '1',
+              action: 'messaged',
+              details: { text: 'Hi', channels: ['sms', 'email'] },
+              createdAt: '2026-11-16T10:00:00.000Z',
+              adminName: 'admin',
+            },
+          ],
         }),
         delivery: delivery(['sms', 'email']),
       },
@@ -227,7 +282,10 @@ describe('telling people how they were reached (D87)', () => {
     await user().type(within(confirm).getByLabelText('Message to the person (optional)'), '  Please call us about your last payment. ');
     await user().click(within(confirm).getByRole('button', { name: 'Suspend account' }));
     await waitFor(() =>
-      expect(api.bodies['POST /admin/users/u-sara/suspend']).toEqual({ reason: 'Chargeback', message: 'Please call us about your last payment.' }),
+      expect(api.bodies['POST /admin/users/u-sara/suspend']).toEqual({
+        reason: 'Chargeback',
+        message: 'Please call us about your last payment.',
+      }),
     );
     const status = await within(panel).findByText('The account is suspended. They were told in the app, by text, and by email.');
     // The server has no SMS service yet: the team is told no text went out.
@@ -283,7 +341,9 @@ describe('a pro who also books (D64)', () => {
         },
       },
     });
-    api.on('GET /pro/profile/overview', { body: { overview: { jobsDone: 0, documents: { expiring: 0, expired: 0, checking: 0 }, bankLast4: null, topPercent: null } } });
+    api.on('GET /pro/profile/overview', {
+      body: { overview: { jobsDone: 0, documents: { expiring: 0, expired: 0, checking: 0 }, bankLast4: null, topPercent: null } },
+    });
     api.on('GET /pro/payouts', { body: { payouts: { sharePct: 82, interval: 'weekly', nextPayoutOn: '2026-11-20', bankLast4: '3000' } } });
     renderAt('/pro/profile');
     const book = await screen.findByRole('link', { name: /Switch to Customer app/ });
@@ -292,7 +352,11 @@ describe('a pro who also books (D64)', () => {
     const menu = await screen.findByRole('navigation', { name: 'Main menu' });
     expect(within(menu).queryByRole('link', { name: 'Account' })).not.toBeInTheDocument();
     // Four buttons, as for every customer (D89): Profile stays for a pro too, with the pro app switch at its top (D103).
-    expect(within(menu).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Bookings', 'Plans', 'Profile']);
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Home', 'Bookings', 'Plans', 'Profile']);
     await user().click(within(menu).getByRole('link', { name: 'Profile' }));
     const back = await screen.findByRole('link', { name: /Switch to Pro app/ });
     expect(back).toHaveAttribute('href', '/pro');

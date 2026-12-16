@@ -12,7 +12,7 @@ import {
   type TestContext,
 } from '../../test/helpers.js';
 import { hashPassword } from '../auth/passwords.js';
-import { phoneSearchDigits } from './admin-routes.js';
+import { phoneSearchDigits, USERS_PAGE_SIZE } from './admin-routes.js';
 
 let t: TestContext;
 let market: Market;
@@ -34,7 +34,10 @@ const get = (url: string, cookie = admin) => call(t, 'GET', url, { cookie });
 const post = (url: string, body?: unknown, cookie = admin) => call(t, 'POST', url, { cookie, ...(body === undefined ? {} : { body }) });
 
 async function bookMowing(cookie: string) {
-  const slots = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, cookie)).json().slots as { startsAt: string; available: boolean }[];
+  const slots = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, cookie)).json().slots as {
+    startsAt: string;
+    available: boolean;
+  }[];
   const free = slots.find((s) => s.available);
   if (!free) throw new Error('No free slot');
   const response = await post(
@@ -66,7 +69,9 @@ describe('pros who also book (D64)', () => {
     expect((await post(`/admin/bookings/${booking.id}/reassign`, { proId: booker.proId })).json()).toEqual({ error: 'pro_is_customer' });
     const candidates = (await get(`/admin/bookings/${booking.id}/candidates`)).json().candidates as { id: string }[];
     expect(candidates.map((c) => c.id)).not.toContain(booker.proId);
-    await expect(t.pool.query('UPDATE bookings SET pro_id = customer_id WHERE id = $1', [booking.id])).rejects.toThrow(/bookings_pro_is_not_customer/);
+    await expect(t.pool.query('UPDATE bookings SET pro_id = customer_id WHERE id = $1', [booking.id])).rejects.toThrow(
+      /bookings_pro_is_not_customer/,
+    );
 
     // On the Users page the pro is one row with both types.
     const rows = (await list()).users.filter((u) => u.id === booker.proId);
@@ -76,10 +81,14 @@ describe('pros who also book (D64)', () => {
   it('counts a pro as free only for other people\x27s bookings', async () => {
     const solo = await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     // The only gardener cannot be booked by themselves: no free slot.
-    const slots = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, solo.cookie)).json().slots as { available: boolean }[];
+    const slots = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, solo.cookie)).json().slots as {
+      available: boolean;
+    }[];
     expect(slots.some((s) => s.available)).toBe(false);
     const customer = await signIn(t, CUSTOMER, 'customer');
-    const theirs = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, customer)).json().slots as { available: boolean }[];
+    const theirs = (await get(`/availability?serviceId=${market.mowing}&postcode=10115`, customer)).json().slots as {
+      available: boolean;
+    }[];
     expect(theirs.some((s) => s.available)).toBe(true);
   });
 });
@@ -122,12 +131,86 @@ describe('the Users page (D65)', () => {
     expect((await get('/admin/users?type=admin')).statusCode).toBe(400);
   });
 
+  describe('sorting (D152)', () => {
+    async function person(phone: string, first: string | null, last: string | null, joined: string, email: string | null = null) {
+      await t.pool.query(
+        `INSERT INTO users (role, phone, first_name, last_name, email, created_at) VALUES ('customer', $1, $2, $3, $4, $5)`,
+        [phone, first, last, email, joined],
+      );
+    }
+    const names = (users: ListRow[]) => users.map((u) => u.phone);
+
+    async function seedNames() {
+      await person('+4915100000011', 'zoe', null, '2026-01-01');
+      await person('+4915100000012', 'Émile', 'Zola', '2026-01-02');
+      await person('+4915100000013', 'Anna', 'Meier', '2026-01-03');
+      await person('+4915100000014', null, null, '2026-01-04', 'b@example.com');
+      await person('+4915100000015', 'anna', 'Berg', '2026-01-05');
+      await person('+4915100000016', null, null, '2026-01-06', 'a@example.com');
+    }
+
+    it('sorts by name A to Z by default, ignoring case and accents, with nameless people last', async () => {
+      await seedNames();
+      const expected = ['+4915100000015', '+4915100000013', '+4915100000012', '+4915100000011', '+4915100000016', '+4915100000014'];
+      expect(names((await list()).users)).toEqual(expected);
+      expect(names((await list('?sort=name')).users)).toEqual(expected);
+    });
+
+    it('sorts Z to A with nameless people still last, and newest first', async () => {
+      await seedNames();
+      expect(names((await list('?sort=name_desc')).users)).toEqual([
+        '+4915100000011',
+        '+4915100000012',
+        '+4915100000013',
+        '+4915100000015',
+        '+4915100000016',
+        '+4915100000014',
+      ]);
+      expect(names((await list('?sort=newest')).users)).toEqual([
+        '+4915100000016',
+        '+4915100000015',
+        '+4915100000014',
+        '+4915100000013',
+        '+4915100000012',
+        '+4915100000011',
+      ]);
+    });
+
+    it('rejects an unknown sort', async () => {
+      expect((await get('/admin/users?sort=oldest')).statusCode).toBe(400);
+    });
+
+    it('keeps the order across a page boundary', async () => {
+      const count = USERS_PAGE_SIZE + 5;
+      for (let i = 0; i < count; i++) {
+        // Same first name for everyone, so the order falls to last name and id.
+        await person(`+49151000${String(20000 + i)}`, 'Sam', `Name${String(i).padStart(3, '0')}`, '2026-01-01');
+      }
+      const first = await list('?sort=name');
+      const second = await list(`?sort=name&offset=${USERS_PAGE_SIZE}`);
+      expect(first.users).toHaveLength(USERS_PAGE_SIZE);
+      expect(second.users).toHaveLength(5);
+      const all = [...first.users, ...second.users].map((u) => u.phone);
+      expect(all).toEqual(Array.from({ length: count }, (_, i) => `+49151000${String(20000 + i)}`));
+      const desc = [...(await list('?sort=name_desc')).users, ...(await list(`?sort=name_desc&offset=${USERS_PAGE_SIZE}`)).users].map(
+        (u) => u.phone,
+      );
+      expect(desc).toEqual([...all].reverse());
+    });
+  });
+
   it('shows details with bookings, active plans and, for pros, rating and documents', async () => {
     const customer = await signIn(t, CUSTOMER, 'customer', 'Sara');
     await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     await bookMowing(customer);
     const sara = (await get(`/admin/users/${await userId(CUSTOMER)}`)).json().user;
-    expect(sara).toMatchObject({ firstName: 'Sara', types: ['customer'], bookings: { total: 1, upcoming: 1, completed: 0, cancelled: 0 }, activePlans: [], pro: null });
+    expect(sara).toMatchObject({
+      firstName: 'Sara',
+      types: ['customer'],
+      bookings: { total: 1, upcoming: 1, completed: 0, cancelled: 0 },
+      activePlans: [],
+      pro: null,
+    });
 
     const pro = (await get(`/admin/users/${await userId('+4915100000101')}`)).json().user;
     expect(pro.pro).toMatchObject({ status: 'approved', ratingAverage: null, ratingCount: 0, jobsDone: 0 });
@@ -139,10 +222,17 @@ describe('the Users page (D65)', () => {
     const id = await userId(CUSTOMER);
     const sent = await post(`/admin/users/${id}/message`, { text: '  Please call us about your booking.  ' });
     expect(sent.statusCode).toBe(200);
-    const texts = await t.pool.query<{ channel: string; body: string }>("SELECT channel, body FROM notifications WHERE user_id = $1 AND kind = 'team_message'", [id]);
+    const texts = await t.pool.query<{ channel: string; body: string }>(
+      "SELECT channel, body FROM notifications WHERE user_id = $1 AND kind = 'team_message'",
+      [id],
+    );
     expect(texts.rows).toEqual([{ channel: 'sms', body: 'MISK team: Please call us about your booking.' }]);
     expect((await t.pool.query("SELECT 1 FROM inbox WHERE user_id = $1 AND kind = 'team_message'", [id])).rowCount).toBe(1);
-    expect(sent.json().user.actions[0]).toMatchObject({ action: 'messaged', details: { text: 'Please call us about your booking.' }, adminName: 'admin' });
+    expect(sent.json().user.actions[0]).toMatchObject({
+      action: 'messaged',
+      details: { text: 'Please call us about your booking.' },
+      adminName: 'admin',
+    });
     expect((await post(`/admin/users/${id}/message`, { text: '   ' })).statusCode).toBe(400);
   });
 
@@ -159,7 +249,9 @@ describe('the Users page (D65)', () => {
     const me = await get('/auth/me', customer);
     expect(me.statusCode).toBe(403);
     expect(me.json()).toEqual({ error: 'account_suspended', message: null, support: { email: null, phone: null } });
-    const status = (await t.pool.query<{ status: string; cancelled_by: string }>('SELECT status, cancelled_by FROM bookings WHERE id = $1', [booking.id])).rows[0];
+    const status = (
+      await t.pool.query<{ status: string; cancelled_by: string }>('SELECT status, cancelled_by FROM bookings WHERE id = $1', [booking.id])
+    ).rows[0];
     expect(status).toEqual({ status: 'cancelled', cancelled_by: 'admin' });
     // Signing in again is refused with its own answer, after the right code.
     await call(t, 'POST', '/auth/phone/start', { body: { phone: CUSTOMER } });
@@ -179,13 +271,17 @@ describe('the Users page (D65)', () => {
   it('suspends a pro the same way their Providers suspension works, and reinstates them as Active', async () => {
     const pro = await approvedPro(t, '+4915100000101', { trades: [market.gardening] });
     await post(`/admin/users/${pro.proId}/suspend`, { reason: 'Damage reports' });
-    expect((await t.pool.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [pro.proId])).rows[0]?.status).toBe('suspended');
+    expect(
+      (await t.pool.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [pro.proId])).rows[0]?.status,
+    ).toBe('suspended');
     expect((await get('/auth/me', pro.cookie)).json().error).toBe('account_suspended');
     expect((await get('/pro/jobs', pro.cookie)).statusCode).toBe(403);
     const log = await t.pool.query("SELECT action FROM pro_admin_actions WHERE pro_id = $1 AND action = 'suspended'", [pro.proId]);
     expect(log.rowCount).toBe(1);
     await post(`/admin/users/${pro.proId}/reinstate`);
-    expect((await t.pool.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [pro.proId])).rows[0]?.status).toBe('approved');
+    expect(
+      (await t.pool.query<{ status: string }>('SELECT status FROM pro_profiles WHERE user_id = $1', [pro.proId])).rows[0]?.status,
+    ).toBe('approved');
   });
 
   it('closes an account for good: details removed, bookings kept, nobody can sign in with it', async () => {
@@ -206,9 +302,14 @@ describe('the Users page (D65)', () => {
       deletedReason: 'Asked to be removed',
     });
     expect((await get('/auth/me', customer)).statusCode).toBe(401);
-    const kept = await t.pool.query<{ status: string; customer_id: string }>('SELECT status, customer_id FROM bookings WHERE id = $1', [booking.id]);
+    const kept = await t.pool.query<{ status: string; customer_id: string }>('SELECT status, customer_id FROM bookings WHERE id = $1', [
+      booking.id,
+    ]);
     expect(kept.rows[0]).toEqual({ status: 'cancelled', customer_id: id });
-    expect(closed.json().user.actions[0]).toMatchObject({ action: 'deleted', details: { reason: 'Asked to be removed', name: 'Sara Meier', cancelledBookings: 1 } });
+    expect(closed.json().user.actions[0]).toMatchObject({
+      action: 'deleted',
+      details: { reason: 'Asked to be removed', name: 'Sara Meier', cancelledBookings: 1 },
+    });
     expect((await list('?status=deleted')).matching).toBe(1);
     // Nothing more can be done to a closed account.
     for (const path of ['suspend', 'delete']) {
@@ -250,10 +351,10 @@ async function emailCustomer(email = 'anna@example.com', firstName = 'Anna') {
 type Sent = { channel: string; phone: string | null; email: string | null; subject: string | null; body: string };
 const sentTo = async (id: string, kind: string) =>
   (
-    await t.pool.query<Sent>('SELECT channel, phone, email, subject, body FROM notifications WHERE user_id = $1 AND kind = $2 ORDER BY channel', [
-      id,
-      kind,
-    ])
+    await t.pool.query<Sent>(
+      'SELECT channel, phone, email, subject, body FROM notifications WHERE user_id = $1 AND kind = $2 ORDER BY channel',
+      [id, kind],
+    )
   ).rows;
 
 describe('finding people by phone, however the number is typed (D87)', () => {
@@ -283,7 +384,10 @@ describe('finding people by phone, however the number is typed (D87)', () => {
       '+4915100000002',
     ];
     for (const typed of typedNumbers) {
-      expect((await list(`?q=${encodeURIComponent(typed)}`)).users.map((u) => u.firstName), typed).toEqual(['Tom']);
+      expect(
+        (await list(`?q=${encodeURIComponent(typed)}`)).users.map((u) => u.firstName),
+        typed,
+      ).toEqual(['Tom']);
     }
     // Part of a number finds everyone whose number has it.
     expect((await list(`?q=${encodeURIComponent('0151 0000000')}`)).matching).toBe(2);
@@ -378,10 +482,15 @@ describe('telling people about their account outside the app (D87)', () => {
 
       const back = await post(`/admin/users/${id}/reinstate`);
       expect(back.json().delivery).toEqual({ inApp: true, channels: ['sms', 'email'], notSetUp: [] });
-      const reinstated = (await sentTo(id, 'account')).filter((n) => !notices.some((old) => old.channel === n.channel && old.body === n.body));
+      const reinstated = (await sentTo(id, 'account')).filter(
+        (n) => !notices.some((old) => old.channel === n.channel && old.body === n.body),
+      );
       expect(reinstated.map((n) => n.channel)).toEqual(['email', 'sms']);
       expect(reinstated.find((n) => n.channel === 'email')?.subject).toBe('Your MISK account is active again');
-      const inbox = await t.pool.query<{ body: string }>("SELECT body FROM inbox WHERE user_id = $1 AND kind = 'account' ORDER BY created_at", [id]);
+      const inbox = await t.pool.query<{ body: string }>(
+        "SELECT body FROM inbox WHERE user_id = $1 AND kind = 'account' ORDER BY created_at",
+        [id],
+      );
       expect(inbox.rows.map((r) => r.body)).toEqual([text, 'MISK: your account is active again. You can sign in as before.']);
       // The session from before the suspension is over; signing in again works.
       expect((await get('/auth/me', customer)).statusCode).toBe(401);
@@ -409,7 +518,10 @@ describe('telling people about their account outside the app (D87)', () => {
     await t.pool.query("UPDATE users SET email = 'sara@example.com' WHERE phone = $1", [CUSTOMER]);
     const id = await userId(CUSTOMER);
     // A phone with the app's notifications on; push is not set up on this test server.
-    await t.pool.query("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES ($1, 'https://push.example.com/1', 'key', 'auth')", [id]);
+    await t.pool.query(
+      "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES ($1, 'https://push.example.com/1', 'key', 'auth')",
+      [id],
+    );
     const sent = await post(`/admin/users/${id}/message`, { text: 'Your invoice is ready.' });
     expect(sent.json().delivery).toEqual({ inApp: true, channels: ['push', 'sms', 'email'], notSetUp: ['push'] });
     const messages = await sentTo(id, 'team_message');

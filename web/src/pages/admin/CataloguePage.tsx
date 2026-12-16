@@ -129,7 +129,14 @@ export const MAX_TASK_LENGTH = 80;
 
 /** One task per line; empty lines and repeats are left out. */
 export function parseTasks(text: string): string[] {
-  return [...new Set(text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0))];
+  return [
+    ...new Set(
+      text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0),
+    ),
+  ];
 }
 
 function tasksValid(tasks: string[]): boolean {
@@ -780,7 +787,12 @@ function TradeDetails({
               {t('admin.catalogue.removeService.text')}
             </p>
             <div className="row gap8">
-              <button type="button" className="abtn danger" disabled={serviceRemoval.busy} onClick={() => void removeService(removingService)}>
+              <button
+                type="button"
+                className="abtn danger"
+                disabled={serviceRemoval.busy}
+                onClick={() => void removeService(removingService)}
+              >
                 {serviceRemoval.busy ? t('admin.catalogue.remove.removing') : t('admin.catalogue.removeService.confirm')}
               </button>
               <button type="button" className="abtn ghost" disabled={serviceRemoval.busy} onClick={() => setRemovingService(null)}>
@@ -888,7 +900,7 @@ export function CataloguePage() {
 
   return (
     <>
-      <div className="row between wrap gap8">
+      <div className="page-head">
         <h1>{t('admin.catalogue.title')}</h1>
         <button type="button" className="abtn" onClick={() => setCreating(true)}>
           <Icon name="plus" /> {t('admin.catalogue.newTrade')}
@@ -915,48 +927,48 @@ export function CataloguePage() {
                 )}
                 {data.categories.map((category, index) => (
                   <div key={category.id} className="trade-row">
-                  <button
-                    type="button"
-                    className={`trade ${category.id === selected?.id ? 'on' : ''}`}
-                    aria-current={category.id === selected?.id ? 'true' : undefined}
-                    onClick={() => select(category.id)}
-                  >
-                    <Icon name={category.icon} />
-                    <span className="grow">
-                      <span className="b block">
-                        {category.name} {!category.active && <span className="badge a">{t('admin.catalogue.draft')}</span>}
+                    <button
+                      type="button"
+                      className={`trade ${category.id === selected?.id ? 'on' : ''}`}
+                      aria-current={category.id === selected?.id ? 'true' : undefined}
+                      onClick={() => select(category.id)}
+                    >
+                      <Icon name={category.icon} />
+                      <span className="grow">
+                        <span className="b block">
+                          {category.name} {!category.active && <span className="badge a">{t('admin.catalogue.draft')}</span>}
+                        </span>
+                        <span className="small muted block">
+                          {t('admin.catalogue.tradeLine', {
+                            visible: category.visibleServices,
+                            total: category.totalServices,
+                            pros: category.pros,
+                          })}
+                        </span>
                       </span>
-                      <span className="small muted block">
-                        {t('admin.catalogue.tradeLine', {
-                          visible: category.visibleServices,
-                          total: category.totalServices,
-                          pros: category.pros,
-                        })}
+                    </button>
+                    {data.categories.length > 1 && (
+                      <span className="trade-move">
+                        <button
+                          type="button"
+                          className="iconbtn small-icon"
+                          aria-label={t('admin.catalogue.moveUp', { name: category.name })}
+                          disabled={index === 0 || ordering.busy}
+                          onClick={() => void move(data.categories, index, -1)}
+                        >
+                          <Icon name="chevU" />
+                        </button>
+                        <button
+                          type="button"
+                          className="iconbtn small-icon"
+                          aria-label={t('admin.catalogue.moveDown', { name: category.name })}
+                          disabled={index === data.categories.length - 1 || ordering.busy}
+                          onClick={() => void move(data.categories, index, 1)}
+                        >
+                          <Icon name="chevD" />
+                        </button>
                       </span>
-                    </span>
-                  </button>
-                  {data.categories.length > 1 && (
-                    <span className="trade-move">
-                      <button
-                        type="button"
-                        className="iconbtn small-icon"
-                        aria-label={t('admin.catalogue.moveUp', { name: category.name })}
-                        disabled={index === 0 || ordering.busy}
-                        onClick={() => void move(data.categories, index, -1)}
-                      >
-                        <Icon name="chevU" />
-                      </button>
-                      <button
-                        type="button"
-                        className="iconbtn small-icon"
-                        aria-label={t('admin.catalogue.moveDown', { name: category.name })}
-                        disabled={index === data.categories.length - 1 || ordering.busy}
-                        onClick={() => void move(data.categories, index, 1)}
-                      >
-                        <Icon name="chevD" />
-                      </button>
-                    </span>
-                  )}
+                    )}
                   </div>
                 ))}
               </nav>

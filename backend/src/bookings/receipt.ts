@@ -14,7 +14,7 @@ export interface Receipt {
   serviceName: string;
   proName: string | null;
   address: string;
-  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'extra' | 'fee' | 'tip' }[];
+  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'admin_discount' | 'extra' | 'fee' | 'tip' }[];
   /** The promo code the booking used (D139), for the app to name the "promo" line in its language. */
   promoCode: string | null;
   /** Whether that code is a gift card (D141), which the app names "Gift card CODE" rather than "Promo code CODE". */
@@ -74,6 +74,7 @@ export async function loadReceipt(
     promo_kind: 'promo' | 'gift_card' | null;
     promo_discount_cents: number;
     credit_cents: number;
+    admin_discount_cents: number;
     discount_cents: number;
   }>(
     `SELECT b.number, b.service_name, b.size, b.address, b.postcode, b.price_cents, b.fee_cents, b.status, b.late_cancel,
@@ -83,7 +84,7 @@ export async function loadReceipt(
        b.payment_intent_id, b.payment_method_brand, b.payment_method_last4, b.payment_method_wallet,
        b.no_show_at, b.no_show_fee_cents, b.no_show_waiting_cents, b.promo_code, b.promo_discount_cents,
        (SELECT p.kind FROM promo_codes p WHERE p.id = b.promo_code_id) AS promo_kind,
-       b.credit_cents, b.discount_cents
+       b.credit_cents, b.admin_discount_cents, b.discount_cents
      FROM bookings b LEFT JOIN users pu ON pu.id = b.pro_id
      WHERE b.id = $1 AND b.customer_id = $2`,
     [bookingId, customerId, CHARGE_DELAY_HOURS],
@@ -129,6 +130,8 @@ export async function loadReceipt(
         : []),
       // Referral credit (D140), the same way.
       ...(b.credit_cents > 0 ? [{ label: 'MISK credit', cents: -b.credit_cents, kind: 'credit' as const }] : []),
+      // The team's discounts (D153), together, the same way: a real discount, so an invoice shows the lower price.
+      ...(b.admin_discount_cents > 0 ? [{ label: 'MISK discount', cents: -b.admin_discount_cents, kind: 'admin_discount' as const }] : []),
       ...extras.rows.map((x) => ({
         // Paid waiting at a locked door (D94) is in the booking terms, not approved in the app.
         label: x.kind === 'waiting' ? x.description : `${x.description} (approved in the app)`,

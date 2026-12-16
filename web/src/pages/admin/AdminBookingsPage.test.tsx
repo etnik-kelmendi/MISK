@@ -639,6 +639,179 @@ describe('admin booking side panel', () => {
     });
   });
 
+  describe('adding a discount (D153)', () => {
+    const pro = { id: 'u-pro', firstName: 'Daniel', ratingAverage: null, ratingCount: 0 };
+    const discountable = detail({
+      status: 'completed',
+      paymentStatus: 'held',
+      pro,
+      discountLimit: { maxCents: 4550, appliesTo: 'charge' },
+    });
+
+    function openDiscount(booking = discountable, as = users.admin) {
+      const api = setUp([row(), SECOND], as);
+      api.on(`GET /admin/bookings/${BOOKING_ID}`, { body: { booking } });
+      renderAt(`/admin/bookings?open=b:${BOOKING_ID}`);
+      return api;
+    }
+
+    it('checks the form before sending: a value within what can come off, and a reason', async () => {
+      const api = openDiscount();
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      await user().click(within(dialog).getByRole('button', { name: 'Add discount' }));
+      const form = within(dialog).getByRole('dialog', { name: 'Add a discount' });
+      const value = within(form).getByLabelText('Amount (€)');
+      const reason = within(form).getByLabelText('Reason');
+      expect(value).toHaveAccessibleDescription('Up to €45.50 can come off this booking.');
+
+      await user().click(within(form).getByRole('button', { name: 'Add discount' }));
+      expect(value).toHaveFocus();
+      expect(value).toHaveAttribute('aria-invalid', 'true');
+      expect(value).toHaveAccessibleDescription('Enter the discount.');
+      expect(reason).toHaveAccessibleDescription('Give a reason for the discount.');
+
+      await user().type(value, '60');
+      expect(value).toHaveAccessibleDescription('At most €45.50 can come off this booking.');
+      await user().clear(value);
+      await user().type(value, '5,5x');
+      expect(value).toHaveAccessibleDescription('Enter an amount in euros, e.g. 5 or 5.50.');
+
+      await user().click(within(form).getByRole('radio', { name: '% of the job price' }));
+      const percent = within(form).getByLabelText('Percentage of the job price');
+      await user().type(percent, '101');
+      expect(percent).toHaveAccessibleDescription('A percentage is a whole number from 1 to 100.');
+      expect(api.calls).not.toContain(`POST /admin/bookings/${BOOKING_ID}/discount`);
+    });
+
+    it('shows what comes off and the new total, then sends the discount with its reason', async () => {
+      const api = openDiscount();
+      api.on(`POST /admin/bookings/${BOOKING_ID}/discount`, {
+        body: {
+          booking: { ...discountable, adminDiscountCents: 455, totalCents: 4385, discountLimit: { maxCents: 4095, appliesTo: 'charge' } },
+        },
+      });
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      await user().click(within(dialog).getByRole('button', { name: 'Add discount' }));
+      const form = within(dialog).getByRole('dialog', { name: 'Add a discount' });
+      await user().type(within(form).getByLabelText('Amount (€)'), '5');
+      expect(within(form).getByTestId('discount-preview')).toHaveTextContent(
+        'Takes €5 off: the new total is €43.40. The card is charged €5 less.',
+      );
+
+      await user().click(within(form).getByRole('radio', { name: '% of the job price' }));
+      await user().type(within(form).getByLabelText('Percentage of the job price'), '10');
+      expect(within(form).getByTestId('discount-preview')).toHaveTextContent('Takes €4.55 off: the new total is €43.85.');
+      await user().type(within(form).getByLabelText('Reason'), '  Pro arrived late ');
+      await user().click(within(form).getByRole('checkbox', { name: 'Tell the customer about the discount' }));
+      await user().click(within(form).getByRole('button', { name: 'Add discount of €4.55' }));
+
+      await waitFor(() =>
+        expect(api.bodies[`POST /admin/bookings/${BOOKING_ID}/discount`]).toEqual({
+          kind: 'percent',
+          value: 10,
+          reason: 'Pro arrived late',
+          sendToCustomer: true,
+          requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        }),
+      );
+      expect(await within(dialog).findByText('MISK discount')).toBeInTheDocument();
+      expect(within(dialog).queryByRole('dialog', { name: 'Add a discount' })).not.toBeInTheDocument();
+    });
+
+    it('says that taken money goes back to the card, and shows a refusal from the server', async () => {
+      const api = openDiscount(
+        detail({ status: 'completed', paymentStatus: 'captured', pro, discountLimit: { maxCents: 4550, appliesTo: 'refund' } }),
+      );
+      api.on(`POST /admin/bookings/${BOOKING_ID}/discount`, { status: 409, body: { error: 'discount_after_invoice' } });
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      await user().click(within(dialog).getByRole('button', { name: 'Add discount' }));
+      const form = within(dialog).getByRole('dialog', { name: 'Add a discount' });
+      await user().type(within(form).getByLabelText('Amount (€)'), '10');
+      expect(within(form).getByTestId('discount-preview')).toHaveTextContent("€10 goes back to the customer's card.");
+      await user().type(within(form).getByLabelText('Reason'), 'Goodwill');
+      await user().click(within(form).getByRole('button', { name: 'Add discount of €10' }));
+      expect(await within(form).findByText(/invoice is already issued/)).toBeInTheDocument();
+      expect(api.bodies[`POST /admin/bookings/${BOOKING_ID}/discount`]).toMatchObject({
+        kind: 'amount',
+        value: 1000,
+        sendToCustomer: false,
+      });
+    });
+
+    it('is not offered to Support, nor when the booking cannot take a discount', async () => {
+      const support = {
+        ...users.admin,
+        adminRole: 'support' as const,
+        areas: ['overview', 'bookings', 'providers', 'users', 'support'] as typeof users.admin.areas,
+      };
+      openDiscount(discountable, support);
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      expect(within(dialog).queryByRole('button', { name: 'Add discount' })).not.toBeInTheDocument();
+    });
+
+    it('hides the action for a booking without a discount limit', async () => {
+      openDiscount(detail({ status: 'cancelled', paymentStatus: 'released', discountLimit: null }));
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      expect(within(dialog).queryByRole('button', { name: 'Add discount' })).not.toBeInTheDocument();
+    });
+
+    it('shows the discounts as one money line and each in the activity log with its reason', async () => {
+      openDiscount(
+        detail({
+          status: 'completed',
+          paymentStatus: 'captured',
+          pro,
+          adminDiscountCents: 955,
+          totalCents: 3885,
+          discountLimit: null,
+          actions: [
+            {
+              id: 'a2',
+              action: 'discounted',
+              details: {
+                amountCents: 455,
+                kind: 'percent',
+                value: 10,
+                reason: 'Hedge left untidy',
+                appliedTo: 'refund',
+                sentToCustomer: true,
+              },
+              createdAt: '2026-11-16T10:30:00.000Z',
+              adminName: 'Fiona Weiss',
+            },
+            {
+              id: 'a1',
+              action: 'discounted',
+              details: {
+                amountCents: 500,
+                kind: 'amount',
+                value: 500,
+                reason: 'Pro arrived late',
+                appliedTo: 'charge',
+                sentToCustomer: false,
+              },
+              createdAt: '2026-11-16T09:30:00.000Z',
+              adminName: 'Fiona Weiss',
+            },
+          ],
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      const money = within(dialog).getByRole('region', { name: 'Money' });
+      expect(within(money).getByText('MISK discount').nextElementSibling).toHaveTextContent('−€9.55');
+      const refunded = within(dialog)
+        .getByText(/Added a discount of €4.55 \(10%\): refunded to the customer's card/)
+        .closest('li') as HTMLElement;
+      expect(refunded).toHaveTextContent('Reason: Hedge left untidy');
+      expect(refunded).toHaveTextContent('The customer was told.');
+      const charged = within(dialog)
+        .getByText(/Added a discount of €5: the card is charged that much less/)
+        .closest('li') as HTMLElement;
+      expect(charged).toHaveTextContent('Reason: Pro arrived late');
+      expect(charged).toHaveTextContent('The customer was not told.');
+    });
+  });
+
   it('asks before refunding a finished job', async () => {
     const api = setUp();
     const pro = { id: 'u-pro', firstName: 'Daniel', ratingAverage: null, ratingCount: 0 };
@@ -954,21 +1127,29 @@ describe('admin bookings board (Board View)', () => {
     expect(screen.queryByRole('link', { name: /reported problem of B-1046/ })).not.toBeInTheDocument();
   });
 
-  it('shows number, service, date and time and the pro initials, and nothing else, on a card', async () => {
+  it('shows number, trade, price, service, customer and postcode, date and time and the pro initials on a card (D156)', async () => {
     const withPro = row({ ...SECOND, pro: 'Daniel', proInitials: 'DK', alerts: [] });
     setUp([row({ alerts: [{ level: 'problem', key: 'noPro' }] }), withPro]);
     renderAt('/admin/bookings?layout=board');
     const card = await screen.findByRole('button', { name: 'B-1042, Lawn mowing, Mon 9 Nov 10:00' });
     expect(card.querySelector('.kno')).toHaveTextContent('B-1042');
+    expect(card.querySelector('.ktrade')).toHaveTextContent('Gardening');
+    expect(card.querySelector('.kprice')).toHaveTextContent('€48.40');
     expect(card.querySelector('.ksvc')).toHaveTextContent('Lawn mowing');
+    expect(card.querySelector('.kwho')).toHaveTextContent('Sara · 10115');
     expect(card.querySelector('.kwhen')).toHaveTextContent('Mon 9 Nov · 10:00');
+    // Screen readers hear the trade, customer, price and pro as the card's description.
+    expect(card).toHaveAccessibleDescription(/Gardening.*Sara · 10115.*€48\.40.*No pro yet/);
+    // A booking with a problem has the red edge, on the card's wrapper so the card itself keeps its one class.
+    expect(card.parentElement).toHaveClass('kcard-wrap', 'problem');
     // The date and time sit at the bottom, after the number and the service.
     expect(card.lastElementChild).toHaveClass('kfoot');
     // No pro: an empty dashed circle.
     const empty = within(card).getByRole('img', { name: 'No pro yet' });
     expect(empty).toHaveClass('kav', 'empty');
     expect(empty).toBeEmptyDOMElement();
-    for (const gone of ['One-off', 'Gardening', 'Sara', '€48.40', 'Unassigned']) {
+    // The booking type, the street address and the status stay in the List View.
+    for (const gone of ['One-off', '12 Linden Street', 'Unassigned']) {
       expect(card.textContent).not.toContain(gone);
     }
     expect(card.querySelector('.badge')).toBeNull();
@@ -980,6 +1161,7 @@ describe('admin bookings board (Board View)', () => {
     expect(proCard).not.toHaveTextContent('Daniel');
     expect(within(proCard).queryByText('Accepted')).not.toBeInTheDocument();
     expect(proCard.querySelector('.kalert')).toBeNull();
+    expect(proCard.parentElement?.className).toBe('kcard-wrap');
   });
 
   it('falls back to the first two letters of the first name when the list has no initials', async () => {
@@ -1062,6 +1244,15 @@ describe('admin bookings board (Board View)', () => {
     renderAt('/admin/bookings?layout=board');
     await screen.findByRole('button', { name: /^B-1042/ });
     expect(within(column('In Progress')).getByText('Nothing here')).toBeInTheDocument();
+  });
+
+  it('counts the bookings that need action in a column header, outside its name (D156)', async () => {
+    setUp([row(), row({ id: '77777777-7777-4777-8777-777777777777', number: 'B-1049' }), PROBLEM]);
+    renderAt('/admin/bookings?layout=board');
+    await screen.findByRole('button', { name: /^B-1042/ });
+    expect(within(column('To Do')).getByText('2 need action')).toHaveClass('kneed');
+    expect(within(column('To Do')).getByRole('heading', { level: 2 })).toHaveTextContent(/^To Do 2$/);
+    expect(within(column('In Progress')).queryByText(/need/)).not.toBeInTheDocument();
   });
 
   it('opens the same panel from a card and Escape returns focus to the card', async () => {

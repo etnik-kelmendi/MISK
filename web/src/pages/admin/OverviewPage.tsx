@@ -181,13 +181,15 @@ function RecentBookings({ bookings, timezone }: { bookings: LiveBooking[]; timez
               <th scope="col">{t('admin.overview.customerOrAddress')}</th>
               <th scope="col">{t('admin.bookings.pro')}</th>
               <th scope="col">{t('admin.bookings.status')}</th>
-              <th scope="col">{t('admin.overview.value')}</th>
+              <th scope="col" className="num">
+                {t('admin.overview.value')}
+              </th>
             </tr>
           </thead>
           <tbody>
             {bookings.map((item) => (
               <tr key={`${item.kind}-${item.id}`} className={item.tab === 'needs_action' ? 'hl' : ''} onClick={() => open(item)}>
-                <td>
+                <td className="nowrap">
                   <button
                     type="button"
                     className="link b"
@@ -211,7 +213,9 @@ function RecentBookings({ bookings, timezone }: { bookings: LiveBooking[]; timez
                   <ItemStatus item={item} />
                   {item.problem && <div className="small unassigned">{t('admin.bookings.problem')}</div>}
                 </td>
-                <td>{item.kind === 'visit' ? <span className="badge b">{t('admin.overview.plan')}</span> : euro(item.valueCents)}</td>
+                <td className="num">
+                  {item.kind === 'visit' ? <span className="badge b">{t('admin.overview.plan')}</span> : euro(item.valueCents)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -254,17 +258,17 @@ export function OverviewPage() {
 
   return (
     <>
-      <div className="row between wrap">
-        <div>
+      <div className="page-head">
+        <div className="page-title">
           <h1>{t('admin.overview.title')}</h1>
           {state.status === 'ready' && (
-            <p className="muted small b">
+            <p className="page-sub">
               {t('admin.overview.scope', { city: state.data.city, period: t(`admin.overview.periodName.${days}`) })}
             </p>
           )}
         </div>
-        <div className="row gap8 wrap">
-          <Link to="/admin/reports" className="btn btn-ghost">
+        <div className="page-actions">
+          <Link to="/admin/reports" className="abtn secondary">
             {t('admin.overview.reports')}
           </Link>
           <div className="seg" role="group" aria-label={t('admin.overview.period')}>

@@ -34,7 +34,10 @@ export const VISITS_PER_MONTH: Record<Frequency, number> = {
  * Why a plan cannot be deleted, or null when it can (D66): it has active subscribers, or one of its visits is
  * happening right now. The API refuses the same (`plan_in_use`).
  */
-export function inUseText(plan: Pick<Plan, 'subscribers' | 'visitInProgress' | 'status'>, t: (key: string, options?: Record<string, unknown>) => string): string | null {
+export function inUseText(
+  plan: Pick<Plan, 'subscribers' | 'visitInProgress' | 'status'>,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | null {
   const live = plan.status === 'published';
   if ((plan.subscribers ?? 0) > 0) {
     return t(live ? 'admin.plans.inUse.subscribers' : 'admin.plans.inUse.subscribersDraft', { count: plan.subscribers });
@@ -107,7 +110,12 @@ function PlanRow({ plan, onDeleted, onChanged }: { plan: Plan; onDeleted: (name:
           <td colSpan={7}>
             {confirm && inUse ? (
               // In use: Delete does nothing but explain why, and offers to unpublish instead.
-              <div role="alertdialog" aria-labelledby={`delete-${plan.id}`} aria-describedby={`delete-text-${plan.id}`} className="stack tight">
+              <div
+                role="alertdialog"
+                aria-labelledby={`delete-${plan.id}`}
+                aria-describedby={`delete-text-${plan.id}`}
+                className="stack tight"
+              >
                 <p id={`delete-${plan.id}`} className="b">
                   {t('admin.plans.inUse.title', { name })}
                 </p>
@@ -127,7 +135,12 @@ function PlanRow({ plan, onDeleted, onChanged }: { plan: Plan; onDeleted: (name:
                 <ErrorText error={unpublish.error} />
               </div>
             ) : confirm ? (
-              <div role="alertdialog" aria-labelledby={`delete-${plan.id}`} aria-describedby={`delete-text-${plan.id}`} className="stack tight">
+              <div
+                role="alertdialog"
+                aria-labelledby={`delete-${plan.id}`}
+                aria-describedby={`delete-text-${plan.id}`}
+                className="stack tight"
+              >
                 <p id={`delete-${plan.id}`} className="b">
                   {t('admin.plans.delete.title', { name })}
                 </p>
@@ -164,13 +177,15 @@ export function PlansPage() {
 
   return (
     <>
-      <div className="row between wrap">
-        <h1>{t('admin.plans.title')}</h1>
+      <div className="page-head">
+        <div className="page-title">
+          <h1>{t('admin.plans.title')}</h1>
+          <p className="page-sub">{t('admin.plans.intro')}</p>
+        </div>
         <Link to="/admin/plans/new" className="abtn">
           <Icon name="plus" /> {t('admin.plans.new')}
         </Link>
       </div>
-      <p className="muted small">{t('admin.plans.intro')}</p>
       {deleted !== undefined && (
         <p className="info" role="status">
           <Icon name="check" /> {t('admin.plans.deleted', { name: deleted || t('admin.plans.untitled') })}
@@ -448,7 +463,7 @@ function PlanEditor({ plan, categories }: { plan: Plan | null; categories: Admin
       )
     );
   };
-  const problemCount = (Object.values(fieldProblems).filter(Boolean).length) + badNumbers.length;
+  const problemCount = Object.values(fieldProblems).filter(Boolean).length + badNumbers.length;
 
   function addTask() {
     const task = draft.newTask.trim();
@@ -598,11 +613,11 @@ function PlanEditor({ plan, categories }: { plan: Plan | null; categories: Admin
       <button type="button" className="abtn secondary back-btn" onClick={goBack}>
         <Icon name="chevL" /> {t('common.back')}
       </button>
-      <div className="row between wrap">
-        <div>
+      <div className="page-head">
+        <div className="page-title">
           <h1>{live ? t('admin.plans.publishedTitle') : current ? t('admin.plans.editTitle') : t('admin.plans.newTitle')}</h1>
         </div>
-        <div className="row gap8">
+        <div className="page-actions">
           {current && (
             <button
               type="button"
@@ -726,12 +741,24 @@ function PlanEditor({ plan, categories }: { plan: Plan | null; categories: Admin
         <div className="panel fgrid">
           <div className="af">
             <label htmlFor="plan-name">{t('admin.plans.fields.name')}</label>
-            <input id="plan-name" required maxLength={80} value={draft.name} {...describe('name')} onChange={(e) => set('name', e.target.value)} />
+            <input
+              id="plan-name"
+              required
+              maxLength={80}
+              value={draft.name}
+              {...describe('name')}
+              onChange={(e) => set('name', e.target.value)}
+            />
             {fieldError('name')}
           </div>
           <div className="af">
             <label htmlFor="plan-category">{t('admin.plans.fields.category')}</label>
-            <select id="plan-category" value={draft.categoryId} {...describe('category')} onChange={(e) => set('categoryId', e.target.value)}>
+            <select
+              id="plan-category"
+              value={draft.categoryId}
+              {...describe('category')}
+              onChange={(e) => set('categoryId', e.target.value)}
+            >
               <option value="">{t('admin.plans.chooseCategory')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>

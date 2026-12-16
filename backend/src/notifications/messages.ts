@@ -313,6 +313,11 @@ const en = {
     charged
       ? `MISK: we refunded ${euro(amountCents)} for ${number}. It reaches your card in a few days.`
       : `MISK: we refunded ${euro(amountCents)} for ${number}: that much less is taken from your card.`,
+  // D153: the team added a discount to a booking; the money was already taken (refunded) or is still held (taken less).
+  bookingDiscounted: (number: string, amountCents: number, refunded: boolean) =>
+    refunded
+      ? `MISK: we gave you a discount of ${euro(amountCents)} on ${number}. It goes back to your card in a few days.`
+      : `MISK: we gave you a discount of ${euro(amountCents)} on ${number}: that much less is taken from your card.`,
   issueRevisit: (number: string, when: string) => `MISK: a free revisit for ${number} is arranged on ${when}. See the app.`,
   issueResolved: (number: string) => `MISK: we marked the issue with ${number} as resolved. Reply in the app if something is still wrong.`,
   issueReopened: (number: string) => `MISK: we reopened the issue with ${number} and are looking into it again.`,
@@ -513,6 +518,10 @@ const de: Templates = {
     charged
       ? `MISK: wir haben dir ${deEuro(amountCents)} für ${number} erstattet. Das Geld ist in ein paar Tagen auf deiner Karte.`
       : `MISK: wir haben dir ${deEuro(amountCents)} für ${number} erstattet: So viel weniger wird von deiner Karte abgebucht.`,
+  bookingDiscounted: (number, amountCents, refunded) =>
+    refunded
+      ? `MISK: wir haben dir einen Rabatt von ${deEuro(amountCents)} auf ${number} gegeben. Das Geld ist in ein paar Tagen wieder auf deiner Karte.`
+      : `MISK: wir haben dir einen Rabatt von ${deEuro(amountCents)} auf ${number} gegeben: So viel weniger wird von deiner Karte abgebucht.`,
   issueRevisit: (number, when) => `MISK: ein kostenloser zweiter Besuch für ${number} ist für ${when} vereinbart. Details in der App.`,
   issueResolved: (number) =>
     `MISK: wir haben das Problem mit ${number} als gelöst markiert. Antworte in der App, falls noch etwas nicht stimmt.`,
@@ -697,6 +706,10 @@ const sq: Templates = {
     charged
       ? `MISK: të rimbursuam ${sqEuro(amountCents)} për ${number}. Shuma kthehet në kartën tënde brenda pak ditësh.`
       : `MISK: të rimbursuam ${sqEuro(amountCents)} për ${number}: do të tërhiqet aq më pak nga karta jote.`,
+  bookingDiscounted: (number, amountCents, refunded) =>
+    refunded
+      ? `MISK: të dhamë një zbritje prej ${sqEuro(amountCents)} për ${number}. Shuma kthehet në kartën tënde brenda pak ditësh.`
+      : `MISK: të dhamë një zbritje prej ${sqEuro(amountCents)} për ${number}: do të tërhiqet aq më pak nga karta jote.`,
   issueRevisit: (number, when) => `MISK: një rivizitë falas për ${number} është caktuar më ${when}. Shiko aplikacionin.`,
   issueResolved: (number) => `MISK: e shënuam problemin me ${number} si të zgjidhur. Përgjigju në aplikacion nëse diçka ende nuk shkon.`,
   issueReopened: (number) => `MISK: e rihapëm problemin me ${number} dhe po e shqyrtojmë sërish.`,

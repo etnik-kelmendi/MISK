@@ -741,6 +741,13 @@ function BookingView({
                   <span>−{euro(booking.creditCents ?? 0)}</span>
                 </p>
               )}
+              {/* A discount the MISK team added (D153), all of them together. */}
+              {(booking.adminDiscountCents ?? 0) > 0 && (
+                <p className="line credit-line">
+                  <span>{t('receipt.kind.admin_discount')}</span>
+                  <span>−{euro(booking.adminDiscountCents ?? 0)}</span>
+                </p>
+              )}
               <p className="line">
                 <span className="muted">{t('book.fee')}</span>
                 <span>{euro(booking.feeCents)}</span>

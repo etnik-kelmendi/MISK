@@ -258,6 +258,9 @@
     "no_money_access": "Your team role can't refund or hold payments. Ask a teammate in Finance or Operations.",
     "action_not_available": "This action no longer applies to the issue. The page now shows what can be done.",
     "refund_too_large": "That is more than can still be refunded for this booking.",
+    "discount_too_large": "That discount is too large: it can only come off the job price, and at least €0.50 must still be paid.",
+    "not_discountable": "This booking cannot get a discount now: only paid bookings that are not cancelled or refunded in full can.",
+    "discount_after_invoice": "This booking's VAT invoice is already issued, so a discount can no longer be added. Use a refund instead.",
     "reason_required": "Please give a reason.",
     "revisit_time": "Pick a time in the next 60 days.",
     "issue_in_support": "This booking has a reported problem: refund it from its conversation in Support, Reported issues.",
@@ -1271,7 +1274,9 @@
         "reviewHint": "Being charged or a problem to check",
         "done": "Done",
         "doneHint": "Paid, refunded or cancelled",
-        "empty": "Nothing here"
+        "empty": "Nothing here",
+        "needAction_one": "{{count}} needs action",
+        "needAction_other": "{{count}} need action"
       },
       "visitStatus": {
         "planned": "Planned",
@@ -1434,7 +1439,9 @@
         "problem_resolved": "Marked the customer's problem as resolved",
         "problem_reopened": "Reopened the customer's problem",
         "issue_reopened": "Reopened the pro's issue: {{reason}}",
-        "refundedPart": "Refunded {{amount}} of the payment"
+        "refundedPart": "Refunded {{amount}} of the payment",
+        "discountedCharge": "Added a discount of {{amount}}: the card is charged that much less",
+        "discountedRefund": "Added a discount of {{amount}}: refunded to the customer's card"
       },
       "history": "Status history",
       "offers": "Offers to pros",
@@ -1465,6 +1472,37 @@
         "logged": "Note: {{note}}",
         "sentToCustomer": "(sent to the customer)",
         "teamOnly": "(only the team sees this)"
+      },
+      "discount": {
+        "open": "Add discount",
+        "title": "Add a discount",
+        "kind": "Discount as",
+        "kinds": {
+          "amount": "Amount in €",
+          "percent": "% of the job price"
+        },
+        "valueAmount": "Amount (€)",
+        "valuePercent": "Percentage of the job price",
+        "max": "Up to {{max}} can come off this booking.",
+        "reason": "Reason",
+        "reasonHint": "Saved in the activity log with your name; the customer never sees it. {{left}} characters left.",
+        "tell": "Tell the customer about the discount",
+        "preview": "Takes {{amount}} off: the new total is {{total}}.",
+        "chargeNote": "The card is charged {{amount}} less.",
+        "refundNote": "{{amount}} goes back to the customer's card.",
+        "miskPays": "MISK pays the discount: the pro still gets their share of the full job price.",
+        "confirm": "Add discount",
+        "confirmAmount": "Add discount of {{amount}}",
+        "line": "MISK discount",
+        "toldCustomer": "The customer was told.",
+        "notTold": "The customer was not told.",
+        "problem": {
+          "valueMissing": "Enter the discount.",
+          "valueInvalid": "Enter an amount in euros, e.g. 5 or 5.50.",
+          "percentInvalid": "A percentage is a whole number from 1 to 100.",
+          "tooLarge": "At most {{max}} can come off this booking.",
+          "reasonMissing": "Give a reason for the discount."
+        }
       },
       "proReports": "Reported by the pro",
       "issueBy": "{{name}} reported: {{reason}}",
@@ -1992,7 +2030,23 @@
         "daysShort": "days"
       },
       "area": {
-        "mapLabel": "Map of service zones",
+        "mapLabel": "Map of service zones. The list next to it has the same information.",
+        "markerLabel": "{{code}} {{name}}, {{state}}. Press Enter to edit.",
+        "tooltipWaiting": "{{count}} waiting",
+        "draftLabel": "Centre of the zone. Drag to move it.",
+        "search": "Search zones",
+        "searchPlaceholder": "Postcode or area name",
+        "noMatch": "No zone matches “{{query}}”.",
+        "emptyMapHint": "The map starts on Berlin. Use “Pick on map” in the form below to place your first zone.",
+        "editHint": "Edit zone {{code}}",
+        "editTitle": "Edit zone {{code}}",
+        "editHintText": "Change the name or the centre point. The postcode stays the same; add a new zone for another postcode.",
+        "saveButton": "Save zone",
+        "saved": "Zone {{code}} saved.",
+        "cancelEdit": "Cancel",
+        "pickOnMap": "Pick on map",
+        "pickHint": "Click the map where the centre of this postcode is. You can drag the marker afterwards, or type or paste the numbers.",
+        "picked": "Centre set to {{lat}}, {{lng}}.",
         "legendLive": "Live",
         "legendWaitlist": "Waitlist",
         "zones": "Service area",
@@ -2534,6 +2588,12 @@
       "searchPlaceholder": "Name, email or phone number",
       "typeFilter": "Type",
       "statusFilter": "Status",
+      "sortLabel": "Sort",
+      "sortOption": {
+        "name": "Name A–Z",
+        "name_desc": "Name Z–A",
+        "newest": "Newest first"
+      },
       "typeOption": {
         "all": "All",
         "customer": "Customers",
@@ -3691,7 +3751,8 @@
       "fee": "Service fee",
       "tip": "Tip",
       "discount": "Package discount (10%)",
-      "credit": "MISK credit"
+      "credit": "MISK credit",
+      "admin_discount": "MISK discount"
     },
     "vat": "Prices include VAT.",
     "state": {

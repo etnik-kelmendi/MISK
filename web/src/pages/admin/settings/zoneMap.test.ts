@@ -1,77 +1,158 @@
-import { project, separate } from './zoneMap';
+import {
+  DEFAULT_CENTER,
+  DEFAULT_ZOOM,
+  draftPoint,
+  filterZones,
+  markerClasses,
+  matchesZone,
+  mapView,
+  pickedCoordinates,
+  viewKey,
+  visibleLabelCodes,
+  zoneTone,
+} from './zoneMap';
+import { zoneToInput } from './zoneForm';
 
-const box = { width: 360, height: 260, padding: 40 };
-const overlaps = (points: { x: number; y: number }[], radius: number) =>
-  points.some((a, i) => points.slice(i + 1).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 2 * radius));
-
-describe('project', () => {
-  it('keeps north up and east right, inside the padding', () => {
-    const points = project(
-      [
-        { lat: 52.6, lng: 13.4 },
-        { lat: 52.4, lng: 13.4 },
-        { lat: 52.5, lng: 13.6 },
-      ],
-      box,
-    );
-    const [north, south, east] = points.map((p) => p.y);
-    const [northX, , eastX] = points.map((p) => p.x);
-    expect(north).toBeLessThan(south ?? 0);
-    expect(eastX).toBeGreaterThan(northX ?? Infinity);
-    expect(east).toBeDefined();
-    for (const p of points) {
-      expect(p.x).toBeGreaterThanOrEqual(box.padding - 0.001);
-      expect(p.y).toBeLessThanOrEqual(box.height - box.padding + 0.001);
-    }
+describe('mapView', () => {
+  it('starts on Berlin with no zones', () => {
+    expect(mapView([])).toEqual({ kind: 'empty', center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM });
   });
 
-  it('draws nothing for no zones', () => {
-    expect(project([], box)).toEqual([]);
+  it('looks closely at a single zone', () => {
+    expect(mapView([{ lat: 48.1, lng: 11.5 }])).toEqual({ kind: 'single', center: { lat: 48.1, lng: 11.5 }, zoom: 13 });
+  });
+
+  it('treats several zones on one point as one zone', () => {
+    expect(
+      mapView([
+        { lat: 1, lng: 2 },
+        { lat: 1, lng: 2 },
+      ]).kind,
+    ).toBe('single');
+  });
+
+  it('boxes all zones, north east above and right of south west', () => {
+    expect(
+      mapView([
+        { lat: 52.6, lng: 13.4 },
+        { lat: 52.4, lng: 13.2 },
+        { lat: 52.5, lng: 13.6 },
+      ]),
+    ).toEqual({ kind: 'bounds', southWest: { lat: 52.4, lng: 13.2 }, northEast: { lat: 52.6, lng: 13.6 } });
   });
 });
 
-describe('separate', () => {
-  it('pushes a dense cluster apart so no circles overlap, and keeps them in the box', () => {
-    // Central Berlin postcodes and one far away, as in the demo data.
-    const coords = [
-      { lat: 52.5323, lng: 13.3846 },
-      { lat: 52.517, lng: 13.3889 },
-      { lat: 52.5403, lng: 13.4219 },
-      { lat: 52.5308, lng: 13.3519 },
-      { lat: 52.5087, lng: 13.3622 },
-      { lat: 52.4983, lng: 13.4174 },
-      { lat: 52.4797, lng: 13.4353 },
-      { lat: 52.4833, lng: 13.4437 },
-      { lat: 52.546, lng: 13.374 },
-      { lat: 52.418, lng: 13.26 },
-    ];
-    const radius = 16;
-    const before = project(coords, box);
-    expect(overlaps(before, radius)).toBe(true);
-    const after = separate(before, radius, box);
-    expect(overlaps(after, radius)).toBe(false);
-    for (const p of after) {
-      expect(p.x).toBeGreaterThanOrEqual(radius);
-      expect(p.x).toBeLessThanOrEqual(box.width - radius);
-      expect(p.y).toBeGreaterThanOrEqual(radius);
-      expect(p.y).toBeLessThanOrEqual(box.height - radius);
-    }
+describe('viewKey', () => {
+  it('changes when a zone moves or is added, not otherwise', () => {
+    const a = [{ lat: 1, lng: 2 }];
+    expect(viewKey(a)).toBe(viewKey([{ lat: 1, lng: 2 }]));
+    expect(viewKey(a)).not.toBe(viewKey([{ lat: 1, lng: 3 }]));
+    expect(viewKey(a)).not.toBe(viewKey([...a, { lat: 5, lng: 6 }]));
+  });
+});
+
+describe('filtering zones', () => {
+  const zones = [
+    { code: '10115', name: 'Mitte' },
+    { code: '10178', name: 'Alexanderplatz' },
+    { code: 'SW1A 1AA', name: 'Westminster' },
+  ];
+
+  it('shows everything for an empty search', () => {
+    expect(filterZones(zones, '  ')).toHaveLength(3);
   });
 
-  it('splits two zones at the same point and leaves far-apart zones where they are', () => {
-    const same = separate(
-      [
-        { x: 100, y: 100 },
-        { x: 100, y: 100 },
-      ],
-      16,
-      box,
+  it('matches part of a postcode or of a name, ignoring case', () => {
+    expect(filterZones(zones, '101').map((z) => z.code)).toEqual(['10115', '10178']);
+    expect(filterZones(zones, 'ALEX').map((z) => z.code)).toEqual(['10178']);
+  });
+
+  it('ignores spaces in postcodes', () => {
+    expect(matchesZone({ code: 'SW1A 1AA', name: 'Westminster' }, 'sw1a1')).toBe(true);
+    expect(matchesZone({ code: 'SW1A 1AA', name: 'Westminster' }, 'sw1a 1aa')).toBe(true);
+  });
+
+  it('finds nothing for an unknown search', () => {
+    expect(filterZones(zones, 'zzz')).toEqual([]);
+  });
+});
+
+describe('marker look', () => {
+  it('tones live and waitlist zones differently', () => {
+    expect(zoneTone({ live: true })).toBe('live');
+    expect(zoneTone({ live: false })).toBe('waiting');
+  });
+
+  it('adds the state classes', () => {
+    expect(markerClasses({ live: true }, { selected: false, hovered: false, dimmed: false })).toBe('zone-pin live');
+    expect(markerClasses({ live: false }, { selected: true, hovered: true, dimmed: true })).toBe(
+      'zone-pin waiting selected hovered dimmed',
     );
-    expect(overlaps(same, 16)).toBe(false);
-    const apart = [
-      { x: 60, y: 60 },
-      { x: 300, y: 200 },
-    ];
-    expect(separate(apart, 16, box)).toEqual(apart);
+  });
+});
+
+describe('pickedCoordinates', () => {
+  it('rounds to five decimals and drops trailing zeros', () => {
+    expect(pickedCoordinates({ lat: 52.520008123, lng: 13.405 })).toEqual({ lat: '52.52001', lng: '13.405' });
+  });
+
+  it('keeps the point on Earth when the map is dragged round the world', () => {
+    expect(pickedCoordinates({ lat: 95, lng: 190 })).toEqual({ lat: '90', lng: '-170' });
+    expect(pickedCoordinates({ lat: -91, lng: -190 })).toEqual({ lat: '-90', lng: '170' });
+  });
+
+  it('gives text the zone form accepts', () => {
+    const { lat, lng } = pickedCoordinates({ lat: -33.8688, lng: 151.2093 });
+    expect(draftPoint({ lat, lng })).toEqual({ lat: -33.8688, lng: 151.2093 });
+  });
+});
+
+describe('draftPoint', () => {
+  it('reads both fields, with a comma as decimal mark', () => {
+    expect(draftPoint({ lat: '52,5', lng: '13.4' })).toEqual({ lat: 52.5, lng: 13.4 });
+  });
+
+  it('is null while a field is empty, not a number or out of range', () => {
+    expect(draftPoint({ lat: '', lng: '13.4' })).toBeNull();
+    expect(draftPoint({ lat: 'abc', lng: '13.4' })).toBeNull();
+    expect(draftPoint({ lat: '91', lng: '13.4' })).toBeNull();
+    expect(draftPoint({ lat: '50', lng: '181' })).toBeNull();
+  });
+});
+
+describe('zoneToInput', () => {
+  it('fills the form from a zone', () => {
+    expect(zoneToInput({ code: '10115', name: 'Mitte', lat: 52.53, lng: 13.38 })).toEqual({
+      code: '10115',
+      name: 'Mitte',
+      lat: '52.53',
+      lng: '13.38',
+    });
+  });
+});
+
+describe('visibleLabelCodes', () => {
+  const at = (code: string, x: number, y: number, pinned = false) => ({ code, x, y, pinned });
+
+  it('shows every label when the zones are far apart', () => {
+    expect([...visibleLabelCodes([at('10115', 0, 100), at('10178', 200, 100)])]).toEqual(['10115', '10178']);
+  });
+
+  it('hides a label that would cover an earlier one', () => {
+    expect([...visibleLabelCodes([at('10115', 100, 100), at('10117', 110, 104), at('12043', 300, 100)])]).toEqual(['10115', '12043']);
+  });
+
+  it('always shows the pinned label and makes the others yield to it', () => {
+    const shown = visibleLabelCodes([at('10115', 100, 100), at('10117', 110, 104, true)]);
+    expect(shown.has('10117')).toBe(true);
+    expect(shown.has('10115')).toBe(false);
+  });
+
+  it('keeps labels in neighbouring rows apart vertically', () => {
+    expect(visibleLabelCodes([at('10115', 100, 100), at('10117', 100, 140)]).size).toBe(2);
+  });
+
+  it('handles no zones', () => {
+    expect(visibleLabelCodes([]).size).toBe(0);
   });
 });

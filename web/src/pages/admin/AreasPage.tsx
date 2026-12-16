@@ -1,4 +1,15 @@
-import { useCallback, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApi } from '../../api/ApiContext';
 import type { Zone } from '../../api/types';
@@ -6,73 +17,40 @@ import { useResource } from '../../api/useResource';
 import { Icon } from '../../components/Icon';
 import { ResourceState } from '../../components/ResourceState';
 import { useSave } from './settings/SaveStatus';
-import { project, separate } from './settings/zoneMap';
+import { filterZones, pickedCoordinates, type LatLng } from './settings/zoneMap';
 import { MAX_POSTCODE_LENGTH, normalizePostcode } from '../../lib/checks';
-import { parseCoordinate, splitPair, zoneProblems, type ZoneField, type ZoneInput, type ZoneProblem } from './settings/zoneForm';
+import {
+  EMPTY_ZONE_INPUT,
+  parseCoordinate,
+  splitPair,
+  zoneProblems,
+  zoneToInput,
+  type ZoneField,
+  type ZoneInput,
+  type ZoneProblem,
+} from './settings/zoneForm';
+
+// Leaflet is loaded when this page opens, not with the rest of the admin app.
+const ZoneMap = lazy(() => import('./settings/ZoneMapView').then((module) => ({ default: module.ZoneMap })));
 
 interface ZonesResponse {
   zones: Zone[];
   elsewhere: { postcode: string; waiting: number }[];
 }
 
-const MAP_WIDTH = 360;
-const MAP_HEIGHT = 260;
-const MAP_PADDING = 40;
-/** Big enough for a five-digit postcode (longer ones are squeezed); the colour shows live or waitlist, the tooltip both. */
-const RADIUS = 17;
-
-/**
- * Zones drawn at their centre points, green when live and yellow on the waitlist, each labelled with its
- * postcode and state. A plain drawing rather than map tiles: no outside map service is needed and nothing
- * about customers leaves MISK.
- */
-function ZoneMap({ zones }: { zones: Zone[] }) {
-  const { t } = useTranslation();
-  if (zones.length === 0) {
-    return null;
-  }
-  const box = { width: MAP_WIDTH, height: MAP_HEIGHT, padding: MAP_PADDING };
-  const placed = separate(project(zones, box), RADIUS, box);
-  const points = zones.map((zone, index) => ({ zone, x: placed[index]?.x ?? 0, y: placed[index]?.y ?? 0 }));
-  return (
-    <figure className="zone-map">
-      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} role="img" aria-label={t('admin.settings.area.mapLabel')}>
-        <rect width={MAP_WIDTH} height={MAP_HEIGHT} rx="14" className="map-bg" />
-        {points.map(({ zone, x, y }) => {
-          const state = zone.live ? t('admin.settings.area.live') : t('admin.settings.area.waitlist');
-          return (
-            <g key={zone.code} className={zone.live ? 'zone live' : 'zone waiting'}>
-              <title>{`${zone.code} · ${zone.name}: ${state}`}</title>
-              <circle cx={x} cy={y} r={RADIUS} />
-              <text
-                x={x}
-                y={y + 3.5}
-                textAnchor="middle"
-                className="zc"
-                // Longer postcodes from other countries (D84) are squeezed to fit inside the circle.
-                {...(zone.code.length > 5 ? { textLength: RADIUS * 2 - 6, lengthAdjust: 'spacingAndGlyphs' as const } : {})}
-              >
-                {zone.code}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-      <figcaption className="map-legend">
-        <span>
-          <i className="live" aria-hidden="true" />
-          {t('admin.settings.area.legendLive')}
-        </span>
-        <span>
-          <i className="waiting" aria-hidden="true" />
-          {t('admin.settings.area.legendWaitlist')}
-        </span>
-      </figcaption>
-    </figure>
-  );
-}
-
-function ZoneRow({ zone, onChanged }: { zone: Zone; onChanged: (notice: string) => void }) {
+function ZoneRow({
+  zone,
+  selected,
+  onEdit,
+  onHover,
+  onChanged,
+}: {
+  zone: Zone;
+  selected: boolean;
+  onEdit: (zone: Zone) => void;
+  onHover: (code: string | null) => void;
+  onChanged: (notice: string) => void;
+}) {
   const { t } = useTranslation();
   const api = useApi();
   const { track } = useSave();
@@ -90,21 +68,33 @@ function ZoneRow({ zone, onChanged }: { zone: Zone; onChanged: (notice: string) 
   }
 
   return (
-    <li>
+    <li
+      className={selected ? 'zone-row selected' : 'zone-row'}
+      onMouseEnter={() => onHover(zone.code)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(zone.code)}
+      onBlur={() => onHover(null)}
+    >
       <div className="srow">
-        <div>
+        <button
+          type="button"
+          className="zone-pick"
+          aria-pressed={selected}
+          title={t('admin.settings.area.editHint', { code: zone.code })}
+          onClick={() => onEdit(zone)}
+        >
           <span className="sl">
             {zone.code} · {zone.name}{' '}
             <span className={`badge ${zone.live ? 'g' : 'a'}`}>
               {zone.live ? t('admin.settings.area.live') : t('admin.settings.area.waitlist')}
             </span>
           </span>
-          <p className="sd">
+          <span className="sd">
             {zone.live
               ? t('admin.settings.area.liveStats', { pros: zone.pros, bookings: zone.bookingsPerWeek })
               : t('admin.settings.area.waitStats', { waiting: zone.waiting, pros: zone.pros })}
-          </p>
-        </div>
+          </span>
+        </button>
         {zone.live ? (
           <button
             type="button"
@@ -143,14 +133,49 @@ function ZoneRow({ zone, onChanged }: { zone: Zone; onChanged: (notice: string) 
   );
 }
 
-function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) => void }) {
+/** Adds a zone, or edits the one chosen in the list or on the map (D154). The fields are owned by the page so the map can fill them. */
+function ZoneForm({
+  zones,
+  values,
+  setValues,
+  editing,
+  picking,
+  setPicking,
+  note,
+  focusRequest,
+  onSaved,
+  onCancel,
+}: {
+  zones: Zone[];
+  values: ZoneInput;
+  setValues: (update: (current: ZoneInput) => ZoneInput) => void;
+  /** The postcode being edited, or null when adding. */
+  editing: string | null;
+  picking: boolean;
+  setPicking: (picking: boolean) => void;
+  /** What the last pick on the map set, read out to screen readers. */
+  note: string | null;
+  focusRequest: number;
+  onSaved: (code: string, notice: string) => void;
+  onCancel: () => void;
+}) {
   const { t } = useTranslation();
   const api = useApi();
   const { track } = useSave();
-  const [values, setValues] = useState<ZoneInput>({ code: '', name: '', lat: '', lng: '' });
-  const [shown, setShown] = useState(false);
+  // Problems show once a save was tried for this zone; choosing another zone starts clean.
+  const formKey = editing ?? '';
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  const shown = shownKey === formKey;
   const problems = zoneProblems(values, zones);
   const problemOf = (field: ZoneField) => problems.find((p) => p.field === field);
+
+  // Choosing a zone to edit puts the cursor in its name.
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    const name = document.getElementById('zone-name');
+    name?.focus();
+    name?.scrollIntoView?.({ block: 'nearest' });
+  }, [focusRequest]);
 
   const message = (problem: ZoneProblem) =>
     problem.key === 'sameAsZone'
@@ -169,7 +194,7 @@ function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) 
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setShown(true);
+    setShownKey(formKey);
     const first = problems[0];
     if (first) {
       // The cursor goes to the first field to fix (D42).
@@ -180,11 +205,12 @@ function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) 
     const lng = parseCoordinate(values.lng);
     if (lat === null || lng === null) return;
     const code = normalizePostcode(values.code);
-    const result = await track(() => api.put<{ zone: Zone }>(`/admin/zones/${encodeURIComponent(code)}`, { name: values.name.trim(), lat, lng }));
+    const result = await track(() =>
+      api.put<{ zone: Zone }>(`/admin/zones/${encodeURIComponent(code)}`, { name: values.name.trim(), lat, lng }),
+    );
     if (result) {
-      setValues({ code: '', name: '', lat: '', lng: '' });
-      setShown(false);
-      onAdded(t('admin.settings.area.added', { code: result.zone.code }));
+      setShownKey(null);
+      onSaved(result.zone.code, t(editing ? 'admin.settings.area.saved' : 'admin.settings.area.added', { code: result.zone.code }));
     }
   }
 
@@ -220,9 +246,16 @@ function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) 
     ));
 
   return (
-    <form className="panel stack" onSubmit={submit} noValidate aria-labelledby="add-zone-heading">
-      <h2 id="add-zone-heading">{t('admin.settings.area.add')}</h2>
-      <p className="small muted">{t('admin.settings.area.addHint')}</p>
+    <form className="panel stack" onSubmit={submit} noValidate aria-labelledby="add-zone-heading" id="zone-form">
+      <div className="panel-title">
+        <h2 id="add-zone-heading">{editing ? t('admin.settings.area.editTitle', { code: editing }) : t('admin.settings.area.add')}</h2>
+        {editing && (
+          <button type="button" className="abtn ghost" onClick={onCancel}>
+            {t('admin.settings.area.cancelEdit')}
+          </button>
+        )}
+      </div>
+      <p className="small muted">{editing ? t('admin.settings.area.editHintText') : t('admin.settings.area.addHint')}</p>
       <div className="row gap8 wrap filters zone-form">
         {field('code', (invalid, describedBy) => (
           <input
@@ -231,6 +264,8 @@ function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) 
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
+            // Another postcode is another zone, so an existing zone's postcode is fixed.
+            readOnly={editing !== null}
             value={values.code}
             aria-invalid={invalid}
             aria-describedby={describedBy}
@@ -253,14 +288,22 @@ function AddZone({ zones, onAdded }: { zones: Zone[]; onAdded: (notice: string) 
         )}
         {coordinate('lat', '52.5200')}
         {coordinate('lng', '13.4050')}
+        <button type="button" className={picking ? 'abtn' : 'abtn ghost'} aria-pressed={picking} onClick={() => setPicking(!picking)}>
+          <Icon name="pin" /> {t('admin.settings.area.pickOnMap')}
+        </button>
         <button type="submit" className="abtn">
-          {t('admin.settings.area.addButton')}
+          {editing ? t('admin.settings.area.saveButton') : t('admin.settings.area.addButton')}
         </button>
       </div>
+      {picking && <p className="small zone-pick-hint">{t('admin.settings.area.pickHint')}</p>}
+      <p className="small muted" role="status">
+        {note}
+      </p>
       <p className="small muted">{t('admin.settings.area.coordsHint')}</p>
     </form>
   );
 }
+
 /** Settings → Service area. */
 export function AreasPage() {
   const { t } = useTranslation();
@@ -268,10 +311,57 @@ export function AreasPage() {
   const load = useCallback(() => api.get<ZonesResponse>('/admin/zones'), [api]);
   const { state, reload } = useResource(load);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [values, setValues] = useState<ZoneInput>(EMPTY_ZONE_INPUT);
+  const [picking, setPicking] = useState(false);
+  const [pickNote, setPickNote] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const mapPanel = useRef<HTMLDivElement>(null);
+  const zones = useMemo(() => (state.status === 'ready' ? state.data.zones : []), [state]);
+
   const changed = (message: string) => {
     setNotice(message);
     reload();
   };
+
+  function edit(zone: Zone) {
+    setSelected(zone.code);
+    setEditing(zone.code);
+    setValues(zoneToInput(zone));
+    setPicking(false);
+    setPickNote(null);
+    setFocusRequest((n) => n + 1);
+  }
+
+  function stopEditing() {
+    setSelected(null);
+    setEditing(null);
+    setValues(EMPTY_ZONE_INPUT);
+    setPicking(false);
+    setPickNote(null);
+  }
+
+  function choosePicking(next: boolean) {
+    setPicking(next);
+    // On a phone the map is above the list: bring it into view.
+    if (next) mapPanel.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }
+
+  function pick(point: LatLng) {
+    const coordinates = pickedCoordinates(point);
+    setValues((current) => ({ ...current, ...coordinates }));
+    setPickNote(t('admin.settings.area.picked', coordinates));
+    // One click sets the centre; the marker can still be dragged, and the fields typed in.
+    setPicking(false);
+  }
+
+  const visible = useMemo(() => filterZones(zones, query), [zones, query]);
+  const dimmed = useMemo(() => new Set(zones.filter((z) => !visible.includes(z)).map((z) => z.code)), [zones, visible]);
+  const stateText = (zone: { live: boolean }) => (zone.live ? t('admin.settings.area.live') : t('admin.settings.area.waitlist'));
+  const byCode = (code: string) => zones.find((z) => z.code === code);
 
   return (
     <div className="stack">
@@ -281,7 +371,7 @@ export function AreasPage() {
         </p>
       )}
       <ResourceState state={state} reload={reload}>
-        {({ zones, elsewhere }) => (
+        {({ elsewhere }) => (
           <>
             <section className="panel stack" aria-labelledby="zones-heading">
               <div className="panel-title">
@@ -292,18 +382,90 @@ export function AreasPage() {
                   </span>
                 )}
               </div>
-              {zones.length === 0 ? (
-                <p className="muted">{t('admin.settings.area.none')}</p>
-              ) : (
-                <div className="areagrid">
-                  <ZoneMap zones={zones} />
-                  <ul className="zone-rows">
-                    {zones.map((zone) => (
-                      <ZoneRow key={zone.code} zone={zone} onChanged={changed} />
-                    ))}
-                  </ul>
+              {zones.length > 0 && (
+                <div className="af zone-search">
+                  <label htmlFor="zone-search">{t('admin.settings.area.search')}</label>
+                  <input
+                    id="zone-search"
+                    type="search"
+                    placeholder={t('admin.settings.area.searchPlaceholder')}
+                    autoComplete="off"
+                    maxLength={40}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
                 </div>
               )}
+              <div className="areagrid">
+                <figure className="zone-map" ref={mapPanel}>
+                  <Suspense fallback={<div className="zone-map-canvas" aria-busy="true" />}>
+                    <ZoneMap
+                      zones={zones}
+                      dimmed={dimmed}
+                      selected={selected}
+                      hovered={hovered}
+                      onSelect={(code) => {
+                        const zone = byCode(code);
+                        if (zone && !picking) edit(zone);
+                      }}
+                      onHover={setHovered}
+                      picking={picking}
+                      onPick={pick}
+                      draft={values}
+                      label={t('admin.settings.area.mapLabel')}
+                      markerLabel={(zone) =>
+                        t('admin.settings.area.markerLabel', { code: zone.code, name: zone.name, state: stateText(zone) })
+                      }
+                      tooltipLines={(zone) => {
+                        const full = byCode(zone.code);
+                        return [
+                          `${zone.code} · ${zone.name}`,
+                          stateText(zone),
+                          ...(full && (full.waiting > 0 || !full.live)
+                            ? [t('admin.settings.area.tooltipWaiting', { count: full.waiting })]
+                            : []),
+                        ];
+                      }}
+                      draftLabel={t('admin.settings.area.draftLabel')}
+                    />
+                  </Suspense>
+                  <figcaption className="map-legend">
+                    <span>
+                      <i className="live" aria-hidden="true" />
+                      {t('admin.settings.area.legendLive')}
+                    </span>
+                    <span>
+                      <i className="waiting" aria-hidden="true" />
+                      {t('admin.settings.area.legendWaitlist')}
+                    </span>
+                  </figcaption>
+                </figure>
+                <div className="stack">
+                  {zones.length === 0 ? (
+                    <div className="empty-state">
+                      <p className="muted">{t('admin.settings.area.none')}</p>
+                      <p className="small muted">{t('admin.settings.area.emptyMapHint')}</p>
+                    </div>
+                  ) : visible.length === 0 ? (
+                    <p className="muted" role="status">
+                      {t('admin.settings.area.noMatch', { query: query.trim() })}
+                    </p>
+                  ) : (
+                    <ul className="zone-rows">
+                      {visible.map((zone) => (
+                        <ZoneRow
+                          key={zone.code}
+                          zone={zone}
+                          selected={zone.code === selected}
+                          onEdit={edit}
+                          onHover={setHovered}
+                          onChanged={changed}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
               <div className="info">
                 <Icon name="pin" />
                 <div>{t('admin.settings.area.waitlistNote')}</div>
@@ -322,7 +484,24 @@ export function AreasPage() {
           </>
         )}
       </ResourceState>
-      <AddZone zones={state.status === 'ready' ? state.data.zones : []} onAdded={changed} />
+      <ZoneForm
+        zones={zones}
+        values={values}
+        setValues={setValues}
+        editing={editing}
+        picking={picking}
+        setPicking={choosePicking}
+        note={pickNote}
+        focusRequest={focusRequest}
+        onSaved={(code, message) => {
+          setValues(EMPTY_ZONE_INPUT);
+          setEditing(null);
+          setPickNote(null);
+          setSelected(code);
+          changed(message);
+        }}
+        onCancel={stopEditing}
+      />
     </div>
   );
 }

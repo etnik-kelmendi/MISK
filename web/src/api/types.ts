@@ -305,6 +305,8 @@ export interface Money {
   promoKind?: 'promo' | 'gift_card' | null;
   /** Referral credit (D140) used on this booking, off the job price after a promo code; MISK pays it. */
   creditCents?: number;
+  /** Discounts the team added (D153), together: off the job price like a promo code; MISK pays them. */
+  adminDiscountCents?: number;
   extrasCents: number;
   totalCents: number;
   paymentStatus: PaymentStatus;
@@ -636,6 +638,11 @@ export interface AdminBooking extends BookingBase, Money {
   /** Changes made from Support, Reported issues (D126): what was given back, a payment hold, revisits. */
   refundedCents?: number;
   paymentOnHold?: boolean;
+  /**
+   * How much more the team can take off the job price now (D153), and whether the held money is charged that much less
+   * ('charge') or taken money goes back to the card ('refund'); null when no discount can be added.
+   */
+  discountLimit?: { maxCents: number; appliesTo: 'charge' | 'refund' } | null;
   revisits?: { startsAt: string; note: string | null }[];
   /** Every reported-problem conversation of the booking in Support, open ones first (D151). */
   issueConversations?: { id: string; reportedBy: 'customer' | 'pro'; open: boolean }[];
@@ -671,7 +678,9 @@ export type AdminActionKind =
   | 'revisit_arranged'
   | 'problem_resolved'
   | 'problem_reopened'
-  | 'issue_reopened';
+  | 'issue_reopened'
+  // A discount the team added in the booking panel (D153).
+  | 'discounted';
 
 /** One change the team made to a booking. */
 export interface AdminAction {
@@ -700,6 +709,10 @@ export interface AdminAction {
     /** From Support, Reported issues (D126): a partial or full refund, a revisit's time. */
     full?: boolean;
     startsAt?: string;
+    /** A discount (D153): the percentage given, and whether the held money was charged less or taken money refunded. */
+    kind?: 'amount' | 'percent';
+    value?: number;
+    appliedTo?: 'charge' | 'refund';
   };
   createdAt: string;
   adminName: string | null;
@@ -968,7 +981,7 @@ export interface Receipt {
   serviceName: string;
   proName: string | null;
   address: string;
-  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'extra' | 'fee' | 'tip' }[];
+  lines: { label: string; cents: number; kind: 'job' | 'discount' | 'promo' | 'credit' | 'admin_discount' | 'extra' | 'fee' | 'tip' }[];
   /** The promo code of the "promo" line (D139). */
   promoCode?: string | null;
   promoKind?: 'promo' | 'gift_card' | null;

@@ -236,13 +236,13 @@ export function ReportsPage() {
 
   return (
     <>
-      <div className="row between wrap">
-        <div>
-          <Link to="/admin" className="small">
+      <div className="page-head">
+        <div className="page-title">
+          <Link to="/admin" className="page-back">
             {t('admin.reports.back')}
           </Link>
           <h1>{t('admin.reports.title')}</h1>
-          <p className="muted small">{t('admin.reports.intro')}</p>
+          <p className="page-sub">{t('admin.reports.intro')}</p>
         </div>
         <div className="seg" role="group" aria-label={t('admin.reports.period')}>
           {REPORT_MONTHS.map((m) => (

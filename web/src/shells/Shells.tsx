@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useApi } from '../api/ApiContext';
@@ -176,6 +176,15 @@ function AdminFrame() {
   const { unread } = useSupportInbox();
   const { pathname } = useLocation();
   const inSettings = pathname === '/admin/settings' || pathname.startsWith('/admin/settings/');
+  // On a phone the menu is one row that scrolls sideways; the open page's entry is brought into view (D155).
+  const menuRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = menuRow.current;
+    const current = row?.querySelector<HTMLElement>('a.on');
+    if (row && current && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
+    }
+  }, [pathname]);
   // Support fills the height of the screen, so its two columns end where the screen does.
   const inSupport = pathname === SUPPORT_PATH || pathname.startsWith(`${SUPPORT_PATH}/`);
   // Each team role sees only the parts it may open (D35); the API checks the same on every request.
@@ -251,32 +260,35 @@ function AdminFrame() {
           </span>
           <span>{t('admin.title')}</span>
         </div>
-        {links
-          .filter((link) => link.show)
-          .map((link) => (
-            // Settings leads to the first tab the role may open, and stays marked on its other tabs.
-            <NavLink
-              key={link.key}
-              to={link.to}
-              end={link.end}
-              className={({ isActive }) => (isActive || (link.key === 'settings' && inSettings) ? 'on' : '')}
-            >
-              <Icon name={link.icon} />
-              <span>{link.label}</span>
-              {link.badge && (
-                <>
-                  <span className="nav-badge" aria-hidden="true">
-                    {link.badge.text}
-                  </span>
-                  <span className="visually-hidden">{link.badge.label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
+        {/* One column on a desktop; one row that scrolls sideways on a phone, never the page (D155). */}
+        <div ref={menuRow} className="aside-links">
+          {links
+            .filter((link) => link.show)
+            .map((link) => (
+              // Settings leads to the first tab the role may open, and stays marked on its other tabs.
+              <NavLink
+                key={link.key}
+                to={link.to}
+                end={link.end}
+                className={({ isActive }) => (isActive || (link.key === 'settings' && inSettings) ? 'on' : '')}
+              >
+                <Icon name={link.icon} />
+                <span>{link.label}</span>
+                {link.badge && (
+                  <>
+                    <span className="nav-badge" aria-hidden="true">
+                      {link.badge.text}
+                    </span>
+                    <span className="visually-hidden">{link.badge.label}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+        </div>
       </nav>
       <div className="admin-content">
         <header className="admin-top">
-          <span className="badge b">
+          <span className="badge b signed-in">
             <Icon name="user" /> {t('admin.signedIn', { name: user.email ?? user.username ?? '' })}
           </span>
           <AdminLanguageMenu />

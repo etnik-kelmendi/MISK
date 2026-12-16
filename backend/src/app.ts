@@ -20,6 +20,7 @@ import { adminProRoutes } from './pros/admin-routes.js';
 import { settingsRoutes } from './settings/routes.js';
 import { savedViewRoutes } from './settings/saved-views.js';
 import { adminBookingRoutes } from './bookings/admin-routes.js';
+import { adminDiscountRoutes } from './bookings/discount-routes.js';
 import { overviewRoutes } from './bookings/overview.js';
 import { reportRoutes } from './bookings/reports.js';
 import { invoiceRoutes } from './bookings/invoices.js';
@@ -254,6 +255,7 @@ export async function buildApp({
     proJobRoutes,
     proJobActionRoutes,
     adminBookingRoutes,
+    adminDiscountRoutes,
     adminListRoutes,
     overviewRoutes,
     reportRoutes,

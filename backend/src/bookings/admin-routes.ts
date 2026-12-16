@@ -43,7 +43,9 @@ export type AdminAction =
   | 'revisit_arranged'
   | 'problem_resolved'
   | 'problem_reopened'
-  | 'issue_reopened';
+  | 'issue_reopened'
+  // A discount the team added in the booking panel (D153).
+  | 'discounted';
 
 /** Every change the team makes to a booking is written down, with who made it. */
 export async function logAction(

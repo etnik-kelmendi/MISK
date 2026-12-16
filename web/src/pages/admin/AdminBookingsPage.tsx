@@ -243,9 +243,9 @@ export function AdminBookingsPage() {
 
   return (
     <>
-      <div className="row between wrap gap8">
+      <div className="page-head">
         <h1>{t('admin.bookings.title')}</h1>
-        <div className="row gap8 wrap">
+        <div className="page-actions">
           <div className="seg" role="group" aria-label={t('admin.bookings.layoutLabel')}>
             <button type="button" className={kanban ? '' : 'on'} aria-pressed={!kanban} onClick={() => change({ layout: '' })}>
               <Icon name="list" /> {t('admin.bookings.listView')}
@@ -268,7 +268,7 @@ export function AdminBookingsPage() {
         </div>
       </div>
 
-      <div className="seg wrap" role="group" aria-label={t('admin.bookings.tabsLabel')}>
+      <div className="seg wrap filter-tabs" role="group" aria-label={t('admin.bookings.tabsLabel')}>
         {ADMIN_TABS.map((key) => (
           <button
             key={key}
@@ -380,17 +380,29 @@ export function AdminBookingsPage() {
                 <div className="kanban">
                   {KANBAN_COLUMNS.map((column) => {
                     const cards = shown.filter((item) => kanbanColumn(item) === column);
+                    const needAction = cards.filter((item) => item.tab === 'needs_action').length;
                     const headingId = `kanban-${column}`;
                     return (
-                      <section key={column} className="kcol" aria-labelledby={headingId}>
-                        <header>
-                          <h2 id={headingId}>
-                            {t(`admin.bookings.kanban.${column}`)} <span className="kcount">{cards.length}</span>
-                          </h2>
-                          <p className="small muted">{t(`admin.bookings.kanban.${column}Hint`)}</p>
+                      <section key={column} className={`kcol ${column}`} aria-labelledby={headingId}>
+                        <header className="khead">
+                          <div className="khead-row">
+                            <h2 id={headingId}>
+                              <span className="kdot" aria-hidden="true" />
+                              {t(`admin.bookings.kanban.${column}`)} <span className="kcount">{cards.length}</span>
+                            </h2>
+                            {needAction > 0 && (
+                              <span className="kneed">{t('admin.bookings.kanban.needAction', { count: needAction })}</span>
+                            )}
+                          </div>
+                          <p className="khint">{t(`admin.bookings.kanban.${column}Hint`)}</p>
                         </header>
                         <div className="kcards">
-                          {cards.length === 0 && <p className="small muted kempty">{t('admin.bookings.kanban.empty')}</p>}
+                          {cards.length === 0 && (
+                            <p className="kempty">
+                              <Icon name="check" />
+                              {t('admin.bookings.kanban.empty')}
+                            </p>
+                          )}
                           {cards.map((item) => (
                             <BoardCard key={`${item.kind}-${item.id}`} item={item} timezone={timezone} onOpen={openItem} />
                           ))}
@@ -407,90 +419,97 @@ export function AdminBookingsPage() {
           const pickable = shown.filter((item) => item.kind === 'booking');
           const allPicked = pickable.length > 0 && pickable.every((item) => picked.has(item.id));
           return (
-            <div className="panel scroll-x">
-              <table className="t clickable">
-                <thead>
-                  <tr>
-                    <th scope="col" className="pick">
-                      <input
-                        type="checkbox"
-                        aria-label={t('admin.bulk.pickAll')}
-                        checked={allPicked}
-                        disabled={pickable.length === 0}
-                        onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((item) => item.id)))}
-                      />
-                    </th>
-                    <th scope="col">{t('admin.bookings.number')}</th>
-                    <th scope="col">{t('admin.bookings.date')}</th>
-                    <th scope="col">{t('admin.bookings.service')}</th>
-                    <th scope="col">{t('admin.bookings.customer')}</th>
-                    <th scope="col">{t('admin.bookings.pro')}</th>
-                    <th scope="col">{t('admin.bookings.status')}</th>
-                    <th scope="col">{t('admin.bookings.price')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((item) => (
-                    <tr
-                      key={`${item.kind}-${item.id}`}
-                      className={item.tab === 'needs_action' ? 'hl' : ''}
-                      onClick={(event) => openItem(item, event.currentTarget.querySelector('button') ?? event.currentTarget)}
-                    >
-                      <td className="pick" onClick={(event) => event.stopPropagation()}>
-                        {item.kind === 'booking' && (
-                          <input
-                            type="checkbox"
-                            aria-label={t('admin.bulk.pick', { name: item.number })}
-                            checked={picked.has(item.id)}
-                            onChange={() => togglePicked(item.id)}
-                          />
-                        )}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="link b"
-                          aria-label={t('admin.bookings.open', { number: item.number })}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openItem(item, event.currentTarget);
-                          }}
-                        >
-                          {item.number}
-                        </button>
-                      </td>
-                      <td>{dateTime(item.startsAt, timezone)}</td>
-                      <td>
-                        {item.service}
-                        <div className="small muted">
-                          {item.trade} · {typeLabel(item)}
-                        </div>
-                      </td>
-                      <td>
-                        {item.customer}
-                        <div className="small muted">{item.address}</div>
-                      </td>
-                      <td>{item.pro ?? <span className="unassigned">{t('admin.bookings.unassigned')}</span>}</td>
-                      <td>
-                        <ItemStatus item={item} />
-                        {item.urgent && <div className="badge r">{t('admin.bookings.urgent')}</div>}
-                        {/* A reported problem is handled in Support (D126): its marker opens the conversation. */}
-                        {item.issueConversationId ? (
-                          <div>
-                            <IssueMarker item={item}>{t(item.problem ? 'admin.bookings.problem' : 'admin.bookings.proIssue')}</IssueMarker>
-                          </div>
-                        ) : (
-                          <>
-                            {item.problem && <div className="small unassigned">{t('admin.bookings.problem')}</div>}
-                            {item.proIssue && <div className="small unassigned">{t('admin.bookings.proIssue')}</div>}
-                          </>
-                        )}
-                      </td>
-                      <td>{euro(item.valueCents)}</td>
+            <div className="panel">
+              {/* With every row shown the list scrolls in its panel and keeps its column titles in view (D155). */}
+              <div className={showAll ? 'table-wrap long' : 'table-wrap'}>
+                <table className="t clickable">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="pick">
+                        <input
+                          type="checkbox"
+                          aria-label={t('admin.bulk.pickAll')}
+                          checked={allPicked}
+                          disabled={pickable.length === 0}
+                          onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((item) => item.id)))}
+                        />
+                      </th>
+                      <th scope="col">{t('admin.bookings.number')}</th>
+                      <th scope="col">{t('admin.bookings.date')}</th>
+                      <th scope="col">{t('admin.bookings.service')}</th>
+                      <th scope="col">{t('admin.bookings.customer')}</th>
+                      <th scope="col">{t('admin.bookings.pro')}</th>
+                      <th scope="col">{t('admin.bookings.status')}</th>
+                      <th scope="col" className="num">
+                        {t('admin.bookings.price')}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {shown.map((item) => (
+                      <tr
+                        key={`${item.kind}-${item.id}`}
+                        className={item.tab === 'needs_action' ? 'hl' : ''}
+                        onClick={(event) => openItem(item, event.currentTarget.querySelector('button') ?? event.currentTarget)}
+                      >
+                        <td className="pick" onClick={(event) => event.stopPropagation()}>
+                          {item.kind === 'booking' && (
+                            <input
+                              type="checkbox"
+                              aria-label={t('admin.bulk.pick', { name: item.number })}
+                              checked={picked.has(item.id)}
+                              onChange={() => togglePicked(item.id)}
+                            />
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="link b"
+                            aria-label={t('admin.bookings.open', { number: item.number })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openItem(item, event.currentTarget);
+                            }}
+                          >
+                            {item.number}
+                          </button>
+                        </td>
+                        <td className="nowrap">{dateTime(item.startsAt, timezone)}</td>
+                        <td>
+                          {item.service}
+                          <div className="small muted">
+                            {item.trade} · {typeLabel(item)}
+                          </div>
+                        </td>
+                        <td>
+                          {item.customer}
+                          <div className="small muted">{item.address}</div>
+                        </td>
+                        <td>{item.pro ?? <span className="unassigned">{t('admin.bookings.unassigned')}</span>}</td>
+                        <td>
+                          <ItemStatus item={item} />
+                          {item.urgent && <div className="badge r">{t('admin.bookings.urgent')}</div>}
+                          {/* A reported problem is handled in Support (D126): its marker opens the conversation. */}
+                          {item.issueConversationId ? (
+                            <div>
+                              <IssueMarker item={item}>
+                                {t(item.problem ? 'admin.bookings.problem' : 'admin.bookings.proIssue')}
+                              </IssueMarker>
+                            </div>
+                          ) : (
+                            <>
+                              {item.problem && <div className="small unassigned">{t('admin.bookings.problem')}</div>}
+                              {item.proIssue && <div className="small unassigned">{t('admin.bookings.proIssue')}</div>}
+                            </>
+                          )}
+                        </td>
+                        <td className="num">{euro(item.valueCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {footer}
             </div>
           );
