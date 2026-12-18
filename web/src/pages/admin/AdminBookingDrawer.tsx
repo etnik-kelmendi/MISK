@@ -606,7 +606,6 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
           })}
         </p>
       )}
-      <ProblemLinks booking={booking} />
 
       <dl className="kv">
         <dt>{t('admin.booking.when')}</dt>
@@ -682,6 +681,8 @@ function BookingDetails({ booking, onChanged }: { booking: AdminBooking; onChang
         </dl>
         <ChargeNote booking={booking} />
       </section>
+      {/* Right under the money, where the charge note says a problem holds the payment (D161). */}
+      <ProblemLinks booking={booking} />
 
       {booking.assignmentLocked && booking.pro && <AssignmentFinal booking={booking} />}
       {REASSIGNABLE.has(booking.status) && !booking.assignmentLocked && (

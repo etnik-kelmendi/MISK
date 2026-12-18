@@ -954,6 +954,16 @@ describe('admin booking side panel', () => {
       expect(link.querySelector('svg')).not.toBeNull();
     });
 
+    it('places the button right under the Money section (D161)', async () => {
+      const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'customer', open: true }]);
+      const link = within(dialog).getByRole('link', { name: 'Go to the problem of B-1042' });
+      const money = within(dialog).getByRole('region', { name: 'Money' });
+      expect(money.contains(link)).toBe(false);
+      expect(money.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Nothing sits between the Money section and the button's row.
+      expect(money.nextElementSibling).toBe(link.parentElement);
+    });
+
     it('offers a resolved problem as a red button without the alert icon (D160)', async () => {
       const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'pro', open: false }]);
       const link = within(dialog).getByRole('link', { name: 'View the resolved problem of B-1042' });
