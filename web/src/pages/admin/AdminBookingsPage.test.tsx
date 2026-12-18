@@ -655,6 +655,14 @@ describe('admin booking side panel', () => {
       return api;
     }
 
+    it('shows "Add discount" as a yellow button (D162)', async () => {
+      openDiscount();
+      const dialog = await screen.findByRole('dialog', { name: 'B-1042' });
+      const button = within(dialog).getByRole('button', { name: 'Add discount' });
+      expect(button).toHaveClass('abtn', 'warning');
+      expect(button).not.toHaveClass('ghost');
+    });
+
     it('checks the form before sending: a value within what can come off, and a reason', async () => {
       const api = openDiscount();
       const dialog = await screen.findByRole('dialog', { name: 'B-1042' });

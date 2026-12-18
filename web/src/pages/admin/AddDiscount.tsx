@@ -102,7 +102,7 @@ export function AddDiscount({ booking, onChanged }: { booking: AdminBooking; onC
   if (!open) {
     return (
       <div className="row gap8 wrap">
-        <button type="button" className="abtn ghost" aria-haspopup="dialog" onClick={start}>
+        <button type="button" className="abtn warning" aria-haspopup="dialog" onClick={start}>
           {t('admin.booking.discount.open')}
         </button>
       </div>
