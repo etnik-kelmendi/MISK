@@ -246,9 +246,9 @@ function ZoneForm({
     ));
 
   return (
-    <form className="panel stack" onSubmit={submit} noValidate aria-labelledby="add-zone-heading" id="zone-form">
+    <form className="zone-side stack" onSubmit={submit} noValidate aria-labelledby="add-zone-heading" id="zone-form">
       <div className="panel-title">
-        <h2 id="add-zone-heading">{editing ? t('admin.settings.area.editTitle', { code: editing }) : t('admin.settings.area.add')}</h2>
+        <h3 id="add-zone-heading">{editing ? t('admin.settings.area.editTitle', { code: editing }) : t('admin.settings.area.add')}</h3>
         {editing && (
           <button type="button" className="abtn ghost" onClick={onCancel}>
             {t('admin.settings.area.cancelEdit')}
@@ -382,20 +382,6 @@ export function AreasPage() {
                   </span>
                 )}
               </div>
-              {zones.length > 0 && (
-                <div className="af zone-search">
-                  <label htmlFor="zone-search">{t('admin.settings.area.search')}</label>
-                  <input
-                    id="zone-search"
-                    type="search"
-                    placeholder={t('admin.settings.area.searchPlaceholder')}
-                    autoComplete="off"
-                    maxLength={40}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-              )}
               <div className="areagrid">
                 <figure className="zone-map" ref={mapPanel}>
                   <Suspense fallback={<div className="zone-map-canvas" aria-busy="true" />}>
@@ -440,31 +426,64 @@ export function AreasPage() {
                     </span>
                   </figcaption>
                 </figure>
-                <div className="stack">
-                  {zones.length === 0 ? (
-                    <div className="empty-state">
-                      <p className="muted">{t('admin.settings.area.none')}</p>
-                      <p className="small muted">{t('admin.settings.area.emptyMapHint')}</p>
-                    </div>
-                  ) : visible.length === 0 ? (
-                    <p className="muted" role="status">
-                      {t('admin.settings.area.noMatch', { query: query.trim() })}
-                    </p>
-                  ) : (
-                    <ul className="zone-rows">
-                      {visible.map((zone) => (
-                        <ZoneRow
-                          key={zone.code}
-                          zone={zone}
-                          selected={zone.code === selected}
-                          onEdit={edit}
-                          onHover={setHovered}
-                          onChanged={changed}
-                        />
-                      ))}
-                    </ul>
-                  )}
+                {/* Add or edit a zone right of the map (D164); the zones themselves are listed under both. */}
+                <ZoneForm
+                  zones={zones}
+                  values={values}
+                  setValues={setValues}
+                  editing={editing}
+                  picking={picking}
+                  setPicking={choosePicking}
+                  note={pickNote}
+                  focusRequest={focusRequest}
+                  onSaved={(code, message) => {
+                    setValues(EMPTY_ZONE_INPUT);
+                    setEditing(null);
+                    setPickNote(null);
+                    setSelected(code);
+                    changed(message);
+                  }}
+                  onCancel={stopEditing}
+                />
+              </div>
+              {zones.length > 0 && (
+                <div className="af zone-search">
+                  <label htmlFor="zone-search">{t('admin.settings.area.search')}</label>
+                  <input
+                    id="zone-search"
+                    type="search"
+                    placeholder={t('admin.settings.area.searchPlaceholder')}
+                    autoComplete="off"
+                    maxLength={40}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
                 </div>
+              )}
+              <div className="stack zone-list">
+                {zones.length === 0 ? (
+                  <div className="empty-state">
+                    <p className="muted">{t('admin.settings.area.none')}</p>
+                    <p className="small muted">{t('admin.settings.area.emptyMapHint')}</p>
+                  </div>
+                ) : visible.length === 0 ? (
+                  <p className="muted" role="status">
+                    {t('admin.settings.area.noMatch', { query: query.trim() })}
+                  </p>
+                ) : (
+                  <ul className="zone-rows">
+                    {visible.map((zone) => (
+                      <ZoneRow
+                        key={zone.code}
+                        zone={zone}
+                        selected={zone.code === selected}
+                        onEdit={edit}
+                        onHover={setHovered}
+                        onChanged={changed}
+                      />
+                    ))}
+                  </ul>
+                )}
               </div>
               <div className="info">
                 <Icon name="pin" />
@@ -484,24 +503,6 @@ export function AreasPage() {
           </>
         )}
       </ResourceState>
-      <ZoneForm
-        zones={zones}
-        values={values}
-        setValues={setValues}
-        editing={editing}
-        picking={picking}
-        setPicking={choosePicking}
-        note={pickNote}
-        focusRequest={focusRequest}
-        onSaved={(code, message) => {
-          setValues(EMPTY_ZONE_INPUT);
-          setEditing(null);
-          setPickNote(null);
-          setSelected(code);
-          changed(message);
-        }}
-        onCancel={stopEditing}
-      />
     </div>
   );
 }

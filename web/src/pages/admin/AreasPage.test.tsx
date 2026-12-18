@@ -32,6 +32,26 @@ describe('service area: map and list', () => {
     expect(screen.getByText('99999: 3 waiting')).toBeInTheDocument();
   });
 
+  it('puts "Add a zone" right of the map, and the search and the zones under both (D164)', async () => {
+    areaApi();
+    renderAt('/admin/settings/area');
+    const marker = await screen.findByTestId('marker-10115');
+    const map = marker.closest('figure') as HTMLElement;
+    const form = screen.getByRole('form', { name: 'Add a zone' });
+    // Map and form share the top row, the form second.
+    expect(map.parentElement).toHaveClass('areagrid');
+    expect(form.parentElement).toBe(map.parentElement);
+    expect(map.nextElementSibling).toBe(form);
+    // The search and the list come after that row.
+    const search = screen.getByRole('searchbox', { name: 'Search zones' });
+    expect(form.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(map.parentElement?.contains(search)).toBe(false);
+    const rows = document.querySelector('.zone-rows');
+    expect(rows).not.toBeNull();
+    expect(map.parentElement?.contains(rows)).toBe(false);
+    expect(search.compareDocumentPosition(rows as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('filters the list by postcode or name and fades the other markers', async () => {
     areaApi();
     renderAt('/admin/settings/area');
