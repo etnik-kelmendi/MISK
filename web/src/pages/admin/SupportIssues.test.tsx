@@ -429,23 +429,27 @@ describe('a reported issue', () => {
 });
 
 describe('the reply (D133)', () => {
-  it('has the paperclip inside the field, a green Send beside it, and no hint line under it', async () => {
+  it('keeps the message, a labelled "Attach a file" and Send in one box, with no hint line under it (D163)', async () => {
     supportApi();
     renderAt('/admin/support/issues/c-issue');
     const field = await screen.findByRole('textbox', { name: 'Reply to Sara Meier' });
     expect(field).toHaveAttribute('placeholder', 'Write a reply…');
-    const wrap = field.parentElement as HTMLElement;
-    expect(wrap).toHaveClass('support-field');
-    const file = within(wrap).getByLabelText(/Attach a file/);
+    const box = field.parentElement as HTMLElement;
+    expect(box).toHaveClass('support-field');
+    // A toolbar under the message: the file on the left, Send after it.
+    const tools = field.nextElementSibling as HTMLElement;
+    expect(tools).toHaveClass('support-tools');
+    const file = within(tools).getByLabelText(/Attach a file/);
     expect(file).toHaveAttribute('type', 'file');
-    // Only the paperclip shows; its name is read out.
-    expect(within(wrap).getByText('Attach a file')).toHaveClass('visually-hidden');
-    const send = screen.getByRole('button', { name: 'Send' });
-    expect(send).toHaveClass('abtn');
-    expect(wrap.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The paperclip now says what it does.
+    const clip = within(tools).getByText('Attach a file');
+    expect(clip).not.toHaveClass('visually-hidden');
+    expect(clip.closest('label')).toHaveClass('support-clip');
+    const send = within(tools).getByRole('button', { name: 'Send' });
+    expect(send).toHaveClass('abtn', 'support-send');
+    expect(file.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('Enter sends, Shift + Enter starts a new line.')).toHaveClass('visually-hidden');
-  });
-});
+  });});
 
 describe('a "Chat with us" conversation', () => {
   it('shows the person at the top of the chat, and no booking column or Manage issue', async () => {

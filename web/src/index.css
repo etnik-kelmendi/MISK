@@ -860,15 +860,22 @@ input.check { width: 18px; height: 18px; accent-color: var(--brand-text); }
 .support-day { align-self: center; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .support-earlier { align-self: center; flex: none; }
 .support-composer { padding: 12px 18px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
-.support-reply { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.support-field { position: relative; min-width: 0; }
-.support-reply textarea { display: block; width: 100%; resize: none; line-height: 1.4; height: 60px; padding-right: 44px; }
-.support-clip { position: absolute; right: 8px; bottom: 8px; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); cursor: pointer; }
-.support-clip:hover { background: var(--bg); color: var(--ink); }
-.support-field .file-button input:focus-visible + .support-clip { outline: 2px solid var(--brand); outline-offset: 2px; }
-.support-field .file-button .error-text { display: block; margin-top: 4px; }
-.support-send.abtn { align-self: stretch; }
-.support-reply textarea:disabled { background: var(--bg); color: var(--muted); cursor: not-allowed; }
+.support-field { display: grid; min-width: 0; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; background: var(--field); transition: border-color 0.12s, box-shadow 0.12s; }
+.support-field:hover:not(:focus-within) { border-color: var(--muted); }
+.support-field:focus-within { border-color: var(--brand-text, var(--brand)); box-shadow: var(--ring, 0 0 0 3px rgba(4, 120, 87, 0.18)); }
+.support-field:has(textarea:disabled) { background: var(--sunken, var(--bg)); }
+.support-field textarea { display: block; width: 100%; min-height: 64px; resize: none; border: 0; border-radius: 12px 12px 0 0; background: transparent; padding: 11px 14px 6px; font: inherit; line-height: 1.45; color: var(--ink); box-shadow: none; }
+.support-field textarea:focus { outline: 0; }
+.support-field textarea:disabled { color: var(--muted); cursor: not-allowed; }
+.support-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 8px 8px; }
+.support-tools .file-button { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.support-tools .file-button .error-text { font-size: 12px; }
+.support-clip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunken, var(--bg)); color: var(--ink-2, var(--ink)); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 0.12s, color 0.12s, border-color 0.12s; }
+.support-clip .i { font-size: 16px; }
+.support-clip:hover { background: var(--brand-soft); border-color: var(--brand-soft-line, var(--brand-soft)); color: var(--brand-ink); }
+.support-clip.disabled { opacity: 0.65; cursor: progress; }
+.support-tools .file-button input:focus-visible + .support-clip { outline: 2px solid var(--brand); outline-offset: 2px; }
+.support-send.abtn { margin-left: auto; gap: 6px; }
 .support-note { flex: 1; display: grid; gap: 6px; align-content: center; justify-items: center; text-align: center; padding: 32px 18px; }
 .support-note svg { font-size: 28px; color: var(--brand-text); margin-bottom: 4px; }
 /* D126: two tabs, Conversations and Reported issues; an open conversation gets a third column with the person and, for a

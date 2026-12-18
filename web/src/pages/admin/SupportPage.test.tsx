@@ -529,6 +529,9 @@ describe('replying', () => {
     expect(await screen.findByText('This account is closed, so you can read the conversation but no longer reply.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Reply to Closed account' })).toBeDisabled();
     expect(sendButton()).toBeDisabled();
+    // The toolbar keeps the disabled Send but drops the file button (D163).
+    expect(sendButton().closest('.support-tools')).not.toBeNull();
+    expect(screen.queryByLabelText(/Attach a file/)).not.toBeInTheDocument();
     expect(screen.getByText('The hedge was not trimmed.', { exact: false })).toBeInTheDocument();
   });
 

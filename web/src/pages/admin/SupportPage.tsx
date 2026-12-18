@@ -284,39 +284,38 @@ function Composer({
       }}
     >
       {account !== 'active' && <p className="small muted">{t(closed ? 'admin.support.closedNote' : 'admin.support.suspendedNote')}</p>}
-      <div className="af support-reply">
-        <label htmlFor={id} className="visually-hidden">
-          {t('admin.support.message', { name })}
-        </label>
-        {/* The paperclip sits inside the field (D133). */}
-        <div className="support-field">
-          <textarea
-            ref={field}
-            id={id}
-            rows={2}
-            maxLength={SUPPORT_MESSAGE_MAX}
-            placeholder={t('admin.support.placeholder')}
-            value={draft.text}
-            disabled={closed}
-            aria-describedby={closed ? undefined : `${id}-hint`}
-            onChange={(event) => onText(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
+      <label htmlFor={id} className="visually-hidden">
+        {t('admin.support.message', { name })}
+      </label>
+      {/* One box (D163): the message on top, a toolbar under it with the file on the left and Send on the right. */}
+      <div className="support-field">
+        <textarea
+          ref={field}
+          id={id}
+          rows={2}
+          maxLength={SUPPORT_MESSAGE_MAX}
+          placeholder={t('admin.support.placeholder')}
+          value={draft.text}
+          disabled={closed}
+          aria-describedby={closed ? undefined : `${id}-hint`}
+          onChange={(event) => onText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="support-tools">
           {!closed && (
             <FileButton
               label={t('admin.support.attach')}
               target={name}
               accept={DOCUMENT_TYPES}
               icon="clip"
-              iconOnly
               className="support-clip"
               onFile={onFile}
             />
           )}
+          <button type="submit" className="abtn support-send" disabled={closed || empty || draft.busy}>
+            {t('chat.send')} <Icon name="arrowR" />
+          </button>
         </div>
-        <button type="submit" className="abtn support-send" disabled={closed || empty || draft.busy}>
-          {t('chat.send')}
-        </button>
       </div>
       {/* Not shown (D133), but read out with the field. */}
       {!closed && (
