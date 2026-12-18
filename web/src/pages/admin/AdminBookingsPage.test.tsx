@@ -945,11 +945,11 @@ describe('admin booking side panel', () => {
       return screen.findByRole('dialog', { name: 'B-1042' });
     }
 
-    it('links an open problem to its conversation, with the alert icon', async () => {
+    it('links an open problem to its conversation as a red button with the alert icon (D159)', async () => {
       const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'customer', open: true }]);
       const link = within(dialog).getByRole('link', { name: 'Go to the problem of B-1042' });
       expect(link).toHaveAttribute('href', `/admin/support/issues/${OPEN_ID}`);
-      expect(link).toHaveClass('abtn');
+      expect(link).toHaveClass('abtn', 'danger');
       expect(link).not.toHaveClass('secondary');
       expect(link.querySelector('svg')).not.toBeNull();
     });
@@ -959,6 +959,7 @@ describe('admin booking side panel', () => {
       const link = within(dialog).getByRole('link', { name: 'View the resolved problem of B-1042' });
       expect(link).toHaveAttribute('href', `/admin/support/issues/${OPEN_ID}`);
       expect(link).toHaveClass('abtn', 'secondary');
+      expect(link).not.toHaveClass('danger');
     });
 
     it('names who reported each of two problems', async () => {
