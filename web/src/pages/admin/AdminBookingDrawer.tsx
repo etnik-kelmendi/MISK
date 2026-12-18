@@ -114,7 +114,7 @@ function ProblemLinks({ booking }: { booking: AdminBooking }) {
         return (
           <Link
             key={chat.id}
-            className={chat.open ? 'abtn danger' : 'abtn secondary'}
+            className="abtn danger"
             to={`${ISSUES_PATH}/${encodeURIComponent(chat.id)}`}
             aria-label={t('admin.booking.problemLink.aria', { label, number: booking.number })}
           >

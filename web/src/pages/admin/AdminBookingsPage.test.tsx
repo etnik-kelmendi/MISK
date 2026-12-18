@@ -954,12 +954,13 @@ describe('admin booking side panel', () => {
       expect(link.querySelector('svg')).not.toBeNull();
     });
 
-    it('offers a resolved problem in the secondary style', async () => {
+    it('offers a resolved problem as a red button without the alert icon (D160)', async () => {
       const dialog = await openBooking([{ id: OPEN_ID, reportedBy: 'pro', open: false }]);
       const link = within(dialog).getByRole('link', { name: 'View the resolved problem of B-1042' });
       expect(link).toHaveAttribute('href', `/admin/support/issues/${OPEN_ID}`);
-      expect(link).toHaveClass('abtn', 'secondary');
-      expect(link).not.toHaveClass('danger');
+      expect(link).toHaveClass('abtn', 'danger');
+      expect(link).not.toHaveClass('secondary');
+      expect(link.querySelector('svg')).toBeNull();
     });
 
     it('names who reported each of two problems', async () => {
