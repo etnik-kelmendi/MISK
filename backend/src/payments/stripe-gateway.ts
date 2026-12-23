@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import type { StripeConfig } from '../config.js';
-import type { GatewayEvent, HoldInput, HoldResult, PaymentGateway } from './gateway.js';
+import type { GatewayEvent, HoldInput, HoldResult, PaymentGateway, PaymentMethodInfo } from './gateway.js';
 
 const CURRENCY = 'eur';
 
@@ -46,6 +46,34 @@ function isCardReady(subscription: Stripe.Subscription): boolean {
   const setup = subscription.pending_setup_intent;
   const setupDone = !setup || (typeof setup !== 'string' && setup.status === 'succeeded');
   return setupDone && Boolean(subscription.default_payment_method);
+}
+
+/**
+ * What the customer sees for a saved payment method (D168): a card's brand, last four and wallet, or for a method
+ * without a card (Link, SEPA Direct Debit, PayPal and others Stripe may save) its type and, where it has one, the
+ * last four of the account. Null only when there is no method at all.
+ */
+export function paymentMethodInfo(method: Stripe.PaymentMethod | string | null | undefined): PaymentMethodInfo | null {
+  if (!method || typeof method === 'string') {
+    return null;
+  }
+  if (method.card) {
+    return { brand: method.card.brand, last4: method.card.last4 || null, wallet: method.card.wallet?.type ?? null };
+  }
+  const last4 = method.sepa_debit?.last4 ?? method.us_bank_account?.last4 ?? method.bacs_debit?.last4 ?? method.au_becs_debit?.last4 ?? null;
+  return { brand: method.type, last4: last4 || null, wallet: null };
+}
+
+/**
+ * The method a plan is billed to (D168): the plan's own; while its card set-up is still open, the method being set
+ * up; else what the customer's invoices are billed to, which Stripe uses when the plan names none. Expects those three
+ * expanded.
+ */
+export function subscriptionMethodInfo(subscription: Stripe.Subscription): PaymentMethodInfo | null {
+  const setupMethod = setupIntentOf(subscription)?.payment_method;
+  const customer = subscription.customer;
+  const customerMethod = customer && typeof customer !== 'string' && !customer.deleted ? customer.invoice_settings?.default_payment_method : null;
+  return paymentMethodInfo(subscription.default_payment_method) ?? paymentMethodInfo(setupMethod) ?? paymentMethodInfo(customerMethod);
 }
 
 export function createStripeGateway(config: StripeConfig): PaymentGateway {
@@ -213,11 +241,7 @@ export function createStripeGateway(config: StripeConfig): PaymentGateway {
 
     async paymentMethodOf(intentId) {
       const intent = await stripe.paymentIntents.retrieve(intentId, { expand: ['payment_method'] });
-      const method = intent.payment_method;
-      if (!method || typeof method === 'string' || !method.card) {
-        return null;
-      }
-      return { brand: method.card.brand, last4: method.card.last4 || null, wallet: method.card.wallet?.type ?? null };
+      return paymentMethodInfo(intent.payment_method);
     },
 
     async reverseTransfer(transferId) {
@@ -329,12 +353,10 @@ export function createStripeGateway(config: StripeConfig): PaymentGateway {
     },
 
     async subscriptionPaymentMethod(subscriptionId) {
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] });
-      const method = subscription.default_payment_method;
-      if (!method || typeof method === 'string' || !method.card) {
-        return null;
-      }
-      return { brand: method.card.brand, last4: method.card.last4 || null, wallet: method.card.wallet?.type ?? null };
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+        expand: ['default_payment_method', 'pending_setup_intent.payment_method', 'customer.invoice_settings.default_payment_method'],
+      });
+      return subscriptionMethodInfo(subscription);
     },
 
     async subscriptionReceipts(subscriptionId) {

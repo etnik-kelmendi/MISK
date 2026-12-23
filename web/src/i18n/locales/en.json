@@ -301,6 +301,7 @@
     "social_sign_in_unavailable": "Sign-in with this provider is not available right now. Please use your phone or email.",
     "social_email_team": "This email belongs to a MISK team account. Please sign in another way.",
     "social_email_unconfirmed": "A MISK account uses this email but has not confirmed it. Sign in with that account first and confirm the email.",
+    "social_email_held": "This email was on another MISK account until recently, so it cannot open a new account yet. Sign in another way, or ask MISK support.",
     "social_other_login": "Your MISK account is already linked to another login of this provider. Use that one."
   },
   "nav": {
@@ -1069,6 +1070,24 @@
     "jobsOn_one": "{{count}} job",
     "jobsOn_other": "{{count}} jobs",
     "jobsList": "Jobs on {{day}}",
+    "noJobs": "No jobs yet.",
+    "takeDayOffHint": "A day off: no new offers that day.",
+    "takeDayOff": "Take the day off",
+    "dayOffText": "You took this day off.",
+    "workDay": "Work this day",
+    "dayOffTaken": "Day off added: no new offers that day.",
+    "dayBack": "You work this day again.",
+    "onHoliday": "You are on holiday this day.",
+    "notWorkingDay": "Not one of your working days.",
+    "changeInAvailability": "Change it in Availability",
+    "visitsNeedYou_one": "{{count}} plan visit that day still needs you.",
+    "visitsNeedYou_other": "{{count}} plan visits that day still need you.",
+    "openAvailability": "Move or hand it over in Availability",
+    "yourPlan": "Your plan",
+    "yourPlanVisits_one": "Your plan at home · {{count}} visit",
+    "yourPlanVisits_other": "Your plan at home · {{count}} visits",
+    "ownComes": "{{name}} comes to you",
+    "ownAtHome": "At your home",
     "dayOff": "Day off",
     "plan": "Plan",
     "oneOff": "One-off"
@@ -3399,6 +3418,11 @@
     "undoLabel": "Undo skipping the visit on {{date}}",
     "moved": "Moved",
     "tooLate": "Less than 24 hours to go: this visit can no longer be changed.",
+    "undoCountdown": "Undo until {{date}} · {{left}} left",
+    "leftDays": "{{days}} d {{hours}} h",
+    "leftHours": "{{hours}} h {{minutes}} min",
+    "leftMinutes": "{{minutes}} min",
+    "undoClosed": "Less than 24 hours to go: this skip can no longer be undone.",
     "noSkipsInMonth": "You have used both skips for {{month}}.",
     "skipNote_one": "Skip up to {{count}} visit a calendar month, and undo a skip, until 24 hours before the visit. A skipped visit is still part of your monthly price: nothing is refunded.",
     "skipNote_other": "Skip up to {{count}} visits a calendar month, and undo a skip, until 24 hours before the visit. A skipped visit is still part of your monthly price: nothing is refunded.",
@@ -3410,7 +3434,7 @@
     "cancelMinTerm_other": "Your {{count}}-month minimum term runs until {{date}}.",
     "cancelMinTermOver_one": "Your {{count}}-month minimum term ended on {{date}}.",
     "cancelMinTermOver_other": "Your {{count}}-month minimum term ended on {{date}}.",
-    "cancelEnds": "If you cancel now, your plan ends on {{date}}. Visits until then still take place and are charged; nothing is charged after that.",
+    "cancelEnds": "If you cancel now, your plan ends on {{date}}. Visits until then still take place and are charged; nothing is charged after that. What you have already paid is not refunded.",
     "cancelRule": "A plan ends when its minimum term is over, or 30 days after you cancel if that is later. You can keep your plan until it ends.",
     "cancelBack": "Not now",
     "holiday": {
@@ -3447,8 +3471,7 @@
     "none": "No monthly plans in your trades yet.",
     "earns": "You earn {{amount}}/month",
     "mine_one": "{{count}} of your customers",
-    "mine_other": "{{count}} of your customers",
-    "seeWeek": "See your plan visits in My week"
+    "mine_other": "{{count}} of your customers"
   },
   "tip": {
     "title": "Add a tip for {{name}}?",
@@ -3478,7 +3501,10 @@
   },
   "theme": {
     "dark": "Dark mode",
-    "followsDevice": "Follows this device’s setting.",
+    "toDark": "Switch to dark mode",
+    "toLight": "Switch to light mode",
+    "chosenDark": "Dark mode is on for this device.",
+    "chosenLight": "Light mode is on for this device.",
     "useDevice": "Use device setting"
   },
   "calendar": {

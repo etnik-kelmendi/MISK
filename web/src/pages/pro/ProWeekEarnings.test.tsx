@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { EarningItem, EarningsPage, EarningsSummary, ProAvailability, ProProfile, ProVisit, JobListItem } from '../../api/types';
+import type { EarningItem, EarningsPage, EarningsSummary, ProAvailability, ProProfile, ProVisit, JobListItem, Subscription } from '../../api/types';
 import { BASE, fakeApi, renderAt, users } from '../../test/harness';
 import { nextSevenDays } from './ProWeekPage';
 
@@ -98,6 +98,7 @@ describe('My week (D99)', () => {
     api.on('GET /pro/jobs', { body: { jobs: [jobAt('j1', now, 4797)] } });
     api.on('GET /pro/visits', { body: { visits: [visitAt('v1', now, 3500), visitAt('v2', new Date(now.getTime() + 2 * DAY), 3500)] } });
     api.on('GET /pro/plans', { body: { plans: [] } });
+    api.on('GET /subscriptions', { body: { subscriptions: [] } });
     api.on('GET /pro/availability', { body: { availability: current.availability } });
     api.on('PUT /pro/online', { body: { online: false, availability: { ...availability, onlineNow: false } } });
     return { api, now };
@@ -140,7 +141,107 @@ describe('My week (D99)', () => {
     const empty = new Date(now.getTime() + DAY);
     await user().click(screen.getByRole('button', { name: dayNameOf(empty) }));
     expect(screen.getByRole('heading', { name: `${dayNameOf(empty)} · 0 jobs` })).toBeInTheDocument();
-    expect(screen.getByText('Day off')).toBeInTheDocument();
+    // A working day without jobs is free, not a day off (D176).
+    expect(screen.getByText('No jobs yet.')).toBeInTheDocument();
+    expect(screen.queryByText('Day off')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take the day off' })).toBeEnabled();
+  });
+
+  it('takes a working day off and works it again, from the day itself (D176)', async () => {
+    const { api, now } = weekApi();
+    const later = new Date(now.getTime() + 2 * DAY);
+    const key = dayKeyOf(later);
+    const visitThatDay = { id: 'v2', startsAt: later.toISOString(), planName: 'Lawn care', customerName: 'Sara', address: '12 Linden Street', teamAsked: false };
+    api.on('POST /pro/days-off', { status: 201, body: { availability: { ...availability, daysOff: [{ id: 'd7', day: key }], visitsOnDaysOff: [visitThatDay] } } });
+    api.on('DELETE /pro/days-off/d7', { body: { availability } });
+    renderAt('/pro/week');
+    await user().click(await screen.findByRole('button', { name: `€35 ${dayNameOf(later)}` }));
+    await user().click(screen.getByRole('button', { name: 'Take the day off' }));
+    expect(api.bodies['POST /pro/days-off']).toEqual({ day: key });
+    const heading = await screen.findByRole('heading', { name: new RegExp(`^${dayNameOf(later)} · 1 job`) });
+    expect(within(heading).getByText('Day off')).toBeInTheDocument();
+    expect(screen.getByText('Day off added: no new offers that day.')).toHaveAttribute('role', 'status');
+    // The plan visit that day still needs the pro: the note says where to move it or hand it over.
+    expect(screen.getByRole('note')).toHaveTextContent('1 plan visit that day still needs you.');
+    expect(screen.getByRole('link', { name: 'Move or hand it over in Availability' })).toHaveAttribute('href', '/pro/availability');
+
+    await user().click(screen.getByRole('button', { name: 'Work this day' }));
+    await waitFor(() => expect(within(heading).queryByText('Day off')).not.toBeInTheDocument());
+    expect(api.calls).toContain('DELETE /pro/days-off/d7');
+    expect(screen.getByText('You work this day again.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Take the day off' })).toBeInTheDocument();
+  });
+
+  it("lists the pro's own plan visits as a customer, marked Your plan, without counting them as work (D177)", async () => {
+    const { api, now } = weekApi();
+    const later = new Date(now.getTime() + 2 * DAY);
+    const visit = (id: string, at: Date, status: 'planned' | 'skipped' | 'completed') => ({
+      id,
+      startsAt: at.toISOString(),
+      endsAt: new Date(at.getTime() + 2 * 3600 * 1000).toISOString(),
+      status,
+      tasksDone: [],
+      movedFrom: null,
+      pendingMove: null,
+    });
+    // Only the fields the week reads; the rest of a plan is not needed here.
+    const own = {
+      id: 'own-sub',
+      planName: 'Home cleaning',
+      status: 'active',
+      proName: 'Ina',
+      visits: [visit('o1', later, 'planned'), visit('o2', new Date(later.getTime() + 3600 * 1000), 'skipped'), visit('o3', new Date(now.getTime() - 3 * DAY), 'completed')],
+    } as unknown as Subscription;
+    const ended = { ...own, id: 'ended', status: 'cancelled', visits: [visit('o4', later, 'planned')] } as unknown as Subscription;
+    api.on('GET /subscriptions', { body: { subscriptions: [own, ended] } });
+    renderAt('/pro/week');
+    const header = await screen.findByRole('banner');
+    // The week's money and recurring visits are still the pro's own work only.
+    expect(await within(header).findByText('€117.97')).toBeInTheDocument();
+    expect(within(header).getByText('Recurring visits').nextElementSibling).toHaveTextContent('2');
+
+    await user().click(screen.getByRole('button', { name: `€35 ${dayNameOf(later)}` }));
+    expect(screen.getByRole('heading', { name: `${dayNameOf(later)} · 1 job` })).toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Your plan at home · 2 visits' });
+    const links = within(section).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('href', '/my-plans/own-sub');
+    expect(links[0]).toHaveTextContent('Home cleaning');
+    expect(links[0]).toHaveTextContent('Ina comes to you');
+    expect(links[0]).toHaveTextContent('Your plan');
+    expect(links[1]).toHaveTextContent('Skipped');
+    // Today has none of them.
+    await user().click(screen.getByRole('button', { name: /Today/ }));
+    expect(screen.queryByRole('region', { name: /Your plan at home/ })).not.toBeInTheDocument();
+  });
+
+  it('still shows the week when the own plans cannot be loaded (D177)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { api } = weekApi();
+    api.on('GET /subscriptions', { status: 502, body: { error: 'unavailable' } });
+    renderAt('/pro/week');
+    expect(await within(await screen.findByRole('banner')).findByText('€117.97')).toBeInTheDocument();
+    await waitFor(() => expect(error).toHaveBeenCalledWith('Own plan visits could not be loaded', expect.anything()));
+    expect(screen.queryByRole('region', { name: /Your plan at home/ })).not.toBeInTheDocument();
+    error.mockRestore();
+  });
+
+  it('says why the pro cannot take off a day they already do not work (D176)', async () => {
+    const { api } = weekApi({ ...profile, availability: { ...availability, workingDays: [] } });
+    renderAt('/pro/week');
+    expect(await screen.findByText(/Not one of your working days\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change it in Availability' })).toHaveAttribute('href', '/pro/availability');
+    expect(screen.queryByRole('button', { name: 'Take the day off' })).not.toBeInTheDocument();
+    expect(api.calls).not.toContain('POST /pro/days-off');
+  });
+
+  it('shows the error when a day off is refused (D176)', async () => {
+    const { api } = weekApi();
+    api.on('POST /pro/days-off', { status: 409, body: { error: 'too_many_days_off' } });
+    renderAt('/pro/week');
+    await user().click(await screen.findByRole('button', { name: 'Take the day off' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You can plan at most 60 days off.');
+    expect(screen.queryByText('You took this day off.')).not.toBeInTheDocument();
   });
 
   it('marks a day off set in Availability and shows the holiday banner, which says where Availability is (D122)', async () => {

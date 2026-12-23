@@ -110,7 +110,10 @@ export function ProVisitPage() {
   );
 }
 
-/** Published plans in the pro's trades, with what each pays them and how many of their customers have it. */
+/**
+ * Published plans in the pro's trades, with what each pays them and how many of their customers have it. Shown on My
+ * week, where the plan visits already are, so it no longer links there (D176).
+ */
 export function ProPlansSection() {
   const { t } = useTranslation();
   const api = useApi();
@@ -145,9 +148,6 @@ export function ProPlansSection() {
           )
         }
       </ResourceState>
-      <p className="tiny muted">
-        <Link to="/pro/week">{t('proPlans.seeWeek')}</Link>
-      </p>
     </section>
   );
 }

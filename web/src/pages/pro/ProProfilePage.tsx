@@ -6,7 +6,7 @@ import type { ProAvailability, ProProfile } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { useAuth, useUser } from '../../auth/AuthContext';
 import { AppSwitch } from '../../components/AppSwitch';
-import { DarkModeRow } from '../../components/DarkModeSwitch';
+import { ThemeDeviceNote, ThemeToggle } from '../../components/DarkModeSwitch';
 import { Icon, type IconKey } from '../../components/Icon';
 import { Avatar } from '../../components/Photos';
 import { isAppLanguage, LANGUAGE } from '../../i18n';
@@ -85,7 +85,10 @@ function ProfileHeader({ profile, overview }: { profile: ProProfile; overview: P
             </span>
           )}
         </div>
+        {/* Light or dark at the top right (D165). */}
+        <ThemeToggle />
       </div>
+      <ThemeDeviceNote />
     </header>
   );
 }
@@ -169,7 +172,6 @@ export function ProProfilePage() {
                 value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
               />
               <ProfileRow to={PRO_PROFILE_PATHS.notifications} icon="bell" label={t('proProfile.notifications')} />
-              <DarkModeRow />
               <ProfileRow to={PRO_PROFILE_PATHS.help} icon="help" label={t('proProfile.help')} />
               <ProfileRow to={PRO_PROFILE_PATHS.terms} icon="shield" label={t('proProfile.terms')} />
             </ul>

@@ -5,7 +5,7 @@ import { useApi } from '../../../api/ApiContext';
 import type { FavouritePro } from '../../../api/types';
 import { useResource } from '../../../api/useResource';
 import { useAuth, useUser } from '../../../auth/AuthContext';
-import { DarkModeRow } from '../../../components/DarkModeSwitch';
+import { ThemeDeviceNote, ThemeToggle } from '../../../components/DarkModeSwitch';
 import { Icon, type IconKey } from '../../../components/Icon';
 import { Avatar } from '../../../components/Photos';
 import { isAppLanguage, LANGUAGE } from '../../../i18n';
@@ -78,8 +78,10 @@ export function ProfilePage() {
 
   return (
     <>
-      <AppHeader title={t('nav.profile')} />
+      {/* Light or dark at the top right (D165). */}
+      <AppHeader title={t('nav.profile')} right={<ThemeToggle />} />
       <div className="body">
+        <ThemeDeviceNote />
         <section className="card row profile-head" aria-label={t('profile.you')}>
           <Avatar name={name} />
           <span className="grow">
@@ -134,7 +136,6 @@ export function ProfilePage() {
             label={t('proProfile.language')}
             value={<span>{t(`language.names.${isAppLanguage(user.language) ? user.language : LANGUAGE}`)}</span>}
           />
-          <DarkModeRow />
           <ProfileRow to={PROFILE_PATHS.help} icon="help" label={t('profile.help')} />
           <ProfileRow to={PROFILE_PATHS.legal} icon="shield" label={t('profile.legal')} />
         </ul>

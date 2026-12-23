@@ -87,13 +87,15 @@ describe('the pro Profile', () => {
       ['Help & support', '/pro/profile/help'],
       ['Terms', '/pro/profile/terms'],
     ]);
-    // Dark mode is a switch in App, directly below Notifications (D136).
-    const darkMode = within(screen.getByRole('list', { name: 'App' })).getByRole('switch', { name: 'Dark mode' });
-    expect(darkMode).toHaveAttribute('aria-checked', 'false');
-    const notifications = screen.getByRole('link', { name: 'Notifications' });
-    expect(notifications.compareDocumentPosition(darkMode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const help = screen.getByRole('link', { name: 'Help & support' });
-    expect(darkMode.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Light or dark is the round button at the top right of the header (D165), no longer a row in App.
+    const header = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+    const darkMode = within(header).getByRole('button', { name: 'Dark mode' });
+    expect(darkMode).toHaveAttribute('aria-pressed', 'false');
+    await user().click(darkMode);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(within(header).getByRole('button', { name: 'Use device setting' })).toBeInTheDocument();
+    await user().click(within(header).getByRole('button', { name: 'Use device setting' }));
+    expect(within(screen.getByRole('list', { name: 'App' })).queryByText('Dark mode')).not.toBeInTheDocument();
     // At the top of the page instead, before the groups (D103).
     const switchApp = screen.getByRole('link', { name: /Switch to Customer app/ });
     expect(switchApp).toHaveAttribute('href', '/');

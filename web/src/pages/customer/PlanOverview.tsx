@@ -16,9 +16,9 @@ import { brandName } from '../../payments/PaymentOptions';
 import { formatDuration } from './BookingPage';
 import { CATEGORY_COLORS } from './categoryColors';
 
-/** "Visa •••• 4242", or "Apple Pay (Visa •••• 4242)" for a wallet. */
-function cardText(t: TFunction, method: NonNullable<Subscription['paymentMethod']>): string {
-  const card = t('review.card', { brand: brandName(method.brand), last4: method.last4 ?? '••••' });
+/** "Visa •••• 4242", "Apple Pay (Visa •••• 4242)" for a wallet, "SEPA •••• 3000", or just "Link" without an account number (D168). */
+export function cardText(t: TFunction, method: NonNullable<Subscription['paymentMethod']>): string {
+  const card = method.last4 ? t('review.card', { brand: brandName(method.brand), last4: method.last4 }) : brandName(method.brand);
   if (method.wallet === 'apple_pay') return t('subscription.walletCard', { wallet: t('review.applePay'), card });
   if (method.wallet === 'google_pay') return t('subscription.walletCard', { wallet: t('review.googlePay'), card });
   return card;
@@ -89,7 +89,7 @@ export function PlanOverview({ subscription, pauseText }: { subscription: Subscr
   return (
     <section className="plan-overview" aria-labelledby="plan-name">
       <div className="row">
-        <span className="ci" style={{ background: 'var(--card)', color: color.fg }} aria-hidden="true">
+        <span className="ci" style={{ color: color.fg }} aria-hidden="true">
           <Icon name={icon} />
         </span>
         <h2 id="plan-name" className="b grow">

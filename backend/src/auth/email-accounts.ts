@@ -9,6 +9,7 @@ import { hashPassword, slowDownFailedLogin, spendVerificationTime, verifyPasswor
 import { publicUser, refuseWrongSite, startSessionCookie } from './routes.js';
 import { createSession, deleteExpiredRows, hashToken, recordAttempt, USER_COLUMNS, type User } from './sessions.js';
 import { suspendedAnswer } from './suspension.js';
+import { isEmailHeld } from './email-holds.js';
 
 /** Customers' and pros' passwords: at least 8 characters with a letter and a number. */
 export const MIN_USER_PASSWORD_LENGTH = 8;
@@ -180,6 +181,11 @@ export async function emailAccountRoutes(app: FastifyInstance, ctx: AppContext) 
         throw new ApiError(503, 'email_unavailable');
       }
 
+      // An address an account moved away from in the last 30 days stays with that account (D171).
+      if (await isEmailHeld(pool, email)) {
+        request.log.info({ event: 'register_rejected', reason: 'email_held' });
+        return reply.code(409).send({ error: 'email_taken' });
+      }
       const passwordHash = await hashPassword(body.password);
       try {
         const result = await withTransaction(pool, async (client) => {

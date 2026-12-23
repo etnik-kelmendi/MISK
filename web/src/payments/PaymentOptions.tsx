@@ -43,9 +43,25 @@ export function brandBadge(brand: string): { label: string; bg: string } {
   return BRAND[brand] ?? { label: brand.toUpperCase().slice(0, 4), bg: '#3A4A43' };
 }
 
-/** "Visa", "Mastercard" for a card brand as the payment provider names it. */
+/** Methods without a card that the payment provider may save (D168), by their own product names. */
+const METHOD_NAMES: Record<string, string> = {
+  link: 'Link',
+  paypal: 'PayPal',
+  sepa_debit: 'SEPA',
+  us_bank_account: 'ACH',
+  bacs_debit: 'Bacs',
+  au_becs_debit: 'BECS',
+  amazon_pay: 'Amazon Pay',
+  revolut_pay: 'Revolut Pay',
+};
+
+/** "Visa", "Mastercard" for a card brand, or "Link", "PayPal", "SEPA" for another method, as the payment provider names it. */
 export function brandName(brand: string): string {
-  return BRAND[brand]?.label === 'MC' ? 'Mastercard' : brand.charAt(0).toUpperCase() + brand.slice(1);
+  if (BRAND[brand]?.label === 'MC') return 'Mastercard';
+  const known = METHOD_NAMES[brand];
+  if (known) return known;
+  const words = brand.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**

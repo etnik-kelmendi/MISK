@@ -37,6 +37,8 @@ export interface SeedSummary {
   ratings: number;
   /** Payment ids the data refers to, so a fake payment provider can be told about them. */
   intents: SeededIntent[];
+  /** The plans' billing ids and monthly prices, so a fake payment provider bills and names them like real ones (D168). */
+  subscriptions: { id: string; amountCents: number }[];
 }
 
 const POSTCODES: [string, string, number, number][] = [
@@ -684,6 +686,7 @@ async function fill(
     [lonely.id, proIds.get('marta')],
   );
 
+  const seededSubscriptions: SeedSummary['subscriptions'] = [];
   // Monthly plans in use: customers with a regular pro and visits planned four weeks ahead.
   const planIds = await db.query<{ id: string; name: string }>("SELECT id, name FROM plans WHERE status = 'published'");
   const planId = (name: string) => planIds.rows.find((row) => row.name === name)?.id;
@@ -723,6 +726,7 @@ async function fill(
       ],
     );
     const subscriptionId = created.rows[0]?.id ?? '';
+    seededSubscriptions.push({ id: `sub_seed_${index}`, amountCents: sub.price });
     await db.query(
       `INSERT INTO subscription_payouts (subscription_id, pro_id, invoice_id, amount_cents, transfer_id, status, created_at)
        VALUES ($1, $2, $3, $4, $5, 'sent', now() - interval '10 days')`,
@@ -1054,5 +1058,6 @@ async function fill(
     bookings,
     ratings,
     intents,
+    subscriptions: seededSubscriptions,
   };
 }

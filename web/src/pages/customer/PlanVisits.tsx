@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,8 +9,15 @@ import { AddToCalendar, customerVisitEvent } from '../../components/AddToCalenda
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { dateTime, dayKey, dayName, dayParts, time } from '../../lib/format';
-import { changeable, SKIPS_PER_MONTH } from '../../lib/plans';
+import { changeable, changeDeadline, SKIPS_PER_MONTH, timeLeft } from '../../lib/plans';
 import type { PauseControl } from './PlanPause';
+
+/** "2 d 4 h", "5 h 12 min" or "12 min" left (D169). */
+export function leftText(t: TFunction, left: NonNullable<ReturnType<typeof timeLeft>>): string {
+  if (left.unit === 'days') return t('subscription.leftDays', { days: left.days, hours: left.hours });
+  if (left.unit === 'hours') return t('subscription.leftHours', { hours: left.hours, minutes: left.minutes });
+  return t('subscription.leftMinutes', { minutes: left.minutes });
+}
 
 /** What the customer can do with a visit; the page asks the API and shows the answer. */
 export interface VisitActions {
@@ -266,6 +274,8 @@ function VisitRow({
   const skipped = visit.status === 'skipped';
   const paused = visit.status === 'cancelled' && Boolean(visit.pausedBy);
   const when = dateTime(visit.startsAt, timezone);
+  // A skip can be undone until 24 hours before the visit: the row counts down to that moment (D169).
+  const undoLeft = skipped && rules.running ? timeLeft(changeDeadline(visit.startsAt), now) : null;
   const text = (
     <span className="grow visit-row-text">
       <span className="b small block">{dayName(visit.startsAt, timezone)}</span>
@@ -273,6 +283,13 @@ function VisitRow({
         {time(visit.startsAt, timezone)} – {time(visit.endsAt, timezone)}
         {skipped ? ` · ${t('subscription.skipped')}` : ` · ${pro} · ${subscription.tasks.slice(0, 2).join(', ')}`}
       </span>
+      {skipped && rules.running && (
+        <span id={noteId} className={`tiny block undo-countdown ${undoLeft ? '' : 'closed'}`}>
+          {undoLeft
+            ? t('subscription.undoCountdown', { date: dateTime(new Date(changeDeadline(visit.startsAt)).toISOString(), timezone), left: leftText(t, undoLeft) })
+            : t('subscription.undoClosed')}
+        </span>
+      )}
       {visit.pendingMove && !skipped && (
         <span className="tiny block move-waiting">
           {t('subscription.moveWaiting', {
@@ -299,23 +316,16 @@ function VisitRow({
       {text}
       {paused && <span className="badge grey">{t('subscription.pause.visitPaused')}</span>}
       {skipped && rules.running && (
-        <>
-          {!rules.open && (
-            <span id={noteId} className="visually-hidden">
-              {rules.note}
-            </span>
-          )}
-          <button
-            type="button"
-            className="mini-btn"
-            disabled={actions.busy || !rules.open}
-            aria-describedby={rules.open ? undefined : noteId}
-            aria-label={t('subscription.undoLabel', { date: when })}
-            onClick={() => actions.onUndo(visit)}
-          >
-            {t('subscription.undo')}
-          </button>
-        </>
+        <button
+          type="button"
+          className="mini-btn"
+          disabled={actions.busy || !rules.open}
+          aria-describedby={noteId}
+          aria-label={t('subscription.undoLabel', { date: when })}
+          onClick={() => actions.onUndo(visit)}
+        >
+          {t('subscription.undo')}
+        </button>
       )}
     </li>
   );

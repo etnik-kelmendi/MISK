@@ -321,7 +321,7 @@ function PlanView({
   };
 
   return (
-    <div className="body">
+    <div className="body my-plan">
       <PlanOverview subscription={subscription} pauseText={pause.text} />
 
       {ending && <EndingNote subscription={subscription} onChanged={onChanged} />}

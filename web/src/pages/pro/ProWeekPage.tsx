@@ -6,12 +6,15 @@ import { useMarket } from '../../api/MarketContext';
 import type { ProAvailability, ProProfile } from '../../api/types';
 import { useResource } from '../../api/useResource';
 import { Icon } from '../../components/Icon';
+import { ErrorText } from '../../components/ErrorText';
 import { ResourceState } from '../../components/ResourceState';
 import { addDays } from '../../lib/calendar';
 import { dayKey, dayName, dayParts, euro, isoWeekday, longDate, time, zonedToIso } from '../../lib/format';
-import { loadSchedule, type ScheduleItem } from '../../lib/proSchedule';
+import { loadOwnPlanVisits, loadSchedule, type OwnPlanVisit, type ScheduleItem } from '../../lib/proSchedule';
+import { useAction } from '../../lib/useAction';
 import { OnlineSwitch, saveOnline } from './OnlineSwitch';
 import { ProPlansSection } from './ProVisitPage';
+import { PRO_PROFILE_PATHS } from './profile/types';
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -38,6 +41,96 @@ export function nextSevenDays(start: Date, timezone: string): string[] {
     const key = addDays(first, i);
     return zonedToIso(key, '12:00', timezone) ?? `${key}T12:00:00.000Z`;
   });
+}
+
+/**
+ * Why the pro is off on a day, or null when it is a working day (D176). A one-off day off can be undone here; a
+ * holiday or a weekday they do not work is changed in Availability.
+ */
+export function offReason(availability: ProAvailability | undefined, key: string, weekday: number): 'dayOff' | 'holiday' | 'notWorking' | null {
+  if (!availability) return null;
+  if (availability.daysOff.some((entry) => entry.day === key)) return 'dayOff';
+  if (availability.holidays.some((holiday) => holiday.startsOn <= key && key <= holiday.endsOn)) return 'holiday';
+  if (!availability.workingDays.includes(weekday)) return 'notWorking';
+  return null;
+}
+
+/**
+ * Under the chosen day (D176): "Take the day off" on a working day, "Work this day" on a one-off day off, and on a
+ * holiday or a weekday they do not work, a note with a link to Availability. Plan visits that fall on a new day off
+ * still need the pro, so the note says so and links to where they are moved or handed over.
+ */
+function DayOffControl({
+  availability,
+  day,
+  weekday,
+  onChange,
+}: {
+  availability: ProAvailability;
+  day: string;
+  weekday: number;
+  onChange: (next: ProAvailability) => void;
+}) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const action = useAction();
+  const [notice, setNotice] = useState<{ day: string; text: string } | null>(null);
+  const reason = offReason(availability, day, weekday);
+  const entry = availability.daysOff.find((item) => item.day === day);
+  const { timezone } = useMarket();
+  const visitsThatDay = availability.visitsOnDaysOff.filter((visit) => dayKey(visit.startsAt, timezone) === day).length;
+
+  async function takeOff() {
+    const result = await action.run(() => api.post<{ availability: ProAvailability }>('/pro/days-off', { day }));
+    if (result) {
+      onChange(result.availability);
+      setNotice({ day, text: t('week.dayOffTaken') });
+    }
+  }
+
+  async function workAgain(id: string) {
+    const result = await action.run(() => api.delete<{ availability: ProAvailability }>(`/pro/days-off/${encodeURIComponent(id)}`));
+    if (result) {
+      onChange(result.availability);
+      setNotice({ day, text: t('week.dayBack') });
+    }
+  }
+
+  return (
+    <div className="card stack-tight day-off-control">
+      {reason === null && (
+        <div className="row between gap8">
+          <span className="small muted">{t('week.takeDayOffHint')}</span>
+          <button type="button" className="mini-btn" disabled={action.busy} onClick={() => void takeOff()}>
+            <Icon name="sun" /> {t('week.takeDayOff')}
+          </button>
+        </div>
+      )}
+      {reason === 'dayOff' && entry && (
+        <div className="row between gap8">
+          <span className="small muted">{t('week.dayOffText')}</span>
+          <button type="button" className="mini-btn" disabled={action.busy} onClick={() => void workAgain(entry.id)}>
+            {t('week.workDay')}
+          </button>
+        </div>
+      )}
+      {(reason === 'holiday' || reason === 'notWorking') && (
+        <p className="small muted">
+          {t(reason === 'holiday' ? 'week.onHoliday' : 'week.notWorkingDay')}{' '}
+          <Link to={PRO_PROFILE_PATHS.availability}>{t('week.changeInAvailability')}</Link>
+        </p>
+      )}
+      {reason !== null && visitsThatDay > 0 && (
+        <p className="small" role="note">
+          {t('week.visitsNeedYou', { count: visitsThatDay })} <Link to={PRO_PROFILE_PATHS.availability}>{t('week.openAvailability')}</Link>
+        </p>
+      )}
+      <ErrorText error={action.error} />
+      <p className="tiny muted" role="status">
+        {notice?.day === day ? notice.text : ''}
+      </p>
+    </div>
+  );
 }
 
 /** One job or plan visit of the chosen day: plan visits have an orange edge, one-off jobs a green one. */
@@ -67,6 +160,27 @@ function DayItem({ item, timezone }: { item: ScheduleItem; timezone: string }) {
   );
 }
 
+/** A visit of the pro's own plan, at their home (D177): marked "Your plan", without earnings, opening My plan. */
+function OwnVisitItem({ visit, timezone }: { visit: OwnPlanVisit; timezone: string }) {
+  const { t } = useTranslation();
+  const skipped = visit.status === 'skipped';
+  return (
+    <Link to={visit.href} className={`job link-card own ${skipped ? 'skipped' : ''}`}>
+      <span className="jt">{time(visit.startsAt, timezone)}</span>
+      <span className="grow min0">
+        <span className="b small block">{visit.title}</span>
+        <span className="tiny muted">{visit.proName ? t('week.ownComes', { name: visit.proName }) : t('week.ownAtHome')}</span>
+      </span>
+      <span className="right stack-tight">
+        <span className="badge blue">
+          <Icon name="home" /> {t('week.yourPlan')}
+        </span>
+        {skipped && <span className="badge grey">{t('visit.skipped')}</span>}
+      </span>
+    </Link>
+  );
+}
+
 /** My week (D86, D122): the next 7 days with their earnings and the chosen day's jobs; availability and payouts have their own pages. */
 export function ProWeekPage() {
   const { t } = useTranslation();
@@ -83,6 +197,17 @@ export function ProWeekPage() {
     [api, start],
   );
   const jobs = useResource(loadJobs);
+  // The pro's own plans as a customer (D177). Optional: when they cannot be loaded, the week still shows the work.
+  const loadOwn = useCallback(async () => {
+    try {
+      return await loadOwnPlanVisits(api, { from: new Date(start.getTime() - DAY_MS), to: new Date(start.getTime() + 8 * DAY_MS) });
+    } catch (error) {
+      console.error('Own plan visits could not be loaded', error);
+      return [];
+    }
+  }, [api, start]);
+  const own = useResource(loadOwn);
+  const ownVisits = own.state.status === 'ready' ? own.state.data : [];
 
   const current = profile.state.status === 'ready' ? profile.state.data.profile : null;
   const availability = current?.availability;
@@ -145,10 +270,14 @@ export function ProWeekPage() {
             const max = Math.max(1, ...totals);
             const index = Math.max(0, dayKeys.indexOf(selected));
             const shown = byDay.get(selected) ?? [];
+            // A visit of their own plan that the pro does themselves is already listed as work.
+            const workVisitIds = new Set(items.map((item) => item.key));
+            const ownShown = ownVisits.filter((visit) => dayKey(visit.startsAt, timezone) === selected && !workVisitIds.has(`visit-${visit.visitId}`));
             const selectedIso = days[index] ?? start.toISOString();
             // The heading always names the date, also for today: "Today, Thu 26 Nov · 2 jobs".
             const dayLabel = index === 0 ? t('week.todayDate', { date: dayName(selectedIso, timezone) }) : dayName(selectedIso, timezone);
-            const off = isDayOff(availability, selected, isoWeekday(selectedIso, timezone));
+            const weekday = isoWeekday(selectedIso, timezone);
+            const off = isDayOff(availability, selected, weekday);
             return (
               <>
                 <section className="card" aria-labelledby="by-day">
@@ -199,9 +328,24 @@ export function ProWeekPage() {
                   </span>
                   {off && <span className="badge grey">{t('week.dayOff')}</span>}
                 </h2>
+                {availability && (
+                  <DayOffControl
+                    availability={availability}
+                    day={selected}
+                    weekday={weekday}
+                    onChange={(next) => updateProfile((current) => ({ profile: { ...current.profile, availability: next } }))}
+                  />
+                )}
+                {/* An empty working day is free, not off (D176). */}
                 {shown.length === 0 ? (
                   <p className="card small muted center">
-                    {t('week.dayOff')} <Icon name="sun" />
+                    {off ? (
+                      <>
+                        {t('week.dayOff')} <Icon name="sun" />
+                      </>
+                    ) : (
+                      t('week.noJobs')
+                    )}
                   </p>
                 ) : (
                   <ul className="stack" aria-labelledby="day-heading">
@@ -211,6 +355,20 @@ export function ProWeekPage() {
                       </li>
                     ))}
                   </ul>
+                )}
+                {ownShown.length > 0 && (
+                  <section className="stack" aria-labelledby="own-heading">
+                    <h3 id="own-heading" className="h-sm">
+                      {t('week.yourPlanVisits', { count: ownShown.length })}
+                    </h3>
+                    <ul className="stack" aria-labelledby="own-heading">
+                      {ownShown.map((visit) => (
+                        <li key={visit.key}>
+                          <OwnVisitItem visit={visit} timezone={timezone} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
               </>
             );

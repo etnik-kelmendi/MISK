@@ -56,6 +56,7 @@ const fake = createFakeGateway({ instantHolds: true });
 if (demo) {
   const summary = await seedDemoData(pool, createDiskStorage(uploadDir), { timezone: config.timezone });
   fake.addIntents(summary.intents);
+  fake.addSubscriptions(summary.subscriptions);
   console.log(`Demo data: ${summary.bookings} bookings, ${summary.pros} pros, ${summary.customers} customers. Admin: ${DEMO_ADMIN.username} / ${DEMO_ADMIN.password}`);
 } else {
   await pool.query(

@@ -13,6 +13,7 @@ import { currentUser } from './guard.js';
 import { slowDownFailedLogin, verifyPassword } from './passwords.js';
 import { refuseWrongSite } from './routes.js';
 import { deleteExpiredRows, hashToken, recordAttempt, type User } from './sessions.js';
+import { holdOldEmail, isEmailHeld } from './email-holds.js';
 
 /** Links sent to a new address per account in ATTEMPT_WINDOW_SECONDS, wrong passwords included. */
 export const MAX_EMAIL_CHANGES_PER_ACCOUNT = 5;
@@ -246,7 +247,8 @@ export async function emailChangeRoutes(app: FastifyInstance, ctx: AppContext) {
           const change = used.rows[0];
           if (!change) return { outcome: 'invalid' };
           const taken = await client.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [change.email, change.userId]);
-          if (taken.rowCount) return { outcome: 'taken', userId: change.userId };
+          // An address another account moved away from in the last 30 days is still theirs (D171).
+          if (taken.rowCount || (await isEmailHeld(client, change.email, change.userId))) return { outcome: 'taken', userId: change.userId };
           // Told first, so the notice still goes to the old address.
           await tellAccount(
             client,
@@ -254,6 +256,8 @@ export async function emailChangeRoutes(app: FastifyInstance, ctx: AppContext) {
             emailChangedNotice({ newEmail: change.email, hadEmail: Boolean(change.oldEmail), firstName: change.firstName, support: config.support }),
           );
           await client.query('UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1', [change.userId, change.email]);
+          // The old address stays with this account for 30 days, so nobody else can open an account with it (D171).
+          if (change.oldEmail && change.oldEmail !== change.email) await holdOldEmail(client, change.userId, change.oldEmail, change.email);
           // Links sent to the old address stop working.
           await client.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [change.userId]);
           await client.query('UPDATE email_verifications SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [change.userId]);

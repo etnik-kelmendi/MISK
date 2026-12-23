@@ -332,6 +332,44 @@ flowchart TD
     C -->|"invoice issued / unpaid / cancelled"| NO["refused"]
 ```
 
+## The owner's task list of 22 Dec: plans, email, applications, night mode, My week (D165–D177)
+
+Goals, from a list of 13: (1) the light/dark switch is easy to find; (2) the pros offered follow the address; (3) My
+Plan is not all green; (4) "Paid with" names the way to pay; (5) undoing a skip shows its countdown; (6) cancelling
+mid-plan has a clear money rule; (7) an old email cannot be taken over after a change; (8) the email-change rule is
+decided; (9) date fields have rounded corners; (10) pro applications reach the team; (11) night mode is updated;
+(12) "Day off" works on the Week tab; (13) My week shows plan visits.
+
+Success criteria: a round sun/moon button at the top right of both Profiles, with "Use device setting" once chosen;
+the address check confirmed by tests; My Plan's green only on actions and state; "Visa •••• 4242", "Link" or
+"SEPA •••• 3000" instead of a dash, also in the demo; "Undo until … · N d N h left", then a closed line with Undo
+off; the cancel sheet says nothing already paid is refunded; a changed-away address refused to others for 30 days
+in sign-up, email change and Google/Apple, and free again after; Admin and Operations emailed on each new or updated
+application, a failed email never failing the pro; neutral dark surfaces with every text pair at WCAG AA and no
+control disappearing; a day off taken and undone from the Week tab, with plan visits on it pointed to Availability;
+a pro's own plan visits in My week, never counted as earnings; every string in en, de and sq; tsc, eslint and both
+full suites pass on Node 24, and the screens are checked in the browser in light and dark.
+
+```mermaid
+flowchart TD
+    L["Task list (13)"] --> Q["Owner's choices: 9 questions"]
+    Q --> B["Backend"]
+    Q --> W["Web"]
+    B --> H["email_holds 30 days (D171)"]
+    B --> A["Application alert to Admin + Operations (D174)"]
+    B --> PM["Payment method fallback + demo plans (D168)"]
+    W --> MP["My Plan calm + countdown (D167, D169, D170)"]
+    W --> T["Profile sun/moon (D165)"]
+    W --> N["Neutral night mode + category tints (D175)"]
+    W --> DF["Rounded date fields (D173)"]
+    W --> WK["My week: day off + own plan (D176, D177)"]
+    H & A & PM & MP & T & N & DF & WK --> C{"tsc, eslint, full suites"}
+    C -->|"fail"| F["Fix and rerun"] --> C
+    C -->|"pass"| S["Browser screenshots, light + dark"]
+    S -->|"glaring tiles, black pro controls in dark"| N
+    S --> Done["Ready to push when asked"]
+```
+
 ## Goals and dependencies
 
 ```mermaid

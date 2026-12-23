@@ -54,8 +54,9 @@
 /* Dark mode (D136): set on <html> by lib/theme.ts from the device's setting or the "Dark mode" switch. Maps and
    pictures stay as they are; buttons keep the brand green with white text. */
 :root[data-theme='dark'] {
+  /* D175: neutral graphite surfaces in layers (page, screen, card, field) and green only for actions and selection. */
   --brand-2: #12a473;
-  --brand-soft: #16382b;
+  --brand-soft: #14352a;
   --brand-text: #4cc38a;
   --brand-hover: #0d8a60;
   --brand-ink: #a6e6c6;
@@ -65,19 +66,19 @@
   --amber-ink: #f3c878;
   --accent-strong: #f0b445;
   --accent-line: #7a5a1e;
-  --ink: #e6eeea;
-  --ink-2: #c8d4ce;
-  --muted: #9aaba3;
-  --faint: #8e9e97;
-  --bg: #0e1411;
-  --screen: #121a16;
-  --card: #1a231f;
-  --field: #212c27;
-  --line: #2e3b35;
-  --line-2: #222d28;
-  --selected: #1c2c25;
-  --hover: #212c27;
-  --neutral-soft: #26312c;
+  --ink: #e8edf2;
+  --ink-2: #c9d1d9;
+  --muted: #9aa5b1;
+  --faint: #8d98a4;
+  --bg: #0b0f14;
+  --screen: #10151b;
+  --card: #171d24;
+  --field: #1d242c;
+  --line: #2a323c;
+  --line-2: #1f262e;
+  --selected: #1a2a27;
+  --hover: #1d242c;
+  --neutral-soft: #232a33;
   --danger: #d64545;
   --danger-soft: #3b1d1d;
   --danger-ink: #ff9d9d;
@@ -89,12 +90,12 @@
   --info: #6b9bff;
   --info-soft: #1b2a47;
   --info-ink: #a9c4ff;
-  --pro: #070b09;
-  --pro-2: #141c18;
-  --pro-text: #e6eeea;
+  --pro: #06090c;
+  --pro-2: #131920;
+  --pro-text: #e8edf2;
   --stars: #f5c46a;
-  --bar: #2f5a46;
-  --grab: #3a4741;
+  --bar: #2a3440;
+  --grab: #3a434e;
   --code-bg: rgba(255, 255, 255, 0.08);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
@@ -222,6 +223,14 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; backgr
 .field input, .field textarea, .field select { width: 100%; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); padding: 10px 14px; outline: 0; }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--brand-text); }
 .field input[type='range'] { min-height: 0; padding: 0; border: 0; accent-color: var(--brand-text); }
+/* D173: date fields keep the rounded field look everywhere: Safari on iPhone draws its own square control unless the
+   native look is off. The calendar icon is a small rounded button in the brand tint. */
+.field input[type='date'] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; min-width: 0; border-radius: 12px; text-align: left; }
+.field input[type='date']::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.field input[type='date']::-webkit-datetime-edit { flex: 1 1 auto; }
+.field input[type='date']::-webkit-calendar-picker-indicator { padding: 6px; margin-left: auto; border-radius: 8px; background-color: var(--brand-soft); cursor: pointer; }
+.field input[type='date']::-webkit-calendar-picker-indicator:hover { background-color: var(--line); }
+.field.compact input[type='date']::-webkit-calendar-picker-indicator { padding: 3px; border-radius: 6px; }
 .hint { font-size: 12px; color: var(--muted); }
 
 /* ---------- Sign-in ---------- */
@@ -1514,18 +1523,21 @@ ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .language-row.on { font-weight: 700; }
 
 /* My plan (D125): the plan at a glance, the next visit, and the later ones in one list. */
-.plan-overview { background: var(--brand-soft); border-radius: 16px; padding: 14px 14px 4px; display: grid; gap: 8px; }
+/* My plan (D167): a plain card like the rest of the app; the category colour stays on its icon and green on the actions that matter. */
+.plan-overview { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 4px; display: grid; gap: 8px; box-shadow: 0 1px 3px rgba(15, 26, 21, 0.06); }
+.plan-overview .ci { background: color-mix(in srgb, currentColor 13%, transparent); }
 .plan-overview h2 { font-size: 17px; min-width: 0; overflow-wrap: anywhere; }
 .plan-overview-price .b { font-size: 17px; }
-.plan-overview-when { color: var(--brand-ink); }
+.plan-overview-when { color: var(--muted); }
 .plan-rows { margin: 0; }
-.plan-rows > * { border-top: 1px solid var(--brand-soft-line); padding: 10px 0; min-height: 44px; }
+.plan-rows > * { border-top: 1px solid var(--line-2); padding: 10px 0; min-height: 44px; }
 .plan-overview .plan-rows > * { display: grid; grid-template-columns: minmax(92px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 13.5px; }
-.plan-overview dt { color: var(--brand-ink); }
+.plan-overview dt { color: var(--muted); }
 .plan-overview dd { margin: 0; text-align: right; font-weight: 700; overflow-wrap: anywhere; }
-.plan-row-note { font-weight: 400; color: var(--brand-ink); margin-top: 2px; }
+.plan-row-note { font-weight: 400; color: var(--muted); margin-top: 2px; }
 .plan-row-action { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.plan-overview .mini-btn { background: var(--card); min-height: 36px; }
+.plan-overview .mini-btn, .my-plan .add-calendar .mini-btn { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); min-height: 36px; }
+.plan-overview .mini-btn:hover, .my-plan .add-calendar .mini-btn:hover { background: var(--line-2); }
 .sheet .plan-rows > :first-child { border-top: 0; }
 .next-visit { display: grid; gap: 10px; }
 .next-visit .h-sm, .next-visit .row { margin: 0; }
@@ -1533,7 +1545,10 @@ ol.flow { list-style: none; padding: 0; margin: 12px 0 0; }
 .plan-chat { position: relative; width: 44px; height: 44px; flex: none; color: var(--brand-text); }
 .chat-dot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .plan-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.plan-action { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--brand-soft); color: var(--brand-text); font: inherit; font-size: 13px; font-weight: 700; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.plan-action { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+/* The icon keeps the brand colour, so the actions read as actions without a green block each (D167). */
+.plan-action svg { color: var(--brand-text); }
+.plan-action:hover:not(:disabled) { background: var(--line-2); }
 .plan-action.on { background: var(--accent-soft); color: var(--accent-ink); }
 .plan-action:disabled { opacity: 0.5; cursor: not-allowed; }
 .plan-confirm { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -1546,6 +1561,9 @@ button.visit-row { cursor: pointer; }
 .visit-row-text .tiny { color: var(--muted); overflow-wrap: anywhere; }
 .muted-visit .visit-row-text { color: var(--muted); }
 .muted-visit .visit-row-text .b { font-weight: 600; text-decoration: line-through; }
+/* The time left to undo a skip (D169): still open in the brand colour, closed in grey. */
+.muted-visit .undo-countdown { color: var(--brand-text); font-weight: 700; margin-top: 2px; }
+.muted-visit .undo-countdown.closed { color: var(--muted); font-weight: 400; }
 .visit-row .mini-btn { flex: none; min-height: 36px; }
 .visit-row .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .move-waiting, .visit-row-text .move-waiting { color: var(--amber-ink); margin: 0; }
@@ -1742,7 +1760,7 @@ button.visit-row { cursor: pointer; }
 :root[data-site='admin'] .aside :focus-visible { outline-color: var(--side-bar); }
 /* The catalogue's phone preview shows the customer app as customers see it, in its own colours. */
 [data-site='admin'] .phone-preview { --bg: #eef3f0; --card: #ffffff; --screen: #f7faf8; --field: #ffffff; --line: #e1e9e4; --line-2: #eef3f0; --ink: #0f1a15; --ink-2: #2a3a33; --muted: #56665e; --faint: #5f6e67; --brand-text: #0b7a55; --brand-soft: #e4f4ec; --brand-ink: #0a4d37; --accent-soft: #fff4dc; --accent-ink: #8a5800; --danger-soft: #ffe8e8; --danger-ink: #a32b2b; --radius: 16px; --shadow: 0 1px 2px rgba(15, 26, 21, 0.06), 0 8px 24px rgba(15, 26, 21, 0.08); }
-:root[data-site='admin'][data-theme='dark'] .phone-preview { --bg: #0e1411; --card: #1a231f; --screen: #121a16; --field: #212c27; --line: #2e3b35; --line-2: #222d28; --ink: #e6eeea; --ink-2: #c8d4ce; --muted: #9aaba3; --faint: #8e9e97; --brand-text: #4cc38a; --brand-soft: #16382b; --brand-ink: #a6e6c6; --accent-soft: #3a2d12; --accent-ink: #f5c46a; --danger-soft: #3b1d1d; --danger-ink: #ff9d9d; }
+:root[data-site='admin'][data-theme='dark'] .phone-preview { --bg: #0b0f14; --card: #171d24; --screen: #10151b; --field: #1d242c; --line: #2a323c; --line-2: #1f262e; --ink: #e8edf2; --ink-2: #c9d1d9; --muted: #9aa5b1; --faint: #8d98a4; --brand-text: #4cc38a; --brand-soft: #14352a; --brand-ink: #a6e6c6; --accent-soft: #3a2d12; --accent-ink: #f5c46a; --danger-soft: #3b1d1d; --danger-ink: #ff9d9d; }
 
 [data-site='admin'] body { font-size: 14px; line-height: 1.5; }
 [data-site='admin'] :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
@@ -2123,3 +2141,35 @@ button.visit-row { cursor: pointer; }
 [data-site='admin'] .bar.hl { background: linear-gradient(180deg, #06b6d4, #047857); box-shadow: 0 4px 14px rgba(6, 182, 212, 0.35); }
 [data-site='admin'] .khead { border-top-width: 4px; background: linear-gradient(180deg, color-mix(in srgb, var(--col) 14%, transparent), transparent); }
 [data-site='admin'] .kcol h2::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--col) 25%, transparent); }
+/* D165: the light/dark button at the top right of Profile, and the note under it once a mode is chosen. */
+.appbar .theme-toggle { margin-left: auto; }
+.theme-toggle { flex: none; align-self: flex-start; }
+.theme-toggle[aria-pressed='true'] { color: #fbbf24; }
+.theme-device-note { margin: 0 0 4px; }
+.pro-profile-head .theme-device-note { margin: 8px 0 0; color: inherit; opacity: 0.75; }
+.pro-profile-head .theme-device-note .linkbtn { color: inherit; text-decoration: underline; }
+/* Category colours (D175): the product demo's pastel tiles in light mode, deep tints with light icons in dark mode. */
+:root {
+  --cat-leaf-bg: #e4f4ec; --cat-leaf-fg: #0b7a55;
+  --cat-hammer-bg: #fff1dc; --cat-hammer-fg: #8a5300;
+  --cat-drop-bg: #e6efff; --cat-drop-fg: #1f5bd1;
+  --cat-bolt-bg: #fff6cc; --cat-bolt-fg: #6e5800;
+  --cat-sparkle-bg: #f2e8ff; --cat-sparkle-fg: #6a31c2;
+  --cat-brush-bg: #ffe8e8; --cat-brush-fg: #b03535;
+}
+:root[data-theme='dark'] {
+  --cat-leaf-bg: #143327; --cat-leaf-fg: #7ee0b0;
+  --cat-hammer-bg: #352711; --cat-hammer-fg: #f5c46a;
+  --cat-drop-bg: #16284a; --cat-drop-fg: #9cbcff;
+  --cat-bolt-bg: #322d10; --cat-bolt-fg: #f0d860;
+  --cat-sparkle-bg: #2a1f44; --cat-sparkle-fg: #c9a8ff;
+  --cat-brush-bg: #3b1c1f; --cat-brush-fg: #ff9d9d;
+}
+/* D175: the pro app's black controls (selected days and chips, pro buttons, the dark call to action) would vanish on a
+   dark page, so in dark mode they turn light with dark text, as black does on a light page. Headers stay dark. */
+:root[data-theme='dark'] :is(.cta.dark, .chip.dark.on, .wk.dark label.on, .wk.dark button.on, .mini-btn.pro-btn) { background: var(--ink); color: var(--bg); box-shadow: none; }
+/* D177: a visit of the pro's own plan in My week, with a blue edge and badge: at home, not work. */
+.job.own { box-shadow: inset 3px 0 0 var(--info), 0 1px 3px rgba(15, 26, 21, 0.06); }
+.badge.blue { background: var(--info-soft); color: var(--info-ink); }
+/* D176: the day-off button and note under the chosen day in My week. */
+.day-off-control .mini-btn { flex: none; }

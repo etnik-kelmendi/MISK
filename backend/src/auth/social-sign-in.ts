@@ -8,6 +8,7 @@ import { cookieOptionsFor, publicUser, refuseWrongSite, startSessionCookie } fro
 import { createSession, recordAttempt, USER_COLUMNS, type User } from './sessions.js';
 import { InvalidTokenError, SOCIAL_PROVIDERS, verifyIdToken, type SocialProvider } from './social-tokens.js';
 import { suspendedAnswer } from './suspension.js';
+import { isEmailHeld } from './email-holds.js';
 
 /**
  * Sign in with Google or Apple (D147, answers Q1), for customers and pros in the app; the team signs in on the control
@@ -103,6 +104,8 @@ export async function socialSignInRoutes(app: FastifyInstance, ctx: AppContext) 
           }
           row = sameEmail;
         } else {
+          // A new account may not take an address another account moved away from in the last 30 days (D171).
+          if (identity.email && (await isEmailHeld(client, identity.email))) throw conflict('social_email_held');
           const created = await client.query<Row>(
             `INSERT INTO users (email, email_verified_at, first_name, last_name, external_sign_in)
              VALUES ($1, CASE WHEN $1::text IS NULL THEN NULL ELSE now() END, $2, $3, true)

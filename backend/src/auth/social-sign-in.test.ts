@@ -208,6 +208,19 @@ describe('POST /auth/social/:provider', () => {
     expect((await t.pool.query('SELECT count(*)::int AS n FROM user_identities')).rows[0].n).toBe(0);
   }, 30_000);
 
+  it('does not open a new account with an address another account moved away from in the last 30 days (D171)', async () => {
+    await signIn(t, '+4915100000001', 'customer', 'Sara');
+    const sara = (await t.pool.query<{ id: string }>("SELECT id FROM users WHERE phone = '+4915100000001'")).rows[0]?.id;
+    await t.pool.query("INSERT INTO email_holds (email, user_id, held_until) VALUES ('anna@example.com', $1, now() + interval '30 days')", [sara]);
+    const refused = await signInWith('google', (n) => token(googleClaims(n)));
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toEqual({ error: 'social_email_held' });
+    expect((await t.pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n).toBe(1);
+
+    await t.pool.query("UPDATE email_holds SET held_until = now() - interval '1 second'");
+    expect((await signInWith('google', (n) => token(googleClaims(n)))).json().user).toMatchObject({ email: 'anna@example.com' });
+  }, 30_000);
+
   it('works once per nonce and only with the cookie that came with it', async () => {
     const asked = await nonce();
     const jwt = token(googleClaims(asked.nonce));

@@ -21,6 +21,7 @@ import {
   type DocumentKind,
   type DocumentRow,
 } from './checks.js';
+import { emailTeamAboutApplication } from './application-alert.js';
 import { logProAction } from './management.js';
 import { loadAvailability } from './working-hours.js';
 
@@ -379,8 +380,9 @@ export async function proRoutes(app: FastifyInstance, ctx: AppContext) {
         throw badRequest('document_expired');
       }
       const { content, fileName } = await readNamedFile(request);
-      const replaced = await withTransaction(pool, async (client) => {
+      const saved = await withTransaction(pool, async (client) => {
         const profile = await lockProfile(client, userId);
+        let backToTeam = false;
         const upload = await storeUpload(client, ctx.storage, { ownerId: userId, kind: 'document', content });
         const previous = await client.query<{ storage_key: string; id: string }>(
           `SELECT u.id, u.storage_key FROM pro_documents d JOIN uploads u ON u.id = d.upload_id
@@ -409,6 +411,7 @@ export async function proRoutes(app: FastifyInstance, ctx: AppContext) {
               [userId],
             );
             await enqueue(client, userId, 'application_reviewed', messages.applicationResumed(), { link: APPLICATION_LINK });
+            backToTeam = true;
           } else {
             await client.query('UPDATE pro_profiles SET requested_documents = $2, updated_at = now() WHERE user_id = $1', [
               userId,
@@ -416,10 +419,16 @@ export async function proRoutes(app: FastifyInstance, ctx: AppContext) {
             ]);
           }
         }
-        return old?.storage_key ?? null;
+        return { replaced: old?.storage_key ?? null, backToTeam };
       });
-      if (replaced) {
-        await ctx.storage.remove(replaced);
+      if (saved.replaced) {
+        await ctx.storage.remove(saved.replaced);
+      }
+      if (saved.backToTeam) {
+        // The last document the team asked for is in: the reviewers hear the application is back (D174).
+        await emailTeamAboutApplication(ctx, pool, request.log, userId, true).catch((error: unknown) =>
+          request.log.error({ event: 'application_alert_failed', userId, err: error }),
+        );
       }
       return reply.code(201).send({ profile: await loadProfile(ctx, userId) });
     },
@@ -508,6 +517,10 @@ export async function proRoutes(app: FastifyInstance, ctx: AppContext) {
       return isResumed;
     });
     request.log.info({ event: resumed ? 'pro_application_resumed' : 'pro_application_submitted', userId });
+    // The reviewers hear about it by email (D174); the application is saved whatever happens to the emails.
+    await emailTeamAboutApplication(ctx, pool, request.log, userId, resumed).catch((error: unknown) =>
+      request.log.error({ event: 'application_alert_failed', userId, err: error }),
+    );
     return { profile: await loadProfile(ctx, userId) };
   });
 

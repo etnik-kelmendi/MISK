@@ -119,7 +119,7 @@ export async function closeAccount(deps: BookingDeps, input: CloseInput): Promis
     );
     // Google and Apple can no longer sign in to it (D147).
     await client.query('DELETE FROM user_identities WHERE user_id = $1', [userId]);
-    for (const table of ['sessions', 'push_subscriptions', 'user_notification_prefs', 'email_changes', 'email_verifications', 'password_resets', 'sign_in_codes']) {
+    for (const table of ['sessions', 'push_subscriptions', 'user_notification_prefs', 'email_changes', 'email_verifications', 'password_resets', 'sign_in_codes', 'email_holds']) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
     }
     await client.query('DELETE FROM customer_addresses WHERE customer_id = $1', [userId]);

@@ -69,6 +69,25 @@ export function changeable(startsAt: string, now: number = Date.now()): boolean 
   return new Date(startsAt).getTime() - now >= CHANGE_NOTICE_HOURS * 3600 * 1000;
 }
 
+/** The last moment a visit can be skipped, moved or have its skip undone: 24 hours before it starts (D169). */
+export function changeDeadline(startsAt: string): number {
+  return new Date(startsAt).getTime() - CHANGE_NOTICE_HOURS * 3600 * 1000;
+}
+
+/**
+ * The time left until `deadline`, for a countdown (D169): whole days and hours while a day or more is left, then hours
+ * and minutes, then minutes; rounded down, so it never promises more than there is. Null once the deadline has passed.
+ */
+export function timeLeft(deadline: number, now: number = Date.now()): { unit: 'days' | 'hours' | 'minutes'; days: number; hours: number; minutes: number } | null {
+  const ms = deadline - now;
+  if (ms <= 0) return null;
+  const totalMinutes = Math.floor(ms / 60_000);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+  return { unit: days > 0 ? 'days' : hours > 0 ? 'hours' : 'minutes', days, hours, minutes };
+}
+
 /** Visits are planned this far ahead (as on the server). */
 export const PLANNING_DAYS = 28;
 

@@ -301,6 +301,7 @@
     "social_sign_in_unavailable": "Hyrja me këtë ofrues nuk është e mundur tani. Përdor telefonin ose email-in.",
     "social_email_team": "Ky email i përket një llogarie të ekipit MISK. Hyr në një mënyrë tjetër.",
     "social_email_unconfirmed": "Një llogari MISK e përdor këtë email, por nuk e ka konfirmuar. Hyr fillimisht me atë llogari dhe konfirmo email-in.",
+    "social_email_held": "Ky email ishte deri së fundmi në një llogari tjetër MISK, prandaj ende nuk mund të hapë një llogari të re. Hyr në një mënyrë tjetër ose pyet mbështetjen e MISK.",
     "social_other_login": "Llogaria jote MISK është e lidhur tashmë me një hyrje tjetër të këtij ofruesi. Përdor atë."
   },
   "nav": {
@@ -1069,6 +1070,24 @@
     "jobsOn_one": "{{count}} punë",
     "jobsOn_other": "{{count}} punë",
     "jobsList": "Punët më {{day}}",
+    "noJobs": "Ende asnjë punë.",
+    "takeDayOffHint": "Ditë pushimi: asnjë ofertë e re atë ditë.",
+    "takeDayOff": "Merr ditën të lirë",
+    "dayOffText": "E more këtë ditë të lirë.",
+    "workDay": "Puno këtë ditë",
+    "dayOffTaken": "Dita e lirë u shtua: asnjë ofertë e re atë ditë.",
+    "dayBack": "Këtë ditë punon sërish.",
+    "onHoliday": "Këtë ditë je me pushime.",
+    "notWorkingDay": "Nuk është ditë pune për ty.",
+    "changeInAvailability": "Ndryshoje te Disponueshmëria",
+    "visitsNeedYou_one": "{{count}} vizitë e planit atë ditë ende të ka nevojë.",
+    "visitsNeedYou_other": "{{count}} vizita të planit atë ditë ende të kanë nevojë.",
+    "openAvailability": "Zhvendose ose dorëzoje te Disponueshmëria",
+    "yourPlan": "Plani yt",
+    "yourPlanVisits_one": "Plani yt në shtëpi · {{count}} vizitë",
+    "yourPlanVisits_other": "Plani yt në shtëpi · {{count}} vizita",
+    "ownComes": "{{name}} vjen te ti",
+    "ownAtHome": "Në shtëpinë tënde",
     "dayOff": "Ditë pushimi",
     "plan": "Plan",
     "oneOff": "Njëherësh"
@@ -3399,6 +3418,11 @@
     "undoLabel": "Zhbëj anashkalimin e vizitës së {{date}}",
     "moved": "Zhvendosur",
     "tooLate": "Mbeten më pak se 24 orë: kjo vizitë nuk mund të ndryshohet më.",
+    "undoCountdown": "Mund ta anulosh deri më {{date}} · edhe {{left}}",
+    "leftDays": "{{days}} ditë {{hours}} orë",
+    "leftHours": "{{hours}} orë {{minutes}} min",
+    "leftMinutes": "{{minutes}} min",
+    "undoClosed": "Mbeten më pak se 24 orë: anashkalimi nuk mund të anulohet më.",
     "noSkipsInMonth": "Ke përdorur të dyja anashkalimet për {{month}}.",
     "skipNote_one": "Anashkalo deri në {{count}} vizitë në muajin kalendarik dhe zhbëj një anashkalim, deri 24 orë përpara vizitës. Një vizitë e anashkaluar mbetet pjesë e çmimit tënd mujor: nuk rimbursohet asgjë.",
     "skipNote_other": "Anashkalo deri në {{count}} vizita në muajin kalendarik dhe zhbëj një anashkalim, deri 24 orë përpara vizitës. Një vizitë e anashkaluar mbetet pjesë e çmimit tënd mujor: nuk rimbursohet asgjë.",
@@ -3410,7 +3434,7 @@
     "cancelMinTerm_other": "Afati yt minimal prej {{count}} muajsh vazhdon deri më {{date}}.",
     "cancelMinTermOver_one": "Afati yt minimal prej {{count}} muaji përfundoi më {{date}}.",
     "cancelMinTermOver_other": "Afati yt minimal prej {{count}} muajsh përfundoi më {{date}}.",
-    "cancelEnds": "Nëse anulon tani, plani yt përfundon më {{date}}. Vizitat deri atëherë zhvillohen dhe tarifohen; pas kësaj nuk tarifohet asgjë.",
+    "cancelEnds": "Nëse anulon tani, plani yt përfundon më {{date}}. Vizitat deri atëherë zhvillohen dhe tarifohen; pas kësaj nuk tarifohet asgjë. Ajo që ke paguar tashmë nuk rimbursohet.",
     "cancelRule": "Një plan përfundon kur mbaron afati minimal, ose 30 ditë pasi të anulosh, nëse kjo është më vonë. Mund ta mbash planin deri sa të përfundojë.",
     "cancelBack": "Jo tani",
     "holiday": {
@@ -3447,8 +3471,7 @@
     "none": "Ende nuk ka plane mujore në profesionet e tua.",
     "earns": "Fiton {{amount}}/muaj",
     "mine_one": "{{count}} nga klientët e tu",
-    "mine_other": "{{count}} nga klientët e tu",
-    "seeWeek": "Shiko vizitat e planit te Java ime"
+    "mine_other": "{{count}} nga klientët e tu"
   },
   "tip": {
     "title": "Të shtosh bakshish për {{name}}?",
@@ -3478,7 +3501,10 @@
   },
   "theme": {
     "dark": "Modaliteti i errët",
-    "followsDevice": "Ndjek cilësimin e kësaj pajisjeje.",
+    "toDark": "Kalo në modalitetin e errët",
+    "toLight": "Kalo në modalitetin e çelët",
+    "chosenDark": "Modaliteti i errët është aktiv në këtë pajisje.",
+    "chosenLight": "Modaliteti i çelët është aktiv në këtë pajisje.",
     "useDevice": "Përdor cilësimin e pajisjes"
   },
   "calendar": {

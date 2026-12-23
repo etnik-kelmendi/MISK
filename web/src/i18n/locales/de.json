@@ -301,6 +301,7 @@
     "social_sign_in_unavailable": "Die Anmeldung bei diesem Anbieter ist gerade nicht möglich. Bitte nutze Telefon oder E-Mail.",
     "social_email_team": "Diese E-Mail gehört zu einem MISK-Teamkonto. Bitte melde dich anders an.",
     "social_email_unconfirmed": "Ein MISK-Konto nutzt diese E-Mail, hat sie aber nicht bestätigt. Melde dich zuerst mit diesem Konto an und bestätige die E-Mail.",
+    "social_email_held": "Diese E-Mail gehörte bis vor Kurzem zu einem anderen MISK-Konto und kann deshalb noch kein neues Konto eröffnen. Melde dich anders an oder frag den MISK-Support.",
     "social_other_login": "Dein MISK-Konto ist schon mit einer anderen Anmeldung dieses Anbieters verbunden. Nutze diese."
   },
   "nav": {
@@ -1069,6 +1070,24 @@
     "jobsOn_one": "{{count}} Auftrag",
     "jobsOn_other": "{{count}} Aufträge",
     "jobsList": "Aufträge am {{day}}",
+    "noJobs": "Noch keine Aufträge.",
+    "takeDayOffHint": "Ein freier Tag: keine neuen Angebote an diesem Tag.",
+    "takeDayOff": "Tag frei nehmen",
+    "dayOffText": "Du hast dir diesen Tag frei genommen.",
+    "workDay": "An diesem Tag arbeiten",
+    "dayOffTaken": "Freier Tag eingetragen: keine neuen Angebote an diesem Tag.",
+    "dayBack": "Du arbeitest an diesem Tag wieder.",
+    "onHoliday": "An diesem Tag bist du im Urlaub.",
+    "notWorkingDay": "Kein Arbeitstag von dir.",
+    "changeInAvailability": "In der Verfügbarkeit ändern",
+    "visitsNeedYou_one": "{{count}} Abo-Termin an diesem Tag braucht dich noch.",
+    "visitsNeedYou_other": "{{count}} Abo-Termine an diesem Tag brauchen dich noch.",
+    "openAvailability": "In der Verfügbarkeit verschieben oder abgeben",
+    "yourPlan": "Dein Abo",
+    "yourPlanVisits_one": "Dein Abo zu Hause · {{count}} Termin",
+    "yourPlanVisits_other": "Dein Abo zu Hause · {{count}} Termine",
+    "ownComes": "{{name}} kommt zu dir",
+    "ownAtHome": "Bei dir zu Hause",
     "dayOff": "Freier Tag",
     "plan": "Plan",
     "oneOff": "Einmalig"
@@ -3399,6 +3418,11 @@
     "undoLabel": "Überspringen des Besuchs am {{date}} rückgängig machen",
     "moved": "Verschoben",
     "tooLate": "Weniger als 24 Stunden übrig: Dieser Besuch kann nicht mehr geändert werden.",
+    "undoCountdown": "Rückgängig bis {{date}} · noch {{left}}",
+    "leftDays": "{{days}} Tg. {{hours}} Std.",
+    "leftHours": "{{hours}} Std. {{minutes}} Min.",
+    "leftMinutes": "{{minutes}} Min.",
+    "undoClosed": "Weniger als 24 Stunden übrig: Das Auslassen kann nicht mehr rückgängig gemacht werden.",
     "noSkipsInMonth": "Du hast beide Überspringen für {{month}} aufgebraucht.",
     "skipNote_one": "Überspringe bis zu {{count}} Besuch pro Kalendermonat und mache das Überspringen rückgängig, bis 24 Stunden vor dem Besuch. Ein übersprungener Besuch bleibt Teil deines Monatspreises: Es wird nichts erstattet.",
     "skipNote_other": "Überspringe bis zu {{count}} Besuche pro Kalendermonat und mache das Überspringen rückgängig, bis 24 Stunden vor dem Besuch. Ein übersprungener Besuch bleibt Teil deines Monatspreises: Es wird nichts erstattet.",
@@ -3410,7 +3434,7 @@
     "cancelMinTerm_other": "Deine Mindestlaufzeit von {{count}} Monaten läuft bis {{date}}.",
     "cancelMinTermOver_one": "Deine Mindestlaufzeit von {{count}} Monat endete am {{date}}.",
     "cancelMinTermOver_other": "Deine Mindestlaufzeit von {{count}} Monaten endete am {{date}}.",
-    "cancelEnds": "Wenn du jetzt kündigst, endet dein Plan am {{date}}. Besuche bis dahin finden noch statt und werden abgebucht; danach wird nichts mehr abgebucht.",
+    "cancelEnds": "Wenn du jetzt kündigst, endet dein Plan am {{date}}. Besuche bis dahin finden noch statt und werden abgebucht; danach wird nichts mehr abgebucht. Bereits Bezahltes wird nicht erstattet.",
     "cancelRule": "Ein Plan endet, wenn seine Mindestlaufzeit vorbei ist, oder 30 Tage nach deiner Kündigung, falls das später ist. Du kannst deinen Plan bis zum Ende behalten.",
     "cancelBack": "Nicht jetzt",
     "holiday": {
@@ -3447,8 +3471,7 @@
     "none": "Noch keine Monatspläne in deinen Gewerken.",
     "earns": "Du verdienst {{amount}}/Monat",
     "mine_one": "{{count}} deiner Kunden",
-    "mine_other": "{{count}} deiner Kunden",
-    "seeWeek": "Deine Plan-Besuche in Meine Woche ansehen"
+    "mine_other": "{{count}} deiner Kunden"
   },
   "tip": {
     "title": "Trinkgeld für {{name}} geben?",
@@ -3478,7 +3501,10 @@
   },
   "theme": {
     "dark": "Dunkelmodus",
-    "followsDevice": "Folgt der Einstellung dieses Geräts.",
+    "toDark": "Zum dunklen Modus wechseln",
+    "toLight": "Zum hellen Modus wechseln",
+    "chosenDark": "Der dunkle Modus ist auf diesem Gerät an.",
+    "chosenLight": "Der helle Modus ist auf diesem Gerät an.",
     "useDevice": "Geräteeinstellung verwenden"
   },
   "calendar": {

@@ -1182,6 +1182,19 @@ describe('My plan (D90)', () => {
     expect(appbar()).toHaveTextContent('Active');
   });
 
+  it.each([
+    ['a card in a wallet', { brand: 'mastercard', last4: '4444', wallet: 'apple_pay' }, 'Apple Pay (Mastercard •••• 4444)'],
+    ['Link, which has no card number', { brand: 'link', last4: null, wallet: null }, 'Link'],
+    ['a SEPA Direct Debit account', { brand: 'sepa_debit', last4: '3000', wallet: null }, 'SEPA •••• 3000'],
+    ['PayPal', { brand: 'paypal', last4: null, wallet: null }, 'PayPal'],
+    ['nothing known yet', null, '–'],
+  ] as const)('names %s under Paid with (D168)', async (_name, paymentMethod, text) => {
+    planApi({ paymentMethod });
+    renderAt('/my-plans/sub-1');
+    const card = await screen.findByRole('region', { name: 'Lawn care' });
+    expect(row(card, 'Paid with').querySelector('span')).toHaveTextContent(new RegExp(`^${text.replace(/[()•]/g, '\\$&')}$`));
+  });
+
   it('changes the payment method and comes back to the plan', async () => {
     const api = planApi();
     api.on('GET /account/cards', { body: { cards: [], defaultCardId: null, planCardIds: [], publishableKey: null } });
@@ -1336,6 +1349,9 @@ describe('My plan (D90)', () => {
     const undo = await screen.findByRole('button', { name: /^Undo skipping the visit on/ });
     expect(undo.closest('li')).toHaveClass('muted-visit');
     expect(undo.closest('li')).toHaveTextContent('Skipped');
+    // The row counts down to the last moment the skip can be undone, 24 hours before the visit (D169).
+    expect(undo.closest('li')).toHaveTextContent(/Undo until .+ · (\d+ d \d+ h|\d+ h \d+ min|\d+ min) left/);
+    expect(undo).toHaveAccessibleDescription(/^Undo until /);
     expect(screen.getByRole('region', { name: 'Upcoming visits' })).toHaveTextContent('Skips left this month: 1');
     // The visit after it is the next one now.
     expect(screen.getByRole('region', { name: 'Next visit' })).toHaveTextContent(dayName(future(10), 'Europe/Berlin'));
@@ -1358,7 +1374,9 @@ describe('My plan (D90)', () => {
     expect(skip).toBeDisabled();
     expect(within(card).getByRole('button', { name: /^Move the visit on/ })).toBeDisabled();
     expect(skip).toHaveAccessibleDescription('Less than 24 hours to go: this visit can no longer be changed.');
-    expect(screen.getByRole('button', { name: /^Undo skipping/ })).toBeDisabled();
+    const lateUndo = screen.getByRole('button', { name: /^Undo skipping/ });
+    expect(lateUndo).toBeDisabled();
+    expect(lateUndo).toHaveAccessibleDescription('Less than 24 hours to go: this skip can no longer be undone.');
     const list = screen.getByRole('region', { name: 'Upcoming visits' });
     await user().click(within(list).getAllByRole('button', { name: /Daniel/ })[0] as HTMLElement);
     const sheet = screen.getByRole('dialog', { name: 'Plan visit' });
@@ -1456,6 +1474,8 @@ describe('My plan (D90)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Cancel your subscription?' });
     expect(dialog).toHaveTextContent('Your 3-month minimum term runs until 12 Feb 2027.');
     expect(dialog).toHaveTextContent('If you cancel now, your plan ends on 12 Feb 2027.');
+    // Cancelling mid-plan refunds nothing already paid (D170).
+    expect(dialog).toHaveTextContent('What you have already paid is not refunded.');
     expect(api.calls).not.toContain('POST /subscriptions/sub-1/cancel');
     await user().click(within(dialog).getByRole('button', { name: 'Yes, cancel' }));
 

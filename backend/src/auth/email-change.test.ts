@@ -179,3 +179,68 @@ describe('changing the email of an account (D97)', () => {
     expect((await call(t, 'POST', '/account/email/start', { body: { email: 'new@example.com' } })).statusCode).toBe(401);
   });
 });
+
+describe('the old address after a change (D171)', () => {
+  /** Anna moves from anna@example.com to anna.new@example.com. */
+  async function annaMoves() {
+    const anna = await emailCustomer();
+    await start(anna.cookie, { email: 'anna.new@example.com', password: PASSWORD });
+    expect((await confirm(tokenSentTo('anna.new@example.com'))).statusCode).toBe(200);
+    expect(await emailOf(anna.id)).toBe('anna.new@example.com');
+    return anna;
+  }
+  const register = (email: string) =>
+    call(t, 'POST', '/auth/register', { body: { firstName: 'Mia', lastName: 'Lang', email, password: 'Garden-2026!', acceptTerms: true } });
+  const holds = async () =>
+    (await t.pool.query<{ email: string; user_id: string; days: number }>(
+      "SELECT email, user_id, round(extract(epoch FROM held_until - now()) / 86400)::int AS days FROM email_holds ORDER BY email",
+    )).rows;
+
+  it('holds the old address for the account for 30 days: nobody can sign up with it', async () => {
+    const anna = await annaMoves();
+    expect(await holds()).toEqual([{ email: 'anna@example.com', user_id: anna.id, days: 30 }]);
+    const refused = await register('Anna@Example.com');
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toEqual({ error: 'email_taken' });
+    expect((await t.pool.query("SELECT 1 FROM users WHERE email = 'anna@example.com'")).rowCount).toBe(0);
+  });
+
+  it('frees the address once the 30 days are over', async () => {
+    await annaMoves();
+    await t.pool.query("UPDATE email_holds SET held_until = now() - interval '1 second'");
+    expect((await register('anna@example.com')).json()).toEqual({ status: 'verification_sent', email: 'anna@example.com' });
+  });
+
+  it('keeps another account from moving its email to the held address', async () => {
+    await annaMoves();
+    const ben = await emailCustomer('ben@example.com');
+    expect((await start(ben.cookie, { email: 'anna@example.com', password: PASSWORD })).statusCode).toBe(202);
+    const taken = await confirm(tokenSentTo('anna@example.com'));
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toEqual({ error: 'email_taken' });
+    expect(await emailOf(ben.id)).toBe('ben@example.com');
+  });
+
+  it('lets the account take its own old address back, which ends that hold and holds the other', async () => {
+    const anna = await annaMoves();
+    await start(anna.cookie, { email: 'anna@example.com', password: PASSWORD });
+    expect((await confirm(tokenSentTo('anna@example.com'))).statusCode).toBe(200);
+    expect(await emailOf(anna.id)).toBe('anna@example.com');
+    expect(await holds()).toEqual([{ email: 'anna.new@example.com', user_id: anna.id, days: 30 }]);
+  });
+
+  it('holds nothing when a phone account adds its first email', async () => {
+    const sara = await signIn(t, '+4915100000001', 'customer', 'Sara');
+    await start(sara, { email: 'sara@example.com' });
+    expect((await confirm(tokenSentTo('sara@example.com'))).statusCode).toBe(200);
+    expect(await holds()).toEqual([]);
+  });
+
+  it('releases the holds when the account is closed', async () => {
+    const anna = await annaMoves();
+    const closed = await call(t, 'POST', '/account/delete', { cookie: anna.cookie, body: { password: PASSWORD } });
+    expect(closed.statusCode).toBe(200);
+    expect(await holds()).toEqual([]);
+    expect((await register('anna@example.com')).statusCode).toBe(201);
+  });
+});

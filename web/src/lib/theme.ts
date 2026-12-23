@@ -11,7 +11,7 @@ export type Theme = 'light' | 'dark';
 export const THEME_STORAGE_KEY = 'misk.theme';
 export const DARK_QUERY = '(prefers-color-scheme: dark)';
 /** The browser bar and phone status bar colour for each mode; light is the brand green of the manifest. */
-export const THEME_BAR_COLORS: Record<Theme, string> = { light: '#0b7a55', dark: '#0e1411' };
+export const THEME_BAR_COLORS: Record<Theme, string> = { light: '#0b7a55', dark: '#0b0f14' };
 
 export interface ThemeState {
   choice: ThemeChoice;

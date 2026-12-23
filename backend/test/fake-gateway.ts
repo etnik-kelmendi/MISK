@@ -392,6 +392,26 @@ export function createFakeGateway(options: { instantHolds?: boolean } = {}) {
     setBank(next: BankAccountInfo | null) {
       bank = next;
     },
+    /**
+     * Makes plans that already exist in seeded data known to the fake (D168): active and billed to the customer's
+     * default test card, so My plan names the card and the plan's actions work as for a plan made in the app.
+     */
+    addSubscriptions(seeded: { id: string; amountCents: number }[]) {
+      for (const sub of seeded) {
+        subscriptions.set(sub.id, {
+          id: sub.id,
+          amountCents: sub.amountCents,
+          status: 'active',
+          firstChargeAt: null,
+          cardReady: true,
+          cancelAtPeriodEnd: false,
+          cancelAt: null,
+          paused: false,
+          metadata: {},
+          paymentMethodId: null,
+        });
+      }
+    },
     /** Makes payments that already exist in seeded data known to the fake. */
     addIntents(seeded: { id: string; amountCents: number; status: FakeIntent['status'] }[]) {
       for (const intent of seeded) {

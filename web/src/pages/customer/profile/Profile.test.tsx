@@ -160,37 +160,36 @@ describe('Profile', () => {
     expect(api.calls).toContain('POST /auth/logout');
   });
 
-  it('turns dark mode on and off with the switch in MISK, remembers it on this device, and can follow the device again (D136)', async () => {
+  it('switches light and dark with the button at the top right of Profile, remembers it here, and can follow the device again (D165)', async () => {
     fakeApi(sara);
     renderAt('/profile');
-    const misk = await screen.findByRole('list', { name: 'MISK' });
-    const darkMode = within(misk).getByRole('switch', { name: 'Dark mode' });
-    // Off on a light device, following it.
-    expect(darkMode).toHaveAttribute('aria-checked', 'false');
-    expect(darkMode).toHaveAccessibleDescription('Follows this device’s setting.');
+    const header = (await screen.findByRole('heading', { name: 'Profile', level: 1 })).closest('header') as HTMLElement;
+    const toggle = within(header).getByRole('button', { name: 'Dark mode' });
+    // Light on a light device, following it: no note under the header.
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('title', 'Switch to dark mode');
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(within(misk).queryByRole('button', { name: 'Use device setting' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use device setting' })).not.toBeInTheDocument();
+    // It left the MISK list.
+    expect(within(screen.getByRole('list', { name: 'MISK' })).queryByText('Dark mode')).not.toBeInTheDocument();
 
-    await user().click(darkMode);
-    expect(darkMode).toHaveAttribute('aria-checked', 'true');
+    await user().click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('title', 'Switch to light mode');
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#0e1411');
+    expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#0b0f14');
     expect(window.localStorage.getItem('misk.theme')).toBe('dark');
-    expect(screen.queryByText('Follows this device’s setting.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Dark mode is on for this device\./)).toBeInTheDocument();
 
-    await user().click(darkMode);
-    expect(darkMode).toHaveAttribute('aria-checked', 'false');
+    await user().click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(window.localStorage.getItem('misk.theme')).toBe('light');
+    expect(screen.getByText(/Light mode is on for this device\./)).toBeInTheDocument();
 
-    await user().click(within(misk).getByRole('button', { name: 'Use device setting' }));
+    await user().click(screen.getByRole('button', { name: 'Use device setting' }));
     expect(window.localStorage.getItem('misk.theme')).toBeNull();
-    expect(darkMode).toHaveAccessibleDescription('Follows this device’s setting.');
-    // Between Language and Help & support.
-    const help = within(misk).getByRole('link', { name: 'Help & support' });
-    const language = within(misk).getByRole('link', { name: /Language/ });
-    expect(language.compareDocumentPosition(darkMode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(darkMode.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use device setting' })).not.toBeInTheDocument();
   });
 
   it('offers a pro "Switch to Pro app" in Account, above Favourite pros, instead of Become a pro, and no Notifications (D127)', async () => {
